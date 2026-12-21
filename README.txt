@@ -8,6 +8,10 @@ How to start
 3. Start CDTrainer.exe. The window lists your own vehicles, the nearest ones first,
    and keeps itself up to date.
 
+"Plates" shows the state on the license plate and whether the plate is new or old. The
+game stores no plate number, so "No." shows the first six characters of the game's own
+vehicle ID. It stays the same for the whole life of a vehicle.
+
 Buttons
 -------
 - "Repair ticked", "Repair all", "Repair current/last vehicle": does everything selected

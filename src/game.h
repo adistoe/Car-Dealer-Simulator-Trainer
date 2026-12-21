@@ -22,7 +22,7 @@ static const char* LockText(Lock l) {
 }
 
 struct Car {
-    std::wstring id, name;
+    std::wstring id, name, color, state;                      // color: English key for T(); state: on the license plate
     Lock lock = L_UNKNOWN;
     bool garage = false, service = false, plate = false;      // service = tow truck / transporter
     int year = 0, race = 0, sport = 0, slots = 0;
@@ -231,6 +231,21 @@ static Obj PresetField(Obj info, const char* name, uint8_t*& base) {
 static bool PresetBool(Obj info, const char* name) { uint8_t* b; Obj p = PresetField(info, name, b); return p && BoolGet(p, b); }
 static double TankCapacity(Obj info) { uint8_t* b; Obj p = PresetField(info, "FuelTankCapacity", b); return p && PropSize(p) == 8 ? *(double*)(b + PropOff(p)) : 0; }
 
+// Paint color; the names are those of the game's E_VehiclePaintColor, in its order.
+static std::wstring ColorName(Obj info) {
+    static const wchar_t* names[] = {L"Black", L"Silver", L"Red", L"Blue", L"Purple", L"Navy blue", L"White", L"Gray", L"Gold", L"Green", L"Brown", L"Orange",
+                                     L"Yellow", L"Graphite", L"Light blue", L"Light green", L"Super silver", L"Super gold", L"Super diamond", L"Custom", L"Wholesaler"};
+    Obj p = FindProp(ClassOf(info), "Color"), st = p ? at<Obj>(p, g_ext) : nullptr, f = st ? FindProp(st, "ColorName", true) : nullptr;
+    if (!f || PropSize(f) != 1) return L"?";
+    uint8_t v = *(info + PropOff(p) + PropOff(f));
+    return v < sizeof(names) / sizeof(*names) ? names[v] : L"?";
+}
+// The game stores only the state of a license plate; the number is part of the picture.
+static std::wstring PlateState(Obj info) {
+    FName n{}; if (!Get(info, "CarplateID", n)) return L"";
+    std::string s = NameStr(n); return s == "None" ? L"" : W(s.c_str());
+}
+
 // Tow truck and tow transporter
 static bool IsServiceVehicle(const std::wstring& id, Obj veh) {
     return id == L"TowTruckBig" || (Alive(veh) && (IsAName(veh, "BP_NewVehicleTowTruckBase_C") || IsAName(veh, "BP_VehicleTowTruck_C")));
@@ -243,7 +258,7 @@ static Car Describe(const World& w, const Info& i, const FVector* player) {
     c.service = IsServiceVehicle(c.id, veh);
     Get(info, "ProductionYear", c.year); Get(info, "CurrentMileage", c.km);
     Get(info, "CurrentDirtValue", c.paint); Get(info, "CurrentRustValue", c.body);
-    GetBool(info, "CarplateCleaned", c.plate);
+    GetBool(info, "CarplateCleaned", c.plate); c.color = ColorName(info); c.state = PlateState(info);
     Call s(info, "GetVehicleScore"); s.run(); c.rating = s.out<double>("Score");
     c.value = VehicleValue(info);
     double cap = TankCapacity(info), fuel = 0;
@@ -1041,8 +1056,8 @@ static void Diagnose(FILE* f) {
     for (auto& i : infos) {
         bool owned = false; GetBool(i.obj, "PlayerOwned", owned); if (!owned) continue;
         Car c = Describe(w, i, nullptr);
-        fprintf(f, "\n%s | %s | %s%s%s | condition %.3f rating %.3f paint %.3f body %.3f parts %.3f plates %d fuel %.2f km %.0f value %.0f\n", A(c.id).c_str(), A(c.name).c_str(),
-                LockText(c.lock), c.garage ? ", garage" : "", c.service ? ", service vehicle" : "", c.condition, c.rating, c.paint, c.body, c.parts, c.plate, c.fuel, c.km, c.value);
+        fprintf(f, "\n%s | %s | %s%s%s | condition %.3f rating %.3f paint %.3f body %.3f parts %.3f plates %d fuel %.2f km %.0f value %.0f color %s state %s\n", A(c.id).c_str(), A(c.name).c_str(),
+                LockText(c.lock), c.garage ? ", garage" : "", c.service ? ", service vehicle" : "", c.condition, c.rating, c.paint, c.body, c.parts, c.plate, c.fuel, c.km, c.value, A(c.color).c_str(), A(c.state).c_str());
         double lim = 0, wear = 0; Get(i.obj, "OdometerMileageLimit", lim); Get(i.obj, "OdometerDurability", wear);
         fprintf(f, "  odometer limit %.0f wear %.3f\n", lim, wear);
         std::vector<Part> parts; if (!ReadParts(i.obj, parts, err)) fprintf(f, "  %s\n", err.c_str());

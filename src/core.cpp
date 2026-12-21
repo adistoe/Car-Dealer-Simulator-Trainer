@@ -47,7 +47,7 @@ static DWORD g_nextPoll;
 static const UINT WM_TRAINER_STOP = WM_APP + 0x3B0;
 enum { ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 3 };   // ID_STEP: minus and plus of each number field
 enum { TM_STEP = 1, TM_AFTER, TM_POLL };
-static const int COLUMNS = 14;
+static const int COLUMNS = 16;
 
 static void Log(const char* fmt, ...) {
     FILE* f = _wfopen(g_logPath, L"a"); if (!f) return;
@@ -116,8 +116,9 @@ static std::wstring StateText(const game::Car& c) {
 }
 static void RowText(const game::Car& c, std::wstring (&cols)[COLUMNS]) {
     std::wstring kit = !c.slots ? L"?" : c.race == c.slots ? L"Race" : c.sport == c.slots ? L"Sport" : T(!c.race && !c.sport ? L"stock" : L"mixed");
-    std::wstring t[COLUMNS] = {c.name, std::to_wstring(c.year), c.dist < 0 ? L"\u2013" : Num(c.dist) + L" m", Pct(c.condition), Pct(c.paint), Pct(c.body), Pct(c.parts), kit,
-                               T(c.plate ? L"new" : L"old"), Pct(c.fuel), Num(c.km), Num(c.value), Pct(c.rating), StateText(c)};
+    std::wstring plate = (c.state.empty() ? L"" : c.state + L", ") + T(c.plate ? L"new" : L"old");
+    std::wstring t[COLUMNS] = {c.name, T(c.color.c_str()), plate, c.service ? L"\u2013" : c.id.substr(0, 6), std::to_wstring(c.year), c.dist < 0 ? L"\u2013" : Num(c.dist) + L" m", Pct(c.condition), Pct(c.paint), Pct(c.body), Pct(c.parts), kit,
+                               Pct(c.fuel), Num(c.km), Num(c.value), Pct(c.rating), StateText(c)};
     for (int k = 0; k < COLUMNS; k++) cols[k].swap(t[k]);
 }
 // Shows g_snap. Rows are reused and only changed cells are written, so nothing flickers.
@@ -197,7 +198,7 @@ static void ApplyLanguage() {
     SelectLanguage(code);
     SetWindowTextW(g_wnd, (T(L"Car Dealer Simulator \u2013 Vehicle Trainer") + L" (" + VERSION + L")").c_str());
     for (auto& t : g_texts) SetWindowTextW(t.first, T(t.second).c_str());
-    static const wchar_t* cols[COLUMNS] = {L"Vehicle", L"Year", L"Distance", L"Condition", L"Paint", L"Body", L"Technical", L"Parts", L"Plates", L"Fuel", L"km", L"Value", L"Game rating", L"Status"};
+    static const wchar_t* cols[COLUMNS] = {L"Vehicle", L"Color", L"Plates", L"No.", L"Year", L"Distance", L"Condition", L"Paint", L"Body", L"Technical", L"Parts", L"Fuel", L"km", L"Value", L"Game rating", L"Status"};
     for (int i = 0; i < COLUMNS; i++) { std::wstring t = T(cols[i]); LVCOLUMNW c{}; c.mask = LVCF_TEXT; c.pszText = (wchar_t*)t.c_str(); ListView_SetColumn(hList, i, &c); }
     RedrawWindow(hList, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
     int p = (int)SendMessageW(hParts, CB_GETCURSEL, 0, 0);
@@ -425,9 +426,9 @@ static void SaveSettings() {
 }
 
 static void CreateControls() {
-    hList = Ctl(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SHOWSELALWAYS | LVS_SINGLESEL | WS_TABSTOP, 10, 10, 1220, 380, ID_LIST, WS_EX_CLIENTEDGE);
+    hList = Ctl(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SHOWSELALWAYS | LVS_SINGLESEL | WS_TABSTOP, 10, 10, 1410, 380, ID_LIST, WS_EX_CLIENTEDGE);
     ListView_SetExtendedListViewStyle(hList, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_DOUBLEBUFFER);
-    static const int widths[COLUMNS] = {180, 58, 76, 72, 52, 74, 76, 62, 54, 52, 62, 72, 86, 244};
+    static const int widths[COLUMNS] = {176, 92, 112, 66, 58, 76, 72, 52, 74, 62, 62, 52, 62, 72, 86, 216};
     for (int i = 0; i < COLUMNS; i++) { LVCOLUMNW c{}; c.mask = LVCF_WIDTH | LVCF_TEXT; c.pszText = (wchar_t*)L" "; c.cx = widths[i]; ListView_InsertColumn(hList, i, &c); }
 
     TCtl(L"BUTTON", L"What should be done?", BS_GROUPBOX, 10, 398, 740, 100, 0);
@@ -441,28 +442,28 @@ static void CreateControls() {
     hParts = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 512, 439, 224, 200, ID_PARTS);
     hPhoto = TCtl(L"BUTTON", L"Take photos", BS_AUTOCHECKBOX | WS_TABSTOP, 512, 468, 224, 20, ID_CHECK);
 
-    TCtl(L"BUTTON", L"Teleport", BS_GROUPBOX, 760, 398, 470, 100, 0);
-    hZone = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 774, 422, 442, 240, ID_ZONE);
+    TCtl(L"BUTTON", L"Teleport", BS_GROUPBOX, 760, 398, 660, 100, 0);
+    hZone = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 774, 422, 632, 240, ID_ZONE);
     TCtl(L"BUTTON", L"Teleport ticked", BS_PUSHBUTTON | WS_TABSTOP, 774, 456, 200, 30, ID_TELEPORT);
 
     TCtl(L"BUTTON", L"Repair ticked", BS_DEFPUSHBUTTON | WS_TABSTOP, 10, 508, 170, 34, ID_SEL);
     TCtl(L"BUTTON", L"Repair all", BS_PUSHBUTTON | WS_TABSTOP, 188, 508, 150, 34, ID_ALL);
     TCtl(L"BUTTON", L"Repair current/last vehicle", BS_PUSHBUTTON | WS_TABSTOP, 346, 508, 264, 34, ID_CURRENT);
     TCtl(L"BUTTON", L"Cancel", BS_PUSHBUTTON | WS_TABSTOP | WS_DISABLED, 618, 508, 100, 34, ID_CANCEL_JOB);
-    hBar = Ctl(PROGRESS_CLASSW, L"", 0, 726, 517, 166, 16, 0); ShowWindow(hBar, SW_HIDE);
-    TCtl(L"BUTTON", L"Diagnostics", BS_PUSHBUTTON | WS_TABSTOP, 1016, 508, 104, 34, ID_DIAG);
-    TCtl(L"BUTTON", L"Reload", BS_PUSHBUTTON | WS_TABSTOP, 1126, 508, 104, 34, ID_RELOAD);
+    hBar = Ctl(PROGRESS_CLASSW, L"", 0, 726, 517, 356, 16, 0); ShowWindow(hBar, SW_HIDE);
+    TCtl(L"BUTTON", L"Diagnostics", BS_PUSHBUTTON | WS_TABSTOP, 1206, 508, 104, 34, ID_DIAG);
+    TCtl(L"BUTTON", L"Reload", BS_PUSHBUTTON | WS_TABSTOP, 1316, 508, 104, 34, ID_RELOAD);
 
     hOdo = TCtl(L"BUTTON", L"Unlimited odometer rollback (needle stays at zero)", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 552, 400, 20, ID_ODO);
-    hCurrent = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 430, 554, 470, 20, 0);
-    TCtl(L"STATIC", L"Language:", SS_RIGHT, 980, 554, 90, 20, 0);
-    hLang = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 1080, 550, 150, 200, ID_LANG);
-    hStatus = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 12, 708, 1216, 20, 0);
+    hCurrent = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 430, 554, 660, 20, 0);
+    TCtl(L"STATIC", L"Language:", SS_RIGHT, 1170, 554, 90, 20, 0);
+    hLang = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 1270, 550, 150, 200, ID_LANG);
+    hStatus = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 12, 708, 1406, 20, 0);
     TCtl(L"STATIC", L"Negotiations:", SS_LEFT, 12, 583, 116, 20, 0);
     hTalk = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 130, 579, 282, 240, ID_TALK);
     TCtl(L"STATIC", L"Applies to buying and selling, also online. The customer agrees within the chosen range.", SS_LEFT, 430, 583, 790, 20, 0);
 
-    TCtl(L"BUTTON", L"Extras (switch the same option off in other mods)", BS_GROUPBOX, 10, 610, 1220, 90, 0);
+    TCtl(L"BUTTON", L"Extras (switch the same option off in other mods)", BS_GROUPBOX, 10, 610, 1410, 90, 0);
     hEndless = TCtl(L"BUTTON", L"Endless fuel (vehicle you are driving)", BS_AUTOCHECKBOX | WS_TABSTOP, 24, 632, 290, 20, ID_EXTRA);
     hSoap = TCtl(L"BUTTON", L"Stronger washing, waxing and polishing", BS_AUTOCHECKBOX | WS_TABSTOP, 330, 632, 310, 20, ID_EXTRA);
     hAccel = TCtl(L"BUTTON", L"Full speed at once (on foot)", BS_AUTOCHECKBOX | WS_TABSTOP, 656, 632, 240, 20, ID_EXTRA);
@@ -476,10 +477,10 @@ static void CreateControls() {
         Ctl(L"BUTTON", L"+", BS_PUSHBUTTON | WS_TABSTOP, x + 90, 661, 28, 26, ID_STEP + i * 2 + 1);
         SetWindowTextW(*l.h, std::to_wstring(std::min(std::max(IniInt(l.key, 1), 1), 99)).c_str());
     }
-    hBalance = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 920, 634, 296, 20, 0);
-    hMoney = Ctl(L"EDIT", L"", ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL | WS_TABSTOP, 920, 662, 130, 24, ID_MONEY, WS_EX_CLIENTEDGE); SendMessageW(hMoney, EM_SETLIMITTEXT, 9, 0);
+    hBalance = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 1110, 634, 296, 20, 0);
+    hMoney = Ctl(L"EDIT", L"", ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL | WS_TABSTOP, 1110, 662, 130, 24, ID_MONEY, WS_EX_CLIENTEDGE); SendMessageW(hMoney, EM_SETLIMITTEXT, 9, 0);
     SetWindowTextW(hMoney, IniStr(L"Amount").c_str());
-    TCtl(L"BUTTON", L"Set balance", BS_PUSHBUTTON | WS_TABSTOP, 1058, 660, 158, 28, ID_SETMONEY);
+    TCtl(L"BUTTON", L"Set balance", BS_PUSHBUTTON | WS_TABSTOP, 1248, 660, 158, 28, ID_SETMONEY);
 
     const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hPhoto, L"Photos", 0}, {hKm, L"Mileage", 0}, {hOdo, L"UnlimitedOdometer", 0}, {hEndless, L"EndlessFuel", 0}, {hSoap, L"StrongWash", 0}, {hAccel, L"InstantAcceleration", 0}};
     for (auto& b : boxes) SendMessageW(b.h, BM_SETCHECK, IniInt(b.key, b.def) ? BST_CHECKED : BST_UNCHECKED, 0);
@@ -601,7 +602,7 @@ static DWORD WINAPI UiThread(LPVOID ready) {
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW); wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
     RegisterClassW(&wc);
     DWORD st = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-    RECT r{0, 0, 1240, 736}; AdjustWindowRect(&r, st, FALSE);
+    RECT r{0, 0, 1430, 736}; AdjustWindowRect(&r, st, FALSE);
     if (!IniStr(L"WindowX").empty()) {                        // last position, unless that screen is gone
         int x = IniInt(L"WindowX", 80), y = IniInt(L"WindowY", 80); RECT bar{x, y, x + (r.right - r.left), y + 40};
         if (MonitorFromRect(&bar, MONITOR_DEFAULTTONULL)) { g_api->winX = x; g_api->winY = y; }

@@ -46,6 +46,7 @@ static const LangTable GERMAN = {
     {L"Language:", L"Sprache:"}, {L"As in game", L"Wie im Spiel"},
     // values
     {L"stock", L"Serie"}, {L"mixed", L"gemischt"}, {L"new", L"neu"}, {L"old", L"alt"},
+    {L"Color", L"Farbe"}, {L"No.", L"Nr."}, {L"Black", L"Schwarz"}, {L"Silver", L"Silber"}, {L"Red", L"Rot"}, {L"Blue", L"Blau"}, {L"Purple", L"Violett"}, {L"Navy blue", L"Marineblau"}, {L"White", L"Weiss"}, {L"Gray", L"Grau"}, {L"Gold", L"Gold"}, {L"Green", L"Gr\u00FCn"}, {L"Brown", L"Braun"}, {L"Orange", L"Orange"}, {L"Yellow", L"Gelb"}, {L"Graphite", L"Graphit"}, {L"Light blue", L"Hellblau"}, {L"Light green", L"Hellgr\u00FCn"}, {L"Super silver", L"Super-Silber"}, {L"Super gold", L"Super-Gold"}, {L"Super diamond", L"Super-Diamant"}, {L"Custom", L"Individuell"}, {L"Wholesaler", L"Grosshandel"},
     // vehicle status
     {L"ready", L"bereit"}, {L"locked: status not readable", L"gesperrt: Status nicht lesbar"}, {L"FOR SALE - locked", L"ZUM VERKAUF \u2013 gesperrt"},
     {L"not owned by you", L"geh\u00F6rt dir nicht"}, {L"customer vehicle - locked", L"Kundenfahrzeug \u2013 gesperrt"},
