@@ -12,6 +12,9 @@ How to start
 game stores no plate number, so "No." shows the first six characters of the game's own
 vehicle ID. It stays the same for the whole life of a vehicle.
 
+"Status" also shows where a vehicle is parked. Vehicles with an automation job are
+locked, like vehicles for sale, until the job is done.
+
 Buttons
 -------
 - "Repair ticked", "Repair all", "Repair current/last vehicle": does everything selected
@@ -23,6 +26,8 @@ Buttons
   there are free spaces, or one vehicle to your position with the driver's door in front
   of you. Vehicles from the underground garage are driven out this way as well. If the
   area is too far away, the game has not loaded it; go closer first.
+  "Tow Transporter" loads the vehicles the way the game's robot does; the trailer has to
+  be attached. Vehicles on your transporter can be teleported down again the same way.
 - "Paint ticked": gives the ticked vehicles the chosen color, also in the underground
   garage. Free of charge. As in the game's paint booth, tuned vehicles are not possible.
   The special colors Lunar Silver, Royal Gold and Celestial Diamond need a condition of

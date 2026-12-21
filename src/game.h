@@ -25,11 +25,14 @@ struct Car {
     std::wstring id, name, color, state;                      // color: English key for T(); state: on the license plate
     Lock lock = L_UNKNOWN;
     bool garage = false, service = false, plate = false;      // service = tow truck / transporter
-    int year = 0, race = 0, sport = 0, slots = 0;
+    int year = 0, race = 0, sport = 0, slots = 0, place = -1; // place: where it is parked, see PLACE_*
+    std::string spot;                                         // number of the parking space, if it has one
+    uint8_t *info = nullptr, *veh = nullptr;                  // only valid while the list is being read
     double rating = 0, condition = 0, paint = 0, body = 0, parts = 0, km = 0, value = 0, fuel = 0, dist = -1;
 };
 // Parking areas at the company; the values are those of the game's E_AutomationZoneType.
-enum { ZONE_POSITION = 0, ZONE_WAREHOUSE = 7, ZONE_SIDE = 8, ZONE_FRONT = 9, ZONE_TUNING = 10 };
+enum { ZONE_POSITION = 0, ZONE_WAREHOUSE = 7, ZONE_SIDE = 8, ZONE_FRONT = 9, ZONE_TUNING = 10,
+       PLACE_GARAGE = 11, PLACE_LOADING = 12, PLACE_TRANSPORTER = 100, PLACE_TOWTRUCK, PLACE_TUNING, PLACE_OTHER };   // below 100 also from E_AutomationZoneType: 0 photos, 1 paint, 2 wash, 3 body, 4 lift, 5 air, 6 fuel
 struct Area { int type, total = 0, free = 0; };
 struct Snapshot { std::string err; std::vector<Car> cars; std::vector<Area> areas; bool dlc = false; };
 
@@ -308,7 +311,7 @@ static Car Describe(const World& w, const Info& i, const FVector* player) {
     Obj info = i.obj, veh = nullptr; Car c;
     c.id = CarId(info); c.name = CarName(w, info, c.id); c.lock = LockReason(i); c.garage = i.garage;
     Get(info, "Vehicle", veh);
-    c.service = IsServiceVehicle(c.id, veh);
+    c.service = IsServiceVehicle(c.id, veh); c.info = info; c.veh = i.garage || !Alive(veh) ? nullptr : veh;
     Get(info, "ProductionYear", c.year); Get(info, "CurrentMileage", c.km);
     Get(info, "CurrentDirtValue", c.paint); Get(info, "CurrentRustValue", c.body);
     GetBool(info, "CarplateCleaned", c.plate); c.color = ColorName(info); c.state = PlateState(info);
@@ -344,7 +347,7 @@ static Obj PlayerPawn(const World& w) {
 }
 
 
-static void CountAreas(const World& w, std::vector<Area>& out);
+static void FindPlaces(const World& w, Snapshot& s);
 static void SortCars(std::vector<Car>& cars) {
     auto rank = [](const Car& c) { return c.lock != L_FREE ? 3 : c.service ? 2 : c.garage ? 1 : 0; };
     std::stable_sort(cars.begin(), cars.end(), [&](const Car& a, const Car& b) {
@@ -373,7 +376,7 @@ struct Reader {
             if (budgetUs && (ULONGLONG)(t.QuadPart - t0.QuadPart) * 1000000 / f.QuadPart > budgetUs) return false;
             if (todo[next].first.alive()) snap.cars.push_back(Describe(w, {todo[next].first.o, todo[next].second}, havePos ? &pos : nullptr));
         }
-        CountAreas(w, snap.areas); SortCars(snap.cars); running = false; return true;
+        FindPlaces(w, snap); SortCars(snap.cars); running = false; return true;
     }
 };
 static Snapshot TakeSnapshot() { Reader r; r.step(0); return r.snap; }
@@ -546,14 +549,32 @@ static void ScoreCheck(const std::wstring& id, bool start) {
 struct FRotator { double pitch, yaw, roll; };
 static const double RAD = 3.14159265358979323846 / 180;
 
-struct Slot { Obj obj; int type, order; std::string id; FVector pos; double yaw; bool heavy, taken; };
+struct Slot { Obj obj; int type, order; std::string id; FVector pos; double yaw; bool heavy, taken; Obj car; };
 static bool Rotation(Obj actor, FRotator& r) { Call c(actor, "K2_GetActorRotation"); c.run(); r = c.out<FRotator>("ReturnValue"); return c.ok; }
 
 // All parking spaces of the company with their area. A space is taken if the game says so or a vehicle stands on it.
+// The player's transporter, with its trailer attached: the spaces are filled in the order of this list.
+struct Truck { Obj truck = nullptr, dolly = nullptr; bool connected = false, busy = false; std::vector<Obj> slots, all; };   // slots: where the game loads vehicles, all: including the truck itself
+static bool SlotFull(Obj s) { bool full = true; Obj on = nullptr; return !GetBool(s, "HasLockedVehicle", full) || full || !Get(s, "ParkingSlotVehicle", on) || on; }
+static Truck FindTruck(const World& w) {
+    Truck t; Info i{}; bool owned = false; Obj veh = nullptr; FArray a{};
+    if (!FindInfo(w, L"TowTruckBig", i) || i.garage || !GetBool(i.obj, "PlayerOwned", owned) || !owned || !Get(i.obj, "Vehicle", veh) || !Alive(veh) || !IsAName(veh, "BP_TowTruckBig_C")) return t;
+    t.truck = veh; Get(veh, "BigDollyRef", t.dolly); GetBool(veh, "IsConnected", t.connected); if (!Alive(t.dolly)) { t.dolly = nullptr; t.connected = false; }
+    uint8_t state = 0; t.busy = g_track.transport.alive() && Get(g_track.transport.o, "ManagerState", state) && state != 0;    // an employee is using it
+    if (t.dolly && Get(t.dolly, "VehicleSlots", a) && a.data && a.num > 0 && a.num < 100) for (int k = 0; k < a.num; k++) if (Obj s = ((Obj*)a.data)[k]; Alive(s)) t.slots.push_back(s);
+    t.all = t.slots;
+    if (Get(veh, "VehicleSlots", a) && a.data && a.num > 0 && a.num < 100) for (int k = 0; k < a.num; k++) if (Obj s = ((Obj*)a.data)[k]; Alive(s)) t.all.push_back(s);
+    return t;
+}
+static bool OnTruck(const Truck& t, Obj veh) {
+    bool locked = false; Obj on = nullptr;
+    for (Obj s : t.all) if (Get(s, "ParkingSlotVehicle", on) && on == veh && GetBool(s, "HasLockedVehicle", locked) && locked) return true;
+    return false;
+}
 static std::vector<Slot> FindSlots(const World& w, Obj ignore = nullptr) {
     std::vector<Slot> r;
-    std::vector<Info> infos; FindInfos(w, infos); std::vector<FVector> cars;
-    for (auto& i : infos) { Obj v = nullptr; FVector p; if (!i.garage && Get(i.obj, "Vehicle", v) && Alive(v) && v != ignore && Location(v, p)) cars.push_back(p); }
+    std::vector<Info> infos; FindInfos(w, infos); std::vector<std::pair<Obj, FVector>> cars;
+    for (auto& i : infos) { Obj v = nullptr; FVector p; if (!i.garage && Get(i.obj, "Vehicle", v) && Alive(v) && v != ignore && Location(v, p)) cars.push_back({v, p}); }
     g_track.ensure();
     for (auto& k : g_track.slots) {
         if (!k.alive()) continue;
@@ -565,22 +586,48 @@ static std::vector<Slot> FindSlots(const World& w, Obj ignore = nullptr) {
         if (Get(s.obj, "ParkingID", id)) s.id = A(Str(id));
         GetBool(s.obj, "AllowHeavyWeightVehicles", s.heavy);
         Get(s.obj, "ParkingSlotVehicle", on); Get(s.obj, "ReservedBy", res);
-        s.taken = (on && on != ignore) || res;
+        s.taken = (on && on != ignore) || res; s.car = on;
         double c = std::cos(rot.yaw * RAD), n = std::sin(rot.yaw * RAD);
-        for (auto& p : cars) {                                               // the vehicle's long side runs along the Y axis of the space
+        for (auto& [v, p] : cars) {                                            // the vehicle's long side runs along the Y axis of the space
             double dx = p.x - s.pos.x, dy = p.y - s.pos.y;
-            if (std::fabs(dx * c + dy * n) < 150 && std::fabs(-dx * n + dy * c) < 350 && std::fabs(p.z - s.pos.z) < 300) s.taken = true;
+            if (std::fabs(dx * c + dy * n) < 150 && std::fabs(-dx * n + dy * c) < 350 && std::fabs(p.z - s.pos.z) < 300) { s.taken = true; if (!s.car) s.car = v; }
         }
         r.push_back(s);
     }
     std::sort(r.begin(), r.end(), [](const Slot& a, const Slot& b) { return a.type != b.type ? a.type < b.type : a.order != b.order ? a.order < b.order : a.id < b.id; });
     return r;
 }
-static void CountAreas(const World& w, std::vector<Area>& out) {            // areas without spaces are not loaded right now
-    for (int z : {ZONE_FRONT, ZONE_SIDE, ZONE_TUNING, ZONE_WAREHOUSE}) out.push_back({z});
-    for (auto& s : FindSlots(w)) {
-        for (auto& a : out) if (a.type == s.type) { a.total++; a.free += !s.taken; }
+// Free spaces of every area, and the place each vehicle stands on. Areas without spaces are not loaded right now.
+static void FindPlaces(const World& w, Snapshot& s) {
+    for (int z : {ZONE_FRONT, ZONE_SIDE, ZONE_TUNING, ZONE_WAREHOUSE}) s.areas.push_back({z});
+    std::unordered_map<Obj, std::pair<int, std::string>> at;                 // vehicle or vehicle data -> place
+    auto near_ = [](Obj place, Obj veh) { FVector a, b; return Alive(veh) && Location(place, a) && Location(veh, b) && std::hypot(a.x - b.x, a.y - b.y) < 2000; };
+    for (auto& x : FindSlots(w)) {
+        for (auto& a : s.areas) if (a.type == x.type) { a.total++; a.free += !x.taken; }
+        if (x.car) { size_t u = x.id.rfind('_'); std::string n = u == std::string::npos ? "" : x.id.substr(u + 1); at[x.car] = {x.type, !n.empty() && n.find_first_not_of("0123456789") == std::string::npos ? n : ""}; }
     }
+    std::vector<Weak> all = g_track.places; all.insert(all.end(), g_track.zones.begin(), g_track.zones.end());
+    for (auto& k : all) {                                                    // workshops, lifts and loading spaces
+        if (!k.alive()) continue;
+        Obj o = k.o, v = nullptr;
+        if (IsAName(o, "BP_VehicleRepairLift_C")) { if (Get(o, "VehicleOnLift", v) && v) at[v] = {4, ""}; continue; }
+        if (IsAName(o, "BP_VehicleTowSlot_C")) {
+            bool locked = false; if (!Get(o, "ParkingSlotVehicle", v) || !v || !GetBool(o, "HasLockedVehicle", locked) || !locked) continue;
+            Call p(o, "GetParentActor"); p.run(); Obj on = p.out<Obj>("ReturnValue");
+            at[v] = {p.ok && Alive(on) && (IsAName(on, "BP_TowTruckBig_C") || IsAName(on, "BP_TowDollyBig_C")) ? PLACE_TRANSPORTER : PLACE_TOWTRUCK, ""}; continue;
+        }
+        int type = IsAName(o, "BP_TuningZone_C") ? PLACE_TUNING : PLACE_OTHER;
+        if (type == PLACE_OTHER) { Call z(o, "GetZoneType"); z.run(); uint8_t t = z.out<uint8_t>("ZoneType"); if (z.ok && t <= PLACE_LOADING) type = t; else if (IsAName(o, "BP_InteractableZone_C")) continue; }
+        for (const char* n : {"ParkingSlotVehicle", "VehicleIn", "VehicleInZone", "VehicleInAdditionalZone", "VehicleBaseRef", "AnimatedVehicle"})
+            if (Get(o, n, v) && v && !at.count(v) && near_(o, v)) at[v] = {type, ""};
+    }
+    for (auto& c : s.cars) {
+        auto f = at.find(c.info); if (f == at.end() && c.veh) f = at.find(c.veh);
+        if (c.garage) c.place = PLACE_GARAGE; else if (f != at.end()) { c.place = f->second.first; c.spot = f->second.second; }
+        c.info = c.veh = nullptr;
+    }
+    Truck t = FindTruck(w);
+    if (t.truck) { Area a{PLACE_TRANSPORTER}; if (t.connected) for (Obj x : t.slots) { a.total++; a.free += !SlotFull(x); } s.areas.push_back(a); }
 }
 
 // The world is streamed: finds the ground below a point, or fails if that part is not loaded.
@@ -669,10 +716,11 @@ static Result Teleport(const std::wstring& id, int zone) {
         if (!GetBool(info, "LockedInGarage", locked) || locked) return fail("Vehicle is locked in the garage");
         Call l(w.gameMode, "IsVehicleLimitReached"); l.run(); full = !l.ok || l.outBool("Result");
         if (full) return fail("The vehicle limit is reached");
-    } else {
-        Get(info, "Vehicle", veh);
-        if (const char* why = MoveObstacle(veh, pawn)) return fail(why);
-    }
+    } else Get(info, "Vehicle", veh);
+    Truck truck = FindTruck(w); bool loaded = veh && OnTruck(truck, veh);    // loaded vehicles are released first, once the new place is known
+    if (loaded && zone == PLACE_TRANSPORTER) { r.kind = Result::UNCHANGED; return r; }
+    if (loaded && (truck.busy || truck.truck == pawn)) return fail("The transporter is in use right now");
+    if (veh && !loaded) if (const char* why = MoveObstacle(veh, pawn)) return fail(why);
     FVector to{}; double yaw = 0, z = 0;
     if (zone == ZONE_POSITION) {
         if (IsAName(pawn, "BP_VehicleBase_C")) return fail("Get out of your vehicle first");
@@ -696,6 +744,28 @@ static Result Teleport(const std::wstring& id, int zone) {
         std::vector<Obj> ignore{pawn}; if (veh) ignore.push_back(veh);
         if (!SpaceFree(w, {to.x, to.y, z + 110}, {heavy ? 450.0 : 240.0, heavy ? 130.0 : 95.0, 50}, yaw, ignore)) return fail("Not enough space here");
         to.z += 5;
+    } else if (zone == PLACE_TRANSPORTER) {
+        if (IsServiceVehicle(id, veh)) return fail("Tow vehicles cannot be loaded");
+        if (!truck.truck) return fail("Your transporter is not on the map");
+        if (truck.busy || truck.truck == pawn) return fail("The transporter is in use right now");
+        if (!truck.connected || truck.slots.empty()) return fail("The trailer is not attached to the transporter");
+        Obj slot = nullptr, on = nullptr, place = nullptr; bool full = true, big = false;
+        for (Obj s : truck.slots) if (!GetBool(s, "HasLockedVehicle", full) || !full) { slot = s; break; }          // the game picks the same one
+        if (!slot || !Get(slot, "ParkingSlotVehicle", on)) return fail("The transporter is full");
+        if (on && on != veh) return fail("A vehicle on the transporter is not secured");
+        if (heavy && (!GetBool(slot, "AllowHeavyWeightVehicles", big) || !big)) return fail("This vehicle is too heavy for the transporter");
+        if (inf.garage) {                                                    // drive it out right at the free space, then load it
+            if (!Get(slot, "CarTransformComponent", place) || !Alive(place)) return fail("The transporter is not readable");
+            Call l(place, "K2_GetComponentLocation"); l.run(); to = l.out<FVector>("ReturnValue"); FRotator q; if (!l.ok || !Rotation(truck.dolly, q)) return fail("The transporter is not readable");
+            Call c(w.gameMode, "SpawnCarFromUndergroundGarage");
+            c.in("CarID", FString{id.c_str(), (int)id.size() + 1, (int)id.size() + 1}).in("Location", to).in("Rotation", FRotator{0, q.yaw, 0}).run();
+            if (!c.ok) return fail(c.err.c_str());
+            veh = c.out<Obj>("SpawnedVehicle"); if (!Alive(veh)) return fail("The game did not hand out the vehicle");
+        }
+        Call c(truck.truck, "ForceAddCarSequence"); c.in("Car", veh).run();
+        if (!c.ok) return fail(c.err.c_str());
+        if (!c.outBool("Success") || !OnTruck(truck, veh)) return fail("The game did not load the vehicle");
+        r.kind = Result::DONE; Log("  loaded onto the transporter"); return r;
     } else {
         g_track.step(0);
         const Slot* best = nullptr; bool any = false, loaded = false, known = false; auto slots = FindSlots(w, veh);
@@ -718,6 +788,10 @@ static Result Teleport(const std::wstring& id, int zone) {
         veh = c.out<Obj>("SpawnedVehicle");
         if (!Alive(veh)) return fail("The game did not hand out the vehicle");
     } else {
+        if (loaded) {
+            Call c(truck.truck, "ForceReleaseVehicle"); c.in("Vehicle", veh).run(); if (!c.ok) return fail(c.err.c_str());
+            if (const char* why = MoveObstacle(veh, pawn)) return fail(why);
+        }
         if (std::string e; !Place(veh, to, FRotator{0, yaw, 0}, e)) return fail(e.c_str());
     }
     FVector now;
@@ -1225,6 +1299,8 @@ static void Diagnose(FILE* f) {
     fflush(f);
     std::vector<Info> infos; FindInfos(w, infos);
     fprintf(f, "Vehicles in total %d\n", (int)infos.size()); fflush(f);
+    { Snapshot s = TakeSnapshot(); Truck t = FindTruck(w); fprintf(f, "\nAutomation manager %d, vehicles with jobs %d, transporter %d connected %d busy %d spaces %d\n", g_track.robots.alive(), (int)g_jobs.size(), t.truck != nullptr, t.connected, t.busy, (int)t.slots.size());
+      for (auto& c : s.cars) if (c.place >= 0 && c.place != PLACE_GARAGE) fprintf(f, "Place %d number %s: %s\n", c.place, c.spot.c_str(), A(c.name).c_str()); }
     bool checked = false;
     for (auto& i : infos) {
         bool owned = false; GetBool(i.obj, "PlayerOwned", owned); if (!owned) continue;
