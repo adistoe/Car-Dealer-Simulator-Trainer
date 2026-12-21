@@ -32,6 +32,16 @@ Buttons
 - "Unlimited odometer rollback": while this is on, the wear needle of the odometer tool
   stays at zero, so you can turn the mileage back as often as you like. It takes effect
   as soon as you open the odometer tool on a vehicle.
+- "Extras" (all off by default, and put back to normal when switched off or when the mod
+  is unloaded):
+  - "Endless fuel": keeps the tank of the vehicle you are driving full.
+  - "Stronger washing, waxing and polishing": ten times the strength for these tools. The
+    foam tool has a fixed strength and stays as it is.
+  - "Full speed at once": no speeding up or slowing down on foot.
+  - "Reputation": multiplies reputation you gain. Losses are not multiplied.
+  - "Walking speed" and "Jump height": also apply to sprinting and crouching.
+  - "Set balance": sets your money to the amount you enter, after a confirmation.
+  Do not use the same option in another mod at the same time.
 - Language: as in the game, English or German. Other game languages show English.
 
 Columns
