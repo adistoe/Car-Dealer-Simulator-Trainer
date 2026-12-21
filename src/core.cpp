@@ -15,7 +15,7 @@ static const wchar_t* VERSION = L"v0.2.0";
 static LoaderApi* g_api;
 static HINSTANCE g_self;
 static HWND g_wnd, hList, hStatus, hBar, hParts, hLang, hCurrent;
-static HWND hWash, hBody, hRepair, hPlates, hKm, hOdo;
+static HWND hWash, hBody, hRepair, hPlates, hFuel, hKm, hOdo;
 static HFONT g_font;
 static HANDLE g_uiThread;
 static wchar_t g_logPath[MAX_PATH + 32], g_iniPath[MAX_PATH + 32];
@@ -35,9 +35,9 @@ static std::vector<std::wstring> g_scoreIds;                  // vehicles for th
 static DWORD g_nextPoll;
 
 static const UINT WM_TRAINER_STOP = WM_APP + 0x3B0;
-enum { ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_PSEL, ID_PALL, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO };
+enum { ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO };
 enum { TM_STEP = 1, TM_AFTER, TM_POLL };
-static const int COLUMNS = 13;
+static const int COLUMNS = 14;
 
 static void Log(const char* fmt, ...) {
     FILE* f = _wfopen(g_logPath, L"a"); if (!f) return;
@@ -111,7 +111,7 @@ static void Fill(const std::set<std::wstring>& keep) {
         const game::Car& c = g_snap.cars[i];
         std::wstring kit = !c.slots ? L"?" : c.race == c.slots ? L"Race" : c.sport == c.slots ? L"Sport" : T(!c.race && !c.sport ? L"stock" : L"mixed");
         std::wstring cols[COLUMNS] = {c.name, std::to_wstring(c.year), c.dist < 0 ? L"\u2013" : Num(c.dist) + L" m", Pct(c.condition), Pct(c.paint), Pct(c.body), Pct(c.parts), kit,
-                                      T(c.plate ? L"new" : L"old"), Num(c.km), Num(c.value), Pct(c.rating), StateText(c)};
+                                      T(c.plate ? L"new" : L"old"), Pct(c.fuel), Num(c.km), Num(c.value), Pct(c.rating), StateText(c)};
         LVITEMW it{}; it.mask = LVIF_TEXT; it.iItem = i; it.pszText = (wchar_t*)cols[0].c_str();
         ListView_InsertItem(hList, &it);
         for (int k = 1; k < COLUMNS; k++) ListView_SetItemText(hList, i, k, (wchar_t*)cols[k].c_str());
@@ -145,7 +145,7 @@ static void ApplyLanguage() {
     SelectLanguage(code);
     SetWindowTextW(g_wnd, (T(L"Car Dealer Simulator \u2013 Vehicle Trainer") + L" (" + VERSION + L")").c_str());
     for (auto& t : g_texts) SetWindowTextW(t.first, T(t.second).c_str());
-    static const wchar_t* cols[COLUMNS] = {L"Vehicle", L"Year", L"Distance", L"Condition", L"Paint", L"Body", L"Technical", L"Parts", L"Plates", L"km", L"Value", L"Game rating", L"Status"};
+    static const wchar_t* cols[COLUMNS] = {L"Vehicle", L"Year", L"Distance", L"Condition", L"Paint", L"Body", L"Technical", L"Parts", L"Plates", L"Fuel", L"km", L"Value", L"Game rating", L"Status"};
     for (int i = 0; i < COLUMNS; i++) { std::wstring t = T(cols[i]); LVCOLUMNW c{}; c.mask = LVCF_TEXT; c.pszText = (wchar_t*)t.c_str(); ListView_SetColumn(hList, i, &c); }
     int p = (int)SendMessageW(hParts, CB_GETCURSEL, 0, 0);
     SendMessageW(hParts, CB_RESETCONTENT, 0, 0);
@@ -161,17 +161,15 @@ static void ApplyLanguage() {
 // ---------------------------------------------------------------- Jobs
 static void Busy(bool b) {
     g_busy = b;
-    for (int id : {ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_PSEL, ID_PALL, ID_CURRENT, ID_LANG}) EnableWindow(GetDlgItem(g_wnd, id), !b);
+    for (int id : {ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_CURRENT, ID_LANG}) EnableWindow(GetDlgItem(g_wnd, id), !b);
     EnableWindow(GetDlgItem(g_wnd, ID_CANCEL_JOB), b);
     ShowWindow(hBar, b ? SW_SHOW : SW_HIDE);
 }
 enum Target { TICKED, ALL, CURRENT };
-static void Start(Target target, bool partsOnly) {
+static void Start(Target target) {
     game::Options o; int mode = (int)SendMessageW(hParts, CB_GETCURSEL, 0, 0);
     o.parts = mode < 0 ? 0 : mode;
-    o.wash = !partsOnly && IsOn(hWash); o.body = !partsOnly && IsOn(hBody); o.repair = !partsOnly && IsOn(hRepair);
-    o.plates = !partsOnly && IsOn(hPlates); o.mileage = !partsOnly && IsOn(hKm);
-    if (partsOnly && o.parts == game::PARTS_KEEP) { Status(T(L"First choose stock, sport or race under \u201CParts\u201D.")); return; }
+    o.wash = IsOn(hWash); o.body = IsOn(hBody); o.repair = IsOn(hRepair); o.plates = IsOn(hPlates); o.fuel = IsOn(hFuel); o.mileage = IsOn(hKm);
     std::set<std::wstring> sel = Checked();
     if (!Refresh(true)) return;
     if (o.parts >= game::PARTS_SPORT && !g_snap.dlc) { Status(T(L"Sport and race parts belong to the tuning DLC, which is not active here.")); return; }
@@ -276,31 +274,29 @@ static void RunDiagnostics() {
 
 static void SaveSettings() {
     IniSet(L"Wash", std::to_wstring(IsOn(hWash))); IniSet(L"Body", std::to_wstring(IsOn(hBody))); IniSet(L"Repair", std::to_wstring(IsOn(hRepair)));
-    IniSet(L"Plates", std::to_wstring(IsOn(hPlates))); IniSet(L"UnlimitedOdometer", std::to_wstring(IsOn(hOdo)));
+    IniSet(L"Plates", std::to_wstring(IsOn(hPlates))); IniSet(L"Fuel", std::to_wstring(IsOn(hFuel))); IniSet(L"UnlimitedOdometer", std::to_wstring(IsOn(hOdo)));
 }
 
 static void CreateControls() {
     hList = Ctl(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SHOWSELALWAYS | LVS_SINGLESEL | WS_TABSTOP, 10, 10, 1220, 380, ID_LIST, WS_EX_CLIENTEDGE);
     ListView_SetExtendedListViewStyle(hList, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_DOUBLEBUFFER);
-    static const int widths[COLUMNS] = {190, 56, 74, 62, 52, 74, 62, 66, 54, 66, 76, 86, 276};
+    static const int widths[COLUMNS] = {180, 58, 76, 72, 52, 74, 76, 62, 54, 52, 62, 72, 86, 244};
     for (int i = 0; i < COLUMNS; i++) { LVCOLUMNW c{}; c.mask = LVCF_WIDTH; c.cx = widths[i]; ListView_InsertColumn(hList, i, &c); }
 
-    TCtl(L"BUTTON", L"What should be done?", BS_GROUPBOX, 10, 398, 600, 100, 0);
-    hWash = TCtl(L"BUTTON", L"Wash and polish", BS_AUTOCHECKBOX | WS_TABSTOP, 24, 420, 250, 20, ID_CHECK);
-    hBody = TCtl(L"BUTTON", L"Bodywork and rust", BS_AUTOCHECKBOX | WS_TABSTOP, 24, 444, 250, 20, ID_CHECK);
-    hKm = TCtl(L"BUTTON", L"Set mileage to 0", BS_AUTOCHECKBOX | WS_TABSTOP, 24, 468, 250, 20, 0);
-    hRepair = TCtl(L"BUTTON", L"Repair (parts, fluids, tires)", BS_AUTOCHECKBOX | WS_TABSTOP, 284, 420, 316, 20, ID_CHECK);
-    hPlates = TCtl(L"BUTTON", L"Replace license plates", BS_AUTOCHECKBOX | WS_TABSTOP, 284, 444, 316, 20, ID_CHECK);
+    TCtl(L"BUTTON", L"What should be done?", BS_GROUPBOX, 10, 398, 740, 100, 0);
+    hWash = TCtl(L"BUTTON", L"Wash and polish", BS_AUTOCHECKBOX | WS_TABSTOP, 24, 420, 200, 20, ID_CHECK);
+    hBody = TCtl(L"BUTTON", L"Bodywork and rust", BS_AUTOCHECKBOX | WS_TABSTOP, 24, 444, 200, 20, ID_CHECK);
+    hPlates = TCtl(L"BUTTON", L"Replace license plates", BS_AUTOCHECKBOX | WS_TABSTOP, 24, 468, 200, 20, ID_CHECK);
+    hRepair = TCtl(L"BUTTON", L"Repair (parts, fluids, tires)", BS_AUTOCHECKBOX | WS_TABSTOP, 232, 420, 270, 20, ID_CHECK);
+    hFuel = TCtl(L"BUTTON", L"Fill the tank", BS_AUTOCHECKBOX | WS_TABSTOP, 232, 444, 270, 20, ID_CHECK);
+    hKm = TCtl(L"BUTTON", L"Set mileage to 0", BS_AUTOCHECKBOX | WS_TABSTOP, 232, 468, 270, 20, 0);
+    TCtl(L"STATIC", L"Parts:", SS_LEFT, 512, 422, 224, 18, 0);
+    hParts = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 512, 442, 224, 200, ID_PARTS);
 
-    TCtl(L"BUTTON", L"Parts", BS_GROUPBOX, 620, 398, 610, 100, 0);
-    hParts = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 634, 422, 240, 200, ID_PARTS);
-    TCtl(L"BUTTON", L"Parts only: ticked", BS_PUSHBUTTON | WS_TABSTOP, 886, 420, 160, 28, ID_PSEL);
-    TCtl(L"BUTTON", L"Parts only: all", BS_PUSHBUTTON | WS_TABSTOP, 1054, 420, 160, 28, ID_PALL);
-    TCtl(L"STATIC", L"Also applies to the 100 % buttons. Replaced parts are not returned to storage.", SS_LEFT, 634, 464, 586, 20, 0);
 
-    TCtl(L"BUTTON", L"Ticked to 100 %", BS_DEFPUSHBUTTON | WS_TABSTOP, 10, 508, 170, 34, ID_SEL);
-    TCtl(L"BUTTON", L"All to 100 %", BS_PUSHBUTTON | WS_TABSTOP, 188, 508, 150, 34, ID_ALL);
-    TCtl(L"BUTTON", L"Current/last vehicle to 100 %", BS_PUSHBUTTON | WS_TABSTOP, 346, 508, 264, 34, ID_CURRENT);
+    TCtl(L"BUTTON", L"Repair ticked", BS_DEFPUSHBUTTON | WS_TABSTOP, 10, 508, 170, 34, ID_SEL);
+    TCtl(L"BUTTON", L"Repair all", BS_PUSHBUTTON | WS_TABSTOP, 188, 508, 150, 34, ID_ALL);
+    TCtl(L"BUTTON", L"Repair current/last vehicle", BS_PUSHBUTTON | WS_TABSTOP, 346, 508, 264, 34, ID_CURRENT);
     TCtl(L"BUTTON", L"Cancel", BS_PUSHBUTTON | WS_TABSTOP | WS_DISABLED, 618, 508, 100, 34, ID_CANCEL_JOB);
     hBar = Ctl(PROGRESS_CLASSW, L"", 0, 726, 517, 166, 16, 0); ShowWindow(hBar, SW_HIDE);
     TCtl(L"BUTTON", L"Refresh", BS_PUSHBUTTON | WS_TABSTOP, 900, 508, 110, 34, ID_REFRESH);
@@ -313,7 +309,7 @@ static void CreateControls() {
     hLang = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 1080, 550, 150, 200, ID_LANG);
     hStatus = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 12, 582, 1216, 20, 0);
 
-    const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hOdo, L"UnlimitedOdometer", 0}};
+    const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hOdo, L"UnlimitedOdometer", 0}};
     for (auto& b : boxes) SendMessageW(b.h, BM_SETCHECK, IniInt(b.key, b.def) ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(hLang, CB_ADDSTRING, 0, (LPARAM)L"");
     std::wstring lang = IniStr(L"Language"); int sel = 0;
@@ -364,11 +360,9 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         case ID_REFRESH: g_result.clear(); Refresh(); break;
         case ID_DIAG: RunDiagnostics(); break;
         case ID_RELOAD: Status(T(L"Reloading mod \u2026")); g_api->RequestReload(); break;
-        case ID_SEL: Start(TICKED, false); break;
-        case ID_ALL: Start(ALL, false); break;
-        case ID_CURRENT: Start(CURRENT, false); break;
-        case ID_PSEL: Start(TICKED, true); break;
-        case ID_PALL: Start(ALL, true); break;
+        case ID_SEL: Start(TICKED); break;
+        case ID_ALL: Start(ALL); break;
+        case ID_CURRENT: Start(CURRENT); break;
         case ID_CANCEL_JOB: Finish(L"Cancelled"); break;
         case ID_CHECK: case ID_ODO: SaveSettings(); break;
         case ID_LANG:

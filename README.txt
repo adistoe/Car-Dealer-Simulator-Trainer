@@ -9,11 +9,11 @@ How to start
 
 Buttons
 -------
-- "Ticked to 100 %", "All to 100 %", "Current/last vehicle to 100 %": washes, repairs
-  and replaces plates according to the check boxes. "All" leaves out the tow truck and
-  the tow transporter; tick them if you want to include them.
-- "Parts": keep existing parts or install stock, sport or race parts. Replaced parts
-  are not returned to storage. Sport and race parts need the tuning DLC.
+- "Repair ticked", "Repair all", "Repair current/last vehicle": does everything selected
+  under "What should be done?", including the tank and the parts from the list (keep
+  existing, stock, sport or race). "Repair all" leaves out the tow truck and the tow
+  transporter; tick them if you want to include them. Replaced parts are not returned
+  to storage. Sport and race parts need the tuning DLC.
 - "Unlimited odometer rollback": while this is on, the wear needle of the odometer tool
   stays at zero, so you can turn the mileage back as often as you like. It takes effect
   as soon as you open the odometer tool on a vehicle.

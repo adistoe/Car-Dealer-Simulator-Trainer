@@ -9,7 +9,7 @@ namespace game {
 using namespace ue;
 
 enum PartsMode { PARTS_KEEP = 0, PARTS_STOCK = 1, PARTS_SPORT = 2, PARTS_RACE = 3 };
-struct Options { bool wash = true, body = true, repair = true, plates = true, mileage = false; int parts = PARTS_KEEP; };
+struct Options { bool wash = true, body = true, repair = true, plates = true, fuel = true, mileage = false; int parts = PARTS_KEEP; };
 
 // Reason why a vehicle must not be touched
 enum Lock { L_FREE, L_UNKNOWN, L_FOR_SALE, L_NOT_OWNED, L_CUSTOMER, L_IN_USE, L_NOT_ON_MAP, L_AUTOMATED };
@@ -24,11 +24,11 @@ struct Car {
     Lock lock = L_UNKNOWN;
     bool garage = false, service = false, plate = false;      // service = tow truck / transporter
     int year = 0, race = 0, sport = 0, slots = 0;
-    double rating = 0, condition = 0, paint = 0, body = 0, parts = 0, km = 0, value = 0, dist = -1;
+    double rating = 0, condition = 0, paint = 0, body = 0, parts = 0, km = 0, value = 0, fuel = 0, dist = -1;
 };
 struct Snapshot { std::string err; std::vector<Car> cars; bool dlc = false; };
 
-struct World { Obj gameMode = nullptr, garage = nullptr, dlcLib = nullptr, strLib = nullptr, textLib = nullptr, gameplay = nullptr, i18n = nullptr; };
+struct World { Obj gameMode = nullptr, garage = nullptr, dlcLib = nullptr, strLib = nullptr, textLib = nullptr, gameplay = nullptr, i18n = nullptr, system = nullptr; };
 struct Info { Obj obj; bool garage; };
 
 static void (*Log)(const char* fmt, ...);
@@ -53,11 +53,11 @@ static std::wstring Str(const FString& s) { return s.data && s.num > 1 ? std::ws
 
 // ------------------------------------------------------------------ Finding the game objects
 // The last result is kept and reused as long as all objects are still alive.
-static Weak g_cached[6];
+static Weak g_cached[7];
 static bool CachedWorld(World& w) {
     if (!g_cached[0].alive() || !g_cached[2].alive()) return false;          // game mode and string library are required
     auto get = [](int i) { return g_cached[i].alive() ? g_cached[i].o : nullptr; };
-    w.gameMode = get(0); w.garage = get(1); w.strLib = get(2); w.dlcLib = get(3); w.textLib = get(4); w.gameplay = get(5);
+    w.gameMode = get(0); w.garage = get(1); w.strLib = get(2); w.dlcLib = get(3); w.textLib = get(4); w.gameplay = get(5); w.system = get(6);
     return true;
 }
 static Weak g_i18n;
@@ -66,7 +66,7 @@ static bool FindWorld(World& w, std::string& err) {
     if (CachedWorld(w)) { w.i18n = g_i18n.alive() ? g_i18n.o : nullptr; return true; }
     static const struct { const char* n; Obj World::*m; } want[] = {
         {"Default__BFL_DLC_C", &World::dlcLib}, {"Default__KismetStringLibrary", &World::strLib}, {"Default__KismetTextLibrary", &World::textLib},
-        {"Default__GameplayStatics", &World::gameplay}, {"Default__KismetInternationalizationLibrary", &World::i18n}};
+        {"Default__GameplayStatics", &World::gameplay}, {"Default__KismetInternationalizationLibrary", &World::i18n}, {"Default__KismetSystemLibrary", &World::system}};
     std::unordered_map<Obj, bool> isGameMode;
     int n = NumObjs(), best = -1;
     for (int i = 0; i < n; i++) {
@@ -94,8 +94,8 @@ static bool FindWorld(World& w, std::string& err) {
     if (!w.strLib) { err = "KismetStringLibrary is missing"; return false; }
     Obj g = nullptr;
     if (Get(w.gameMode, "BPC_UndergroundGarageCarStorage", g) && Alive(g)) w.garage = g;
-    Obj all[6] = {w.gameMode, w.garage, w.strLib, w.dlcLib, w.textLib, w.gameplay};
-    for (int i = 0; i < 6; i++) g_cached[i].set(all[i]);
+    Obj all[7] = {w.gameMode, w.garage, w.strLib, w.dlcLib, w.textLib, w.gameplay, w.system};
+    for (int i = 0; i < 7; i++) g_cached[i].set(all[i]);
     return true;
 }
 
@@ -217,6 +217,15 @@ static bool Location(Obj actor, FVector& v) {
 static double VehicleValue(Obj info) {
     Call c(info, "GetVehicleAdjustedPrice"); c.run(); double v = c.out<double>("Value"); return c.ok ? v : 0;
 }
+// Member of the vehicle's model data (ModelPresetInfo)
+static Obj PresetField(Obj info, const char* name, uint8_t*& base) {
+    Obj p = FindProp(ClassOf(info), "ModelPresetInfo"), st = p ? at<Obj>(p, g_ext) : nullptr;
+    base = p ? info + PropOff(p) : nullptr;
+    return st ? FindProp(st, name, true) : nullptr;
+}
+static bool PresetBool(Obj info, const char* name) { uint8_t* b; Obj p = PresetField(info, name, b); return p && BoolGet(p, b); }
+static double TankCapacity(Obj info) { uint8_t* b; Obj p = PresetField(info, "FuelTankCapacity", b); return p && PropSize(p) == 8 ? *(double*)(b + PropOff(p)) : 0; }
+
 // Tow truck and tow transporter
 static bool IsServiceVehicle(const std::wstring& id, Obj veh) {
     return id == L"TowTruckBig" || (Alive(veh) && (IsAName(veh, "BP_NewVehicleTowTruckBase_C") || IsAName(veh, "BP_VehicleTowTruck_C")));
@@ -232,6 +241,9 @@ static Car Describe(const World& w, const Info& i, const FVector* player) {
     GetBool(info, "CarplateCleaned", c.plate);
     Call s(info, "GetVehicleScore"); s.run(); c.rating = s.out<double>("Score");
     c.value = VehicleValue(info);
+    double cap = TankCapacity(info), fuel = 0;
+    if (i.garage) Get(info, "GarageEntryFuel", fuel); else if (Alive(veh)) Get(veh, "Fuel", fuel);
+    c.fuel = cap > 0 ? std::min(1.0, fuel / cap) : 0;
     std::vector<Part> parts; std::string err; double sum = 0;
     if (ReadParts(info, parts, err)) {
         for (auto& p : parts) {
@@ -284,6 +296,28 @@ struct Result {
     double before = 0, after = 0;                 // vehicle value
     std::string err;
 };
+// The fuel level of a garage vehicle is a number in its stored JSON text. It is overwritten in place,
+// padded with spaces, so the size of the text does not change.
+static bool SetGarageFuel(Obj info, double cap) {
+    FString s{}; if (!Get(info, "GarageVehicleJsonData", s) || !s.data) return false;
+    wchar_t* t = (wchar_t*)s.data; int depth = 0;
+    for (int i = 0; i < s.num - 1; i++) {
+        if (t[i] == L'{' || t[i] == L'[') depth++;
+        else if (t[i] == L'}' || t[i] == L']') depth--;
+        else if (t[i] == L'"') {
+            int k = i + 1; while (k < s.num - 1 && t[k] != L'"') k += t[k] == L'\\' ? 2 : 1;
+            if (depth == 1 && k - i == 5 && !_wcsnicmp(t + i, L"\"fuel\":", 7)) {
+                int a = i + 7, e = a; while (e < s.num - 1 && wcschr(L"0123456789.+-eE", t[e])) e++;
+                std::wstring v = std::to_wstring((int)cap); if ((int)v.size() > e - a) v.assign(e - a, L'9');
+                if (e == a) return false;
+                for (int j = 0; j < e - a; j++) t[a + j] = j < (int)v.size() ? v[j] : L' ';
+                Set(info, "GarageEntryFuel", cap); return true;
+            }
+            i = k;
+        }
+    }
+    return false;
+}
 
 static Result Improve(const std::wstring& id, const Options& o) {
     Result r; World w; Info inf{};
@@ -302,9 +336,7 @@ static Result Improve(const std::wstring& id, const Options& o) {
 
     // --- Parts
     if (o.repair || o.parts != PARTS_KEEP) {
-        bool can = false; std::string err;
-        Obj preset = FindProp(ClassOf(info), "ModelPresetInfo");
-        if (preset) { Obj st = at<Obj>(preset, g_ext); Obj b = st ? FindProp(st, "CanBeRepaired", true) : nullptr; if (b) can = BoolGet(b, info + PropOff(preset)); }
+        bool can = PresetBool(info, "CanBeRepaired"); std::string err;
         std::vector<Part> parts;
         if (!can) { r.noParts = true; Log("  parts: the game does not allow repairs for this model"); }
         else if (!ReadParts(info, parts, err)) { errs.push_back(err); Log("  ERROR %s", err.c_str()); }
@@ -361,6 +393,13 @@ static Result Improve(const std::wstring& id, const Options& o) {
         if (dirty) run(std::move(Call(info, "SetDirtValue").in("DirtValue", 1.0).in("WaxAndPolish", true)));
     }
     if (o.mileage && Get(info, "CurrentMileage", v) && v != 0) changed |= Set(info, "CurrentMileage", 0.0);
+
+    // --- Fuel
+    double cap = TankCapacity(info), fuel = 0;
+    if (o.fuel && cap > 0) {
+        if (inf.garage) { if (Get(info, "GarageEntryFuel", fuel) && fuel < cap - 0.5) { if (SetGarageFuel(info, cap)) changed = true; else Log("  garage fuel level not found"); } }
+        else if (Get(veh, "Fuel", fuel) && fuel < cap - 0.5) run(std::move(Call(veh, "SetFuel").in("Fuel", cap).in("Index", (int32_t)0)));
+    }
 
     r.after = VehicleValue(info);
     r.kind = !errs.empty() ? Result::PARTIAL : changed ? Result::DONE : Result::UNCHANGED;
