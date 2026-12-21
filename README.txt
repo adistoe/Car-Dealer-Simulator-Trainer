@@ -18,6 +18,9 @@ locked, like vehicles for sale, until the job is done.
 Click a column title to sort: once ascending, twice descending, a third time for the
 usual order. The order does not change by itself while the mouse is over the list.
 
+The check box in the table header ticks every vehicle that can be edited, without the
+tow vehicles. Click it again to clear all ticks.
+
 Buttons
 -------
 - "Repair ticked", "Repair all", "Repair current/last vehicle": does everything selected
@@ -25,8 +28,6 @@ Buttons
   existing, stock, sport or race). "Repair all" leaves out the tow truck and the tow
   transporter; tick them if you want to include them. Replaced parts are not returned
   to storage. Sport and race parts need the tuning DLC.
-- "Tick all" / "Tick none": ticks every vehicle that can be edited, without the tow
-  vehicles, or clears all ticks.
 - "Teleport ticked": moves the ticked vehicles to the chosen parking area, as far as
   there are free spaces, or one vehicle to your position with the driver's door in front
   of you. Vehicles from the underground garage are driven out this way as well. If the
