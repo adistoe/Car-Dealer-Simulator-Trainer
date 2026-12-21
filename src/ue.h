@@ -1,6 +1,6 @@
-// Kleiner Zugriff auf das Reflection-System der Unreal Engine 5.4 (Shipping).
-// Klassen, Felder und Funktionen werden zur Laufzeit ueber ihre Namen gesucht,
-// feste Adressen gibt es nicht. Nur im Spiel-Haupt-Thread benutzen.
+// Minimal access to the reflection system of Unreal Engine 5.4 (Shipping).
+// Classes, fields and functions are looked up by name at runtime, there are no
+// hard-coded addresses. Use on the game's main thread only.
 #pragma once
 #include <windows.h>
 #include <cstdint>
@@ -32,7 +32,7 @@ static uint8_t* g_objs;            // FChunkedFixedUObjectArray
 static uint8_t* g_names;           // FNamePool
 typedef void (*ProcessEvent_t)(Obj, Obj, void*);
 static ProcessEvent_t g_processEvent;
-static size_t g_ext;               // Beginn der typspezifischen Daten hinter FProperty (0x70 oder 0x78)
+static size_t g_ext;               // start of the type-specific data behind FProperty (0x70 or 0x78)
 
 static inline int NumObjs() { return *(int32_t*)(g_objs + 0x14); }
 static inline uint8_t* ItemAt(int i) {
@@ -40,7 +40,7 @@ static inline uint8_t* ItemAt(int i) {
     return chunk ? chunk + (size_t)(i & 0xFFFF) * 24 : nullptr;
 }
 static inline bool ItemAlive(uint8_t* it) {
-    // Item: Garbage (1<<21). Objekt: MirroredGarbage, BeginDestroyed, FinishDestroyed
+    // Item: Garbage (1<<21). Object: MirroredGarbage, BeginDestroyed, FinishDestroyed
     if (!it || !*(Obj*)it || (*(uint32_t*)(it + 8) & (1u << 21))) return false;
     return !(*(uint32_t*)(*(Obj*)it + 8) & 0x40018000u);
 }
@@ -65,7 +65,7 @@ static std::string NameStr(FName n) {
     if (n.num) s += "_" + std::to_string(n.num - 1);
     return s;
 }
-static bool NameIs(FName n, const char* s, size_t len) {     // Gross/Klein egal, wie in der Engine
+static bool NameIs(FName n, const char* s, size_t len) {     // case-insensitive, like the engine
     if (n.num) return false;
     uint8_t* e = NameEntry(n.id);
     if (!e) return false;
@@ -84,7 +84,7 @@ static bool IsAName(Obj o, const char* cls) {
     return false;
 }
 
-// Eigenschaft suchen; prefix=true fuer Blueprint-Strukturen ("Durability_5_E5CE...").
+// Finds a property; prefix=true for Blueprint structs ("Durability_5_E5CE...").
 static Obj FindProp(Obj strct, const char* name, bool prefix = false) {
     size_t len = strlen(name);
     for (Obj s = strct; s; s = at<Obj>(s, S_SUPER))
@@ -116,7 +116,7 @@ static void BoolSet(Obj p, uint8_t* base, bool v) {
     t = (uint8_t)((t & ~b[3]) | (v ? b[2] : 0));
 }
 
-// Feld eines Objekts
+// Field of an object
 template <class T> static bool Get(Obj o, const char* name, T& out) {
     Obj p = FindProp(ClassOf(o), name);
     if (!p || PropSize(p) != (int)sizeof(T)) return false;
@@ -136,13 +136,13 @@ static bool SetBool(Obj o, const char* name, bool v) {
     BoolSet(p, o, v); return true;
 }
 
-// Funktionsaufruf ueber ProcessEvent. Fehlt eine Funktion oder ein Parameter, wird nichts aufgerufen.
+// Function call through ProcessEvent. Nothing is called if the function or a parameter is missing.
 struct Call {
     Obj obj, fn; std::vector<uint64_t> buf; bool ok; std::string err;
     Call(Obj o, const char* name) : obj(o), fn(nullptr), ok(false) {
-        if (!o) { err = std::string(name) + ": kein Objekt"; return; }
+        if (!o) { err = std::string(name) + ": no object"; return; }
         fn = FindFunc(ClassOf(o), name);
-        if (!fn) { err = std::string("Funktion fehlt: ") + name; return; }
+        if (!fn) { err = std::string("Missing function: ") + name; return; }
         buf.assign(at<uint16_t>(fn, FN_PARMSIZE) / 8 + 4, 0); ok = true;
     }
     uint8_t* mem() { return (uint8_t*)buf.data(); }
@@ -150,13 +150,13 @@ struct Call {
         if (!ok) return nullptr;
         Obj p = FindProp(fn, n);
         if (!p || !(at<uint64_t>(p, P_FLAGS) & 0x80) || PropOff(p) + PropSize(p) > at<uint16_t>(fn, FN_PARMSIZE)) {
-            ok = false; err = "Parameter fehlt: " + NameStr(NameOf(fn)) + "." + n; return nullptr;
+            ok = false; err = "Missing parameter: " + NameStr(NameOf(fn)) + "." + n; return nullptr;
         }
         return p;
     }
     template <class T> Call& in(const char* n, T v) {
         Obj p = param(n); if (!p) return *this;
-        if (PropSize(p) != (int)sizeof(T)) { ok = false; err = "Parametertyp: " + NameStr(NameOf(fn)) + "." + n; return *this; }
+        if (PropSize(p) != (int)sizeof(T)) { ok = false; err = "Parameter type: " + NameStr(NameOf(fn)) + "." + n; return *this; }
         memcpy(mem() + PropOff(p), &v, sizeof(T)); return *this;
     }
     Call& in(const char* n, bool v) { Obj p = param(n); if (p) BoolSet(p, mem(), v); return *this; }
@@ -169,10 +169,10 @@ struct Call {
     bool outBool(const char* n) { Obj p = param(n); return p && BoolGet(p, mem()); }
 };
 
-// TMap lesen
+// Reads a TMap
 struct MapView {
     bool ok = false; Obj keyProp = nullptr, valProp = nullptr;
-    std::vector<std::pair<uint8_t*, uint8_t*>> items;         // Zeiger auf Schluessel und Wert
+    std::vector<std::pair<uint8_t*, uint8_t*>> items;         // pointers to key and value
     MapView(Obj mapProp, uint8_t* base) {
         if (!mapProp || PropSize(mapProp) != 0x50) return;
         keyProp = at<Obj>(mapProp, g_ext); valProp = at<Obj>(mapProp, g_ext + 8);
@@ -191,7 +191,7 @@ struct MapView {
     }
 };
 
-// ------------------------------------------------------------------ Einstiegspunkte suchen
+// ------------------------------------------------------------------ Entry points
 struct Pat { std::vector<int> b; Pat(const char* s) { while (*s) { if (*s == ' ') { s++; continue; } if (*s == '?') { b.push_back(-1); while (*s == '?') s++; } else { b.push_back((int)strtol(s, (char**)&s, 16)); } } } };
 
 template <class F> static void Scan(uint8_t* t, size_t n, const char* pat, F f) {
@@ -222,27 +222,27 @@ static bool Init(std::string& err) {
     uint8_t* t = nullptr; size_t n = 0;
     for (int i = 0; i < nt->FileHeader.NumberOfSections; i++)
         if (!strncmp((char*)sec[i].Name, ".text", 6)) { t = base + sec[i].VirtualAddress; n = sec[i].Misc.VirtualSize; }
-    if (!t) { err = "Codebereich nicht gefunden"; return false; }
+    if (!t) { err = "Code section not found"; return false; }
     g_objs = MostCommon(t, n, "48 8B 05 ? ? ? ? 48 8B 0C C8 48 8D 04 D1", 20);
-    if (!g_objs) { err = "Objektliste nicht gefunden"; return false; }
+    if (!g_objs) { err = "Object list not found"; return false; }
     g_names = MostCommon(t, n, "48 8D 0D ? ? ? ? E8 ? ? ? ? C6 05 ? ? ? ? 01", 3);
-    if (!g_names) { err = "Namenstabelle nicht gefunden"; return false; }
-    if (!Readable(g_objs, 0x20) || NumObjs() < 1000 || NumObjs() > 20000000 || !Readable(*(void**)g_objs, 8)) { err = "Objektliste unplausibel"; return false; }
-    if (!Readable(g_names, 0x18) || !Readable(*(void**)(g_names + 0x10), 64) || NameStr(FName{0, 0}) != "None") { err = "Namenstabelle unplausibel"; return false; }
-    // ProcessEvent: Treffer muss in der Funktionstabelle eines echten UObject stehen.
+    if (!g_names) { err = "Name table not found"; return false; }
+    if (!Readable(g_objs, 0x20) || NumObjs() < 1000 || NumObjs() > 20000000 || !Readable(*(void**)g_objs, 8)) { err = "Object list not plausible"; return false; }
+    if (!Readable(g_names, 0x18) || !Readable(*(void**)(g_names + 0x10), 64) || NameStr(FName{0, 0}) != "None") { err = "Name table not plausible"; return false; }
+    // ProcessEvent: the match must be part of the vtable of a real UObject.
     Obj probe = nullptr;
     for (int i = 0; i < 200 && !probe; i++) { uint8_t* it = ItemAt(i); if (ItemAlive(it)) probe = *(Obj*)it; }
-    if (!probe || !Readable(probe, 0x30)) { err = "Kein Objekt lesbar"; return false; }
+    if (!probe || !Readable(probe, 0x30)) { err = "No readable object"; return false; }
     void** vt = *(void***)probe;
-    if (!Readable(vt, 0x60 * 8)) { err = "Funktionstabelle unplausibel"; return false; }
+    if (!Readable(vt, 0x60 * 8)) { err = "Vtable not plausible"; return false; }
     int hits = 0;
     Scan(t, n, "40 55 56 57 41 54 41 55 41 56 41 57 48 81 EC ? ? ? ? 48 8D 6C 24 ? 48 89 9D", [&](uint8_t* m) {
         for (int i = 0x40; i < 0x58; i++) if (vt[i] == m) { g_processEvent = (ProcessEvent_t)(void*)m; hits++; break; }
     });
-    if (hits != 1) { g_processEvent = nullptr; err = "ProcessEvent nicht eindeutig (" + std::to_string(hits) + ")"; return false; }
+    if (hits != 1) { g_processEvent = nullptr; err = "ProcessEvent is ambiguous (" + std::to_string(hits) + ")"; return false; }
     return true;
 }
-// Lage der typspezifischen Daten an einem bekannten nativen bool-Feld bestimmen.
+// Determines the position of the type-specific data using a known native bool field.
 static bool Calibrate(Obj boolProp) {
     static const uint8_t want[4] = {1, 0, 1, 0xFF};
     for (size_t o : {(size_t)0x70, (size_t)0x78}) if (!memcmp(boolProp + o, want, 4)) { g_ext = o; return true; }

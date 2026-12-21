@@ -1,4 +1,4 @@
-// CDTrainer.exe - haengt den Mod an das laufende Spiel an bzw. laedt ihn neu.
+// CDTrainer.exe - attaches the mod to the running game or reloads it.
 #define UNICODE
 #define _UNICODE
 #include <windows.h>
@@ -37,14 +37,14 @@ static bool HasModule(DWORD pid, const wchar_t* dll) {
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     DWORD pid = FindGame();
-    if (!pid) return Msg(L"Car Dealer Simulator l\u00E4uft nicht.\n\nStarte zuerst das Spiel, lade deinen Spielstand und starte dann den Trainer.", MB_ICONINFORMATION);
+    if (!pid) return Msg(L"Car Dealer Simulator is not running.\n\nStart the game first, load your save and then start the trainer.", MB_ICONINFORMATION);
 
-    if (HasModule(pid, LOADER_DLL)) {      // schon im Spiel: Mod neu laden
+    if (HasModule(pid, LOADER_DLL)) {      // already in the game: reload the mod
         wchar_t name[64];
         swprintf(name, 64, L"Local\\CDTrainerReload_%lu", pid);
         HANDLE ev = OpenEventW(EVENT_MODIFY_STATE, FALSE, name);
         if (ev) { SetEvent(ev); CloseHandle(ev); return 0; }
-        return Msg(L"Der Mod ist geladen, reagiert aber nicht. Starte das Spiel neu, falls das so bleibt.", MB_ICONWARNING);
+        return Msg(L"The mod is loaded but does not respond. Restart the game if this persists.", MB_ICONWARNING);
     }
 
     wchar_t path[MAX_PATH + 32];
@@ -53,13 +53,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     if (!slash) return 1;
     wcscpy(slash + 1, CORE_DLL);
     if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES)
-        return Msg(L"CDTrainerCore.dll fehlt. Sie muss im selben Ordner liegen wie CDTrainer.exe.", MB_ICONERROR);
+        return Msg(L"CDTrainerCore.dll is missing. It must be in the same folder as CDTrainer.exe.", MB_ICONERROR);
     wcscpy(slash + 1, LOADER_DLL);
     if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES)
-        return Msg(L"CDTrainerLoader.dll fehlt. Sie muss im selben Ordner liegen wie CDTrainer.exe.", MB_ICONERROR);
+        return Msg(L"CDTrainerLoader.dll is missing. It must be in the same folder as CDTrainer.exe.", MB_ICONERROR);
 
     HANDLE p = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION | PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ, FALSE, pid);
-    if (!p) return Msg(L"Kein Zugriff auf das Spiel. L\u00E4uft das Spiel als Administrator? Dann starte auch CDTrainer.exe als Administrator.", MB_ICONERROR);
+    if (!p) return Msg(L"No access to the game. If the game runs as administrator, start CDTrainer.exe as administrator too.", MB_ICONERROR);
     SIZE_T len = (wcslen(path) + 1) * sizeof(wchar_t);
     void* mem = VirtualAllocEx(p, nullptr, len, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     HANDLE t = nullptr;
@@ -70,6 +70,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     if (mem && wait == WAIT_OBJECT_0) VirtualFreeEx(p, mem, 0, MEM_RELEASE);
     CloseHandle(p);
     if (wait != WAIT_OBJECT_0 || !HasModule(pid, LOADER_DLL))
-        return Msg(L"Der Mod konnte nicht ins Spiel geladen werden. M\u00F6glicherweise blockiert ihn der Virenscanner.", MB_ICONERROR);
+        return Msg(L"The mod could not be loaded into the game. An antivirus program may be blocking it.", MB_ICONERROR);
     return 0;
 }

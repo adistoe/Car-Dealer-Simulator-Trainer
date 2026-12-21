@@ -1,4 +1,4 @@
-// Schnittstelle zwischen CDTrainerLoader.dll (bleibt im Spiel) und CDTrainerCore.dll (austauschbar).
+// Interface between CDTrainerLoader.dll (stays in the game) and CDTrainerCore.dll (replaceable).
 #pragma once
 #include <windows.h>
 #include <cstdint>
@@ -7,16 +7,16 @@
 
 struct LoaderApi {
     uint32_t version;
-    // Fuehrt fn(ctx) auf dem Haupt-Thread des Spiels aus und wartet darauf.
-    // Liefert false bei Zeitueberschreitung; fn wird dann garantiert nicht mehr ausgefuehrt.
+    // Runs fn(ctx) on the game's main thread and waits for it.
+    // Returns false on timeout; fn is then guaranteed not to run anymore.
     bool (*RunOnMain)(void (*fn)(void*), void* ctx, uint32_t timeoutMs);
-    // Bittet den Lader, den Mod zu entladen und die aktuelle CDTrainerCore.dll neu zu laden.
+    // Asks the loader to unload the mod and load the current CDTrainerCore.dll again.
     void (*RequestReload)();
     HWND gameWnd;
-    wchar_t dir[MAX_PATH];   // Ordner mit CDTrainer.exe / Core / Log, mit abschliessendem '\'
-    int winX, winY;          // Fensterposition, bleibt ueber Neuladen erhalten
+    wchar_t dir[MAX_PATH];   // folder of CDTrainer.exe / core / log, with trailing backslash
+    int winX, winY;          // window position, survives a reload
 };
 
-// Exporte der Core-DLL
-typedef bool (*CoreStart_t)(LoaderApi* api);   // startet das Mod-Fenster (eigener UI-Thread)
-typedef bool (*CoreStop_t)();                  // schliesst das Fenster; false = haengt, nicht entladen
+// Exports of the core DLL
+typedef bool (*CoreStart_t)(LoaderApi* api);   // starts the mod window (own UI thread)
+typedef bool (*CoreStop_t)();                  // closes the window; false = hangs, do not unload

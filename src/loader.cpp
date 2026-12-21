@@ -1,6 +1,6 @@
-// CDTrainerLoader.dll - bleibt dauerhaft im Spiel und laedt den eigentlichen Mod
-// (CDTrainerCore.dll) aus einer Kopie. Dadurch kann der Mod im laufenden Spiel
-// ausgetauscht werden ("Neu laden" oder CDTrainer.exe erneut starten).
+// CDTrainerLoader.dll - stays in the game and loads the actual mod
+// (CDTrainerCore.dll) from a copy, so the mod can be replaced while the game is
+// running ("Reload" or start CDTrainer.exe again).
 #define UNICODE
 #define _UNICODE
 #include <windows.h>
@@ -16,7 +16,7 @@ static wchar_t g_corePath[MAX_PATH];
 static const UINT WM_TRAINER_RUN = WM_APP + 0x3A7;
 static const WPARAM RUN_MAGIC = 0x4344;
 
-// Zustand: 0 = wartet, 1 = laeuft, 2 = abgebrochen, 3 = fertig
+// State: 0 = waiting, 1 = running, 2 = cancelled, 3 = done
 struct MainRequest {
     void (*fn)(void*);
     void* ctx;
@@ -31,7 +31,7 @@ static LRESULT CALLBACK GameWndHook(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             r->fn(r->ctx);
             InterlockedExchange(&r->state, 3);
             SetEvent(r->done);
-        } else {              // Aufrufer hat aufgegeben; wir raeumen auf.
+        } else {              // The caller gave up; clean up here.
             CloseHandle(r->done);
             delete r;
         }
@@ -46,8 +46,8 @@ static bool RunOnMain(void (*fn)(void*), void* ctx, uint32_t timeoutMs) {
         CloseHandle(r->done); delete r; return false;
     }
     if (WaitForSingleObject(r->done, timeoutMs) != WAIT_OBJECT_0) {
-        if (InterlockedCompareExchange(&r->state, 2, 0) == 0) return false;  // Hook gibt r frei
-        WaitForSingleObject(r->done, INFINITE);                              // laeuft gerade: abwarten
+        if (InterlockedCompareExchange(&r->state, 2, 0) == 0) return false;  // the hook frees r
+        WaitForSingleObject(r->done, INFINITE);                              // already running: wait
     }
     CloseHandle(r->done);
     delete r;
@@ -62,7 +62,7 @@ static void UnloadCore() {
     if (stop && stop()) {
         FreeLibrary(g_core);
         DeleteFileW(g_corePath);
-    }   // sonst: alte Version im Speicher lassen statt einen Absturz zu riskieren
+    }   // otherwise keep the old version in memory instead of risking a crash
     g_core = nullptr;
 }
 
@@ -75,7 +75,7 @@ static void LoadCore() {
     CreateDirectoryW(tmpDir, nullptr);
     swprintf(g_corePath, MAX_PATH, L"%ls\\core_%lu_%lu.dll", tmpDir, GetCurrentProcessId(), GetTickCount());
     if (!CopyFileW(src, g_corePath, FALSE)) {
-        MessageBoxW(nullptr, L"CDTrainerCore.dll wurde nicht gefunden oder ist gesperrt.\nSie muss im selben Ordner wie CDTrainer.exe liegen.",
+        MessageBoxW(nullptr, L"CDTrainerCore.dll was not found or is locked.\nIt must be in the same folder as CDTrainer.exe.",
                     L"Car Dealer Trainer", MB_ICONERROR | MB_TOPMOST);
         return;
     }
@@ -84,7 +84,7 @@ static void LoadCore() {
     if (!start || !start(&g_api)) {
         if (g_core) { FreeLibrary(g_core); g_core = nullptr; }
         DeleteFileW(g_corePath);
-        MessageBoxW(nullptr, L"Der Mod konnte nicht gestartet werden (Details in CDTrainer.log, sonst evtl. Virenscanner).",
+        MessageBoxW(nullptr, L"The mod could not be started (see CDTrainer.log; an antivirus program may also block it).",
                     L"Car Dealer Trainer", MB_ICONERROR | MB_TOPMOST);
     }
 }
@@ -106,7 +106,7 @@ static DWORD WINAPI LoaderThread(LPVOID) {
     FindCtx c{};
     for (int i = 0; i < 600 && !c.best; i++) { EnumWindows(FindGameWnd, (LPARAM)&c); if (!c.best) Sleep(100); }
     if (!c.best) {
-        MessageBoxW(nullptr, L"Das Spielfenster wurde nicht gefunden.", L"Car Dealer Trainer", MB_ICONERROR | MB_TOPMOST);
+        MessageBoxW(nullptr, L"The game window was not found.", L"Car Dealer Trainer", MB_ICONERROR | MB_TOPMOST);
         return 0;
     }
     g_api.gameWnd = c.best;
