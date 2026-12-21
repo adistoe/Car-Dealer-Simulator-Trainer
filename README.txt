@@ -14,6 +14,10 @@ Buttons
   existing, stock, sport or race). "Repair all" leaves out the tow truck and the tow
   transporter; tick them if you want to include them. Replaced parts are not returned
   to storage. Sport and race parts need the tuning DLC.
+- "Teleport ticked": moves the ticked vehicles to the chosen parking area, as far as
+  there are free spaces, or one vehicle to your position with the driver's door in front
+  of you. Vehicles from the underground garage are driven out this way as well. If the
+  area is too far away, the game has not loaded it; go closer first.
 - "Unlimited odometer rollback": while this is on, the wear needle of the odometer tool
   stays at zero, so you can turn the mileage back as often as you like. It takes effect
   as soon as you open the odometer tool on a vehicle.

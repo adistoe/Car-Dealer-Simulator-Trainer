@@ -14,7 +14,7 @@
 static const wchar_t* VERSION = L"v0.2.0";
 static LoaderApi* g_api;
 static HINSTANCE g_self;
-static HWND g_wnd, hList, hStatus, hBar, hParts, hLang, hCurrent;
+static HWND g_wnd, hList, hStatus, hBar, hParts, hLang, hCurrent, hZone;
 static HWND hWash, hBody, hRepair, hPlates, hFuel, hKm, hOdo;
 static HFONT g_font;
 static HANDLE g_uiThread;
@@ -26,6 +26,8 @@ static int g_total, g_changed, g_skipped, g_failed;
 static double g_valueChange;
 static std::map<std::wstring, std::wstring> g_result;
 static bool g_filling, g_busy, g_first = true;
+static int g_zone = -1;                                       // running teleport job: target area, otherwise -1
+static std::vector<int> g_zones;                              // areas in the order of the drop-down list
 
 static std::wstring g_lastId;                                 // vehicle the player sits in or sat in last
 static bool g_sitting, g_odoActive;
@@ -35,7 +37,7 @@ static std::vector<std::wstring> g_scoreIds;                  // vehicles for th
 static DWORD g_nextPoll;
 
 static const UINT WM_TRAINER_STOP = WM_APP + 0x3B0;
-enum { ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO };
+enum { ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO };
 enum { TM_STEP = 1, TM_AFTER, TM_POLL };
 static const int COLUMNS = 14;
 
@@ -124,12 +126,28 @@ static void Fill(const std::set<std::wstring>& keep) {
     InvalidateRect(hList, nullptr, TRUE);
     g_filling = false;
 }
+static std::wstring ZoneName(int z) {
+    return T(z == game::ZONE_WAREHOUSE ? L"Warehouse parking" : z == game::ZONE_SIDE ? L"Side parking" : z == game::ZONE_FRONT ? L"Front parking"
+             : z == game::ZONE_TUNING ? L"Tuning garage parking" : L"My position (next to the driver's door)");
+}
+static void FillZones() {
+    int sel = (int)SendMessageW(hZone, CB_GETCURSEL, 0, 0), keep = sel >= 0 && sel < (int)g_zones.size() ? g_zones[sel] : IniInt(L"TeleportTarget", 0);
+    g_zones = {game::ZONE_POSITION}; for (auto& a : g_snap.areas) g_zones.push_back(a.type);
+    SendMessageW(hZone, CB_RESETCONTENT, 0, 0); int now = 0;
+    for (size_t i = 0; i < g_zones.size(); i++) {
+        std::wstring n = ZoneName(g_zones[i]);
+        if (i) n += L" \u2013 " + T(L"{0} of {1} free", {std::to_wstring(g_snap.areas[i - 1].free), std::to_wstring(g_snap.areas[i - 1].total)});
+        SendMessageW(hZone, CB_ADDSTRING, 0, (LPARAM)n.c_str());
+        if (g_zones[i] == keep) now = (int)i;
+    }
+    SendMessageW(hZone, CB_SETCURSEL, now, 0);
+}
 static bool Refresh(bool quiet = false) {
     std::set<std::wstring> keep = Checked();
     game::Snapshot s;
     if (!RunOnMain([&] { s = game::TakeSnapshot(); })) { Status(T(L"The game is not responding right now (loading?). Try again in a moment.")); return false; }
     g_snap = s;
-    Fill(keep); ShowCurrent();
+    Fill(keep); FillZones(); ShowCurrent();
     if (!s.err.empty()) { Log("%s", s.err.c_str()); Status(T(game::W(s.err))); return false; }
     int free = 0, garage = 0;
     for (auto& c : g_snap.cars) if (c.lock == game::L_FREE) { free++; garage += c.garage; }
@@ -163,7 +181,7 @@ static void ApplyLanguage() {
 // ---------------------------------------------------------------- Jobs
 static void Busy(bool b) {
     g_busy = b;
-    for (int id : {ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_CURRENT, ID_LANG}) EnableWindow(GetDlgItem(g_wnd, id), !b);
+    for (int id : {ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_CURRENT, ID_LANG}) EnableWindow(GetDlgItem(g_wnd, id), !b);
     EnableWindow(GetDlgItem(g_wnd, ID_CANCEL_JOB), b);
     ShowWindow(hBar, b ? SW_SHOW : SW_HIDE);
 }
@@ -195,14 +213,32 @@ static void Start(Target target) {
         if (a != IDOK) return;
         g_queue = q;
     }
-    g_opt = o; g_total = (int)g_queue.size(); g_changed = g_skipped = g_failed = 0; g_valueChange = 0; g_result.clear(); g_scoreIds.clear();
-    Log("Start: %d vehicles, parts mode %d, wash %d body %d repair %d plates %d mileage %d", g_total, o.parts, o.wash, o.body, o.repair, o.plates, o.mileage);
+    g_zone = -1; g_opt = o; g_total = (int)g_queue.size(); g_changed = g_skipped = g_failed = 0; g_valueChange = 0; g_result.clear(); g_scoreIds.clear();
+    Log("Start: %d vehicles, parts mode %d, wash %d body %d repair %d plates %d fuel %d mileage %d", g_total, o.parts, o.wash, o.body, o.repair, o.plates, o.fuel, o.mileage);
+    SendMessageW(hBar, PBM_SETRANGE32, 0, g_total); SendMessageW(hBar, PBM_SETPOS, 0, 0);
+    Busy(true); KillTimer(g_wnd, TM_AFTER); SetTimer(g_wnd, TM_STEP, 50, nullptr);
+}
+static void StartTeleport() {
+    int i = (int)SendMessageW(hZone, CB_GETCURSEL, 0, 0), zone = i >= 0 && i < (int)g_zones.size() ? g_zones[i] : 0;
+    std::set<std::wstring> sel = Checked();
+    if (!Refresh(true)) return;
+    g_queue.clear();
+    for (auto& c : g_snap.cars) if (c.lock == game::L_FREE && sel.count(c.id)) g_queue.push_back(c.id);
+    if (g_queue.empty()) { Status(T(L"Tick at least one vehicle on the left.")); return; }
+    if (zone == game::ZONE_POSITION && g_queue.size() > 1) { g_queue.clear(); Status(T(L"Only one vehicle fits at your position. Tick just one.")); return; }
+    g_zone = zone; g_total = (int)g_queue.size(); g_changed = g_skipped = g_failed = 0; g_result.clear(); g_scoreIds.clear();
+    Log("Teleport: %d vehicles to area %d", g_total, zone);
     SendMessageW(hBar, PBM_SETRANGE32, 0, g_total); SendMessageW(hBar, PBM_SETPOS, 0, 0);
     Busy(true); KillTimer(g_wnd, TM_AFTER); SetTimer(g_wnd, TM_STEP, 50, nullptr);
 }
 static void Finish(const wchar_t* head) {
     KillTimer(g_wnd, TM_STEP); g_queue.clear(); Busy(false);
     Refresh(true);
+    if (g_zone >= 0) {
+        std::wstring why; for (auto& r : g_result) if (g_failed && r.second.find(T(L"not moved: ")) == 0) why = L" " + NameById(r.first) + L": " + r.second.substr(T(L"not moved: ").size()) + L".";
+        Status(T(L"{0}: {1} vehicles teleported, {2} not moved.", {T(head), std::to_wstring(g_changed), std::to_wstring(g_failed + g_skipped)}) + why);
+        g_zone = -1; SetTimer(g_wnd, TM_AFTER, 3000, nullptr); return;
+    }
     Status(T(L"{0}: {1} edited, {2} unchanged or locked, {3} with errors. Value change: {4}. The game updates the paint after a few seconds.",
              {T(head), std::to_wstring(g_changed), std::to_wstring(g_skipped), std::to_wstring(g_failed), Signed(g_valueChange)}));
     SetTimer(g_wnd, TM_AFTER, 7000, nullptr);
@@ -223,7 +259,16 @@ static void Step() {
     std::wstring id = g_queue.front(), name = NameById(id); g_queue.pop_front();
     Status(T(L"Working on {0} ({1} of {2}) \u2026", {name, std::to_wstring(g_total - g_queue.size()), std::to_wstring(g_total)}));
     Log("%s [%s]", game::A(name).c_str(), game::A(id).c_str());
-    game::Result r; game::Options o = g_opt; bool notify = g_total <= 3;
+    game::Result r;
+    if (g_zone >= 0) {
+        int zone = g_zone;
+        if (!RunOnMain([&] { r = game::Teleport(id, zone); })) { g_failed++; Finish(L"Cancelled, the game is not responding"); return; }
+        bool ok = r.kind == game::Result::DONE; (ok ? g_changed : g_failed)++;
+        g_result[id] = ok ? T(L"teleported") : T(L"not moved: ") + T(game::W(r.kind == game::Result::LOCKED ? game::LockText(r.lock) : r.err));
+        SendMessageW(hBar, PBM_SETPOS, g_total - g_queue.size(), 0); SetTimer(g_wnd, TM_STEP, 700, nullptr);
+        return;
+    }
+    game::Options o = g_opt; bool notify = g_total <= 3;
     if (!RunOnMain([&] { if (notify) game::ScoreCheck(id, true); r = game::Improve(id, o); })) { g_failed++; Finish(L"Cancelled, the game is not responding"); return; }
     g_result[id] = ResultText(r);
     if (r.kind == game::Result::PARTIAL || r.kind == game::Result::FAILED) { g_failed++; if (!r.err.empty()) Log("  %s", r.err.c_str()); }
@@ -296,6 +341,9 @@ static void CreateControls() {
     TCtl(L"STATIC", L"Parts:", SS_LEFT, 512, 422, 224, 18, 0);
     hParts = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 512, 442, 224, 200, ID_PARTS);
 
+    TCtl(L"BUTTON", L"Teleport", BS_GROUPBOX, 760, 398, 470, 100, 0);
+    hZone = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 774, 422, 442, 240, ID_ZONE);
+    TCtl(L"BUTTON", L"Teleport ticked", BS_PUSHBUTTON | WS_TABSTOP, 774, 456, 200, 30, ID_TELEPORT);
 
     TCtl(L"BUTTON", L"Repair ticked", BS_DEFPUSHBUTTON | WS_TABSTOP, 10, 508, 170, 34, ID_SEL);
     TCtl(L"BUTTON", L"Repair all", BS_PUSHBUTTON | WS_TABSTOP, 188, 508, 150, 34, ID_ALL);
@@ -366,6 +414,10 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         case ID_SEL: Start(TICKED); break;
         case ID_ALL: Start(ALL); break;
         case ID_CURRENT: Start(CURRENT); break;
+        case ID_TELEPORT: StartTeleport(); break;
+        case ID_ZONE:
+            if (HIWORD(wp) == CBN_SELCHANGE) { int i = (int)SendMessageW(hZone, CB_GETCURSEL, 0, 0); if (i >= 0 && i < (int)g_zones.size()) IniSet(L"TeleportTarget", std::to_wstring(g_zones[i])); }
+            break;
         case ID_CANCEL_JOB: Finish(L"Cancelled"); break;
         case ID_CHECK: case ID_ODO: SaveSettings(); break;
         case ID_LANG:
