@@ -15,7 +15,7 @@ static const wchar_t* VERSION = L"v0.10.0";
 static LoaderApi* g_api;
 static HINSTANCE g_self;
 static HWND g_wnd, hList, hStatus, hBar, hParts, hLang, hCurrent, hZone, hTalk;
-static HWND hWash, hBody, hRepair, hPlates, hFuel, hKm, hOdo, hPhoto, hEndless, hSoap, hAccel, hRep, hSpeed, hJump, hMoney, hBalance;
+static HWND hWash, hBody, hRepair, hPlates, hFuel, hKm, hOdo, hPhoto, hEndless, hSoap, hAccel, hRep, hSpeed, hJump, hMoney, hBalance, hHold, hDeal[game::DEALS];
 static HFONT g_font;
 static HANDLE g_uiThread;
 static wchar_t g_logPath[MAX_PATH + 32], g_iniPath[MAX_PATH + 32];
@@ -43,9 +43,11 @@ struct Pending { int flags; DWORD seen; };                    // garage cars to 
 static std::map<std::wstring, Pending> g_pending;
 static std::vector<std::wstring> g_scoreIds;                  // vehicles for the game's own rating notification
 static DWORD g_nextPoll;
+static std::vector<game::TimedOffer> g_deals;
+static const wchar_t* DEAL_NAMES[game::DEALS] = {L"Dealer contract", L"B2B contract", L"Car fleet", L"Junkyard fleet", L"Pawn shop requests"};
 
 static const UINT WM_TRAINER_STOP = WM_APP + 0x3B0;
-enum { ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 3 };   // ID_STEP: minus and plus of each number field
+enum { ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 3, ID_HOLD = ID_STEP + 6, ID_DEAL };   // ID_STEP: minus and plus of each number field; ID_DEAL: less, more and new for each offer
 enum { TM_STEP = 1, TM_AFTER, TM_POLL };
 static const int COLUMNS = 16;
 
@@ -369,6 +371,25 @@ static void ChangeBalance() {
     if (!RunOnMain([&] { ok = game::SetMoney(v, err); })) { Status(T(L"The game is not responding right now (loading?). Try again in a moment.")); return; }
     Status(ok ? T(L"The balance is now {0}.", {Num(v)}) : T(game::W(err)));
 }
+static std::wstring DealText(const game::TimedOffer& d) {
+    if (!d.found) return L"\u2013";
+    if (!d.unlocked) return T(L"not unlocked");
+    if (d.left <= 0) return T(L"about to change");
+    int m = (int)(d.left / game::MINUTE); wchar_t t[32]; swprintf(t, 32, L"%d:%02d", m / 60 % 24, m % 60);
+    return T(d.open ? L"{0} d {1} left" : L"new in {0} d {1}", {std::to_wstring(m / 1440), t});
+}
+static void ShowDeals() {
+    for (size_t k = 0; k < g_deals.size(); k++) { std::wstring s = DealText(g_deals[k]); wchar_t old[80] = L""; GetWindowTextW(hDeal[k], old, 80); if (s != old) SetWindowTextW(hDeal[k], s.c_str()); }
+}
+static void ChangeDeal(int k, int what) {
+    if (!what && k < (int)g_deals.size() && g_deals[k].open && !g_deals[k].busy &&
+        MessageBoxW(g_wnd, T(L"{0}: replace the open offer with a new one now?", {T(DEAL_NAMES[k])}).c_str(), L"Car Dealer Trainer", MB_YESNO | MB_ICONQUESTION) != IDYES) return;
+    std::string err; bool ok = false; std::vector<game::TimedOffer> d;
+    if (!RunOnMain([&] { ok = game::ChangeDeal(k, what, err); game::World w; std::string e; if (game::FindWorld(w, e)) game::DealTick(w, false, d); })) { Status(T(L"The game is not responding right now (loading?). Try again in a moment.")); return; }
+    if (!d.empty()) { g_deals = d; ShowDeals(); }
+    if (!ok) Log("offer %d: %s", k, err.c_str());
+    Status(T(DEAL_NAMES[k]) + L": " + (!ok ? T(game::W(err)) : (what ? L"" : T(L"new offer, ")) + (k < (int)g_deals.size() ? DealText(g_deals[k]) : L"")));
+}
 static void SaveSettings();
 static void Poll() {
     DWORD now = GetTickCount();
@@ -378,11 +399,13 @@ static void Poll() {
     if (now - g_typed > 600) { HWND h[3] = {hRep, hSpeed, hJump}; for (int i = 0; i < 3; i++) g_times[i] = Times(h[i]); if (g_typed) { g_typed = 0; SaveSettings(); } }        // not while a number is being typed
     in.extras.fuel = IsOn(hEndless); in.extras.wash = IsOn(hSoap); in.extras.accel = IsOn(hAccel);
     in.extras.reputation = g_times[0]; in.extras.speed = g_times[1]; in.extras.jump = g_times[2];
+    in.hold = IsOn(hHold);
     in.live = !IsIconic(g_wnd) && now - g_live > 2000;
     game::PollOut r;
     if (!RunOnMain([&] { r = game::Poll(in); }, 500) || !r.ok) { g_nextPoll = GetTickCount() + 5000; return; }   // main menu or loading: check less often
     SetTimer(g_wnd, TM_POLL, r.talk.open ? 80 : 300, nullptr);
     if (r.money != g_balance) { g_balance = r.money; ShowBalance(); }
+    g_deals = r.deals; ShowDeals();
     if (r.talk.accepted) Status(T(L"Negotiation: {0} is accepted.", {Num(r.talk.price)}));
     if (r.fresh) { g_live = GetTickCount(); LiveUpdate(r.snap); }
     bool sitting = !r.current.empty();
@@ -422,7 +445,7 @@ static void SaveSettings() {
     IniSet(L"Wash", std::to_wstring(IsOn(hWash))); IniSet(L"Body", std::to_wstring(IsOn(hBody))); IniSet(L"Repair", std::to_wstring(IsOn(hRepair)));
     IniSet(L"Plates", std::to_wstring(IsOn(hPlates))); IniSet(L"Fuel", std::to_wstring(IsOn(hFuel))); IniSet(L"Photos", std::to_wstring(IsOn(hPhoto))); IniSet(L"Mileage", std::to_wstring(IsOn(hKm))); IniSet(L"UnlimitedOdometer", std::to_wstring(IsOn(hOdo)));
     IniSet(L"EndlessFuel", std::to_wstring(IsOn(hEndless))); IniSet(L"StrongWash", std::to_wstring(IsOn(hSoap))); IniSet(L"InstantAcceleration", std::to_wstring(IsOn(hAccel)));
-    IniSet(L"ReputationTimes", std::to_wstring(Times(hRep))); IniSet(L"WalkSpeedTimes", std::to_wstring(Times(hSpeed))); IniSet(L"JumpHeightTimes", std::to_wstring(Times(hJump)));
+    IniSet(L"HoldOffers", std::to_wstring(IsOn(hHold))); IniSet(L"ReputationTimes", std::to_wstring(Times(hRep))); IniSet(L"WalkSpeedTimes", std::to_wstring(Times(hSpeed))); IniSet(L"JumpHeightTimes", std::to_wstring(Times(hJump)));
 }
 
 static void CreateControls() {
@@ -458,7 +481,7 @@ static void CreateControls() {
     hCurrent = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 430, 554, 660, 20, 0);
     TCtl(L"STATIC", L"Language:", SS_RIGHT, 1170, 554, 90, 20, 0);
     hLang = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 1270, 550, 150, 200, ID_LANG);
-    hStatus = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 12, 708, 1406, 20, 0);
+    hStatus = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 12, 808, 1406, 20, 0);
     TCtl(L"STATIC", L"Negotiations:", SS_LEFT, 12, 583, 116, 20, 0);
     hTalk = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 130, 579, 282, 240, ID_TALK);
     TCtl(L"STATIC", L"Applies to buying and selling, also online. The customer agrees within the chosen range.", SS_LEFT, 430, 583, 790, 20, 0);
@@ -477,12 +500,22 @@ static void CreateControls() {
         Ctl(L"BUTTON", L"+", BS_PUSHBUTTON | WS_TABSTOP, x + 90, 661, 28, 26, ID_STEP + i * 2 + 1);
         SetWindowTextW(*l.h, std::to_wstring(std::min(std::max(IniInt(l.key, 1), 1), 99)).c_str());
     }
+    TCtl(L"BUTTON", L"Contracts and offers: time left", BS_GROUPBOX, 10, 706, 1410, 92, 0);
+    for (int k = 0; k < game::DEALS; k++) {
+        int x = 24 + k % 3 * 470, y = 728 + k / 3 * 34, id = ID_DEAL + 3 * k;
+        TCtl(L"STATIC", DEAL_NAMES[k], SS_LEFT, x, y + 4, 136, 20, 0);
+        hDeal[k] = Ctl(L"STATIC", L"\u2013", SS_LEFT | SS_NOPREFIX, x + 138, y + 4, 134, 20, 0);
+        TCtl(L"BUTTON", L"\u22121 day", BS_PUSHBUTTON | WS_TABSTOP, x + 274, y, 58, 26, id);
+        TCtl(L"BUTTON", L"+1 day", BS_PUSHBUTTON | WS_TABSTOP, x + 334, y, 58, 26, id + 1);
+        TCtl(L"BUTTON", L"New", BS_PUSHBUTTON | WS_TABSTOP, x + 394, y, 52, 26, id + 2);
+    }
+    hHold = TCtl(L"BUTTON", L"Hold the time (open offers do not run out)", BS_AUTOCHECKBOX | WS_TABSTOP, 964, 766, 440, 20, ID_HOLD);
     hBalance = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 1110, 634, 296, 20, 0);
     hMoney = Ctl(L"EDIT", L"", ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL | WS_TABSTOP, 1110, 662, 130, 24, ID_MONEY, WS_EX_CLIENTEDGE); SendMessageW(hMoney, EM_SETLIMITTEXT, 9, 0);
     SetWindowTextW(hMoney, IniStr(L"Amount").c_str());
     TCtl(L"BUTTON", L"Set balance", BS_PUSHBUTTON | WS_TABSTOP, 1248, 660, 158, 28, ID_SETMONEY);
 
-    const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hPhoto, L"Photos", 0}, {hKm, L"Mileage", 0}, {hOdo, L"UnlimitedOdometer", 0}, {hEndless, L"EndlessFuel", 0}, {hSoap, L"StrongWash", 0}, {hAccel, L"InstantAcceleration", 0}};
+    const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hPhoto, L"Photos", 0}, {hKm, L"Mileage", 0}, {hOdo, L"UnlimitedOdometer", 0}, {hEndless, L"EndlessFuel", 0}, {hSoap, L"StrongWash", 0}, {hAccel, L"InstantAcceleration", 0}, {hHold, L"HoldOffers", 0}};
     for (auto& b : boxes) SendMessageW(b.h, BM_SETCHECK, IniInt(b.key, b.def) ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(hLang, CB_ADDSTRING, 0, (LPARAM)L"");
     std::wstring lang = IniStr(L"Language"); int sel = 0;
@@ -544,7 +577,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             if (HIWORD(wp) == CBN_SELCHANGE) { int i = (int)SendMessageW(hZone, CB_GETCURSEL, 0, 0); if (i >= 0 && i < (int)g_zones.size()) IniSet(L"TeleportTarget", std::to_wstring(g_zones[i])); }
             break;
         case ID_CANCEL_JOB: Finish(L"Cancelled"); break;
-        case ID_CHECK: case ID_ODO: SaveSettings(); break;
+        case ID_CHECK: case ID_ODO: case ID_HOLD: SaveSettings(); break;
         case ID_EXTRA: if (HIWORD(wp) == BN_CLICKED || HIWORD(wp) == CBN_SELCHANGE) SaveSettings(); break;
         case ID_TIMES: case ID_TIMES + 1: case ID_TIMES + 2:
             g_typed = GetTickCount();
@@ -565,6 +598,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             if (HIWORD(wp) == EN_KILLFOCUS) { wchar_t t[32] = L""; GetWindowTextW(hMoney, t, 32); IniSet(L"Amount", t); }
             break;
         case ID_SETMONEY: ChangeBalance(); break;
+        case ID_DEAL ... ID_DEAL + 3 * game::DEALS - 1: { int k = LOWORD(wp) - ID_DEAL; ChangeDeal(k / 3, k % 3 == 0 ? -1 : k % 3 == 1 ? 1 : 0); break; }
         case IDOK: if (GetFocus() == hMoney) ChangeBalance(); break;
         case ID_LANG:
             if (HIWORD(wp) == CBN_SELCHANGE) {
@@ -602,7 +636,7 @@ static DWORD WINAPI UiThread(LPVOID ready) {
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW); wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
     RegisterClassW(&wc);
     DWORD st = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-    RECT r{0, 0, 1430, 736}; AdjustWindowRect(&r, st, FALSE);
+    RECT r{0, 0, 1430, 836}; AdjustWindowRect(&r, st, FALSE);
     if (!IniStr(L"WindowX").empty()) {                        // last position, unless that screen is gone
         int x = IniInt(L"WindowX", 80), y = IniInt(L"WindowY", 80); RECT bar{x, y, x + (r.right - r.left), y + 40};
         if (MonitorFromRect(&bar, MONITOR_DEFAULTTONULL)) { g_api->winX = x; g_api->winY = y; }

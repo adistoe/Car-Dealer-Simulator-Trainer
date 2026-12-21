@@ -35,6 +35,13 @@ Buttons
 - "Unlimited odometer rollback": while this is on, the wear needle of the odometer tool
   stays at zero, so you can turn the mileage back as often as you like. It takes effect
   as soon as you open the odometer tool on a vehicle.
+- "Contracts and offers": shows how long dealer contracts, B2B contracts, car fleets,
+  junkyard fleets and pawn shop requests still run, or when the next one arrives.
+  - "-1 day" / "+1 day" change that time. The limit is the usual running time of the game
+    (B2B 14 days, all others 7), because the game would replace the offer beyond that.
+  - "New" fetches the next one right away. Not possible while a delivery or a reward is
+    pending or a pawn shop request is accepted.
+  - "Hold the time": open offers do not run out while this is on and the mod is running.
 - "Extras" (all off by default, and put back to normal when switched off or when the mod
   is unloaded):
   - "Endless fuel": keeps the tank of the vehicle you are driving full.
