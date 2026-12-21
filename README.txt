@@ -1,4 +1,4 @@
-Car Dealer Simulator - Vehicle Trainer (v0.14.0)
+Car Dealer Simulator - Vehicle Trainer (v0.15.0)
 ===========================================
 
 How to start
