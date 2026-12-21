@@ -1,25 +1,35 @@
-// Spiellogik: Fahrzeuge auflisten und auf 100 % bringen.
-// Aendert Fahrzeuge ausschliesslich ueber die eigenen Funktionen des Spiels.
+// Game logic: lists vehicles and restores them to 100 %.
+// Vehicles are changed through the game's own functions wherever one exists.
 #pragma once
 #include "ue.h"
-#include <cmath>
 #include <algorithm>
+#include <cmath>
 
 namespace game {
 using namespace ue;
 
-enum PartsMode { PARTS_KEEP = 0, PARTS_BASE = 1, PARTS_SPORT = 2, PARTS_RACE = 3 };
+enum PartsMode { PARTS_KEEP = 0, PARTS_STOCK = 1, PARTS_SPORT = 2, PARTS_RACE = 3 };
 struct Options { bool wash = true, body = true, repair = true, plates = true, mileage = false; int parts = PARTS_KEEP; };
 
+// Reason why a vehicle must not be touched
+enum Lock { L_FREE, L_UNKNOWN, L_FOR_SALE, L_NOT_OWNED, L_CUSTOMER, L_IN_USE, L_NOT_ON_MAP, L_AUTOMATED };
+static const char* LockText(Lock l) {
+    static const char* t[] = {"ready", "locked: status not readable", "FOR SALE - locked", "not owned by you", "customer vehicle - locked",
+                              "in use (lift, workshop ...)", "not on the map", "currently moved automatically"};
+    return t[l];
+}
+
 struct Car {
-    std::wstring id, name, lock;          // lock leer = darf bearbeitet werden
+    std::wstring id, name;
+    Lock lock = L_UNKNOWN;
+    bool garage = false, service = false, plate = false;      // service = tow truck / transporter
     int year = 0, race = 0, sport = 0, slots = 0;
-    double score = 0, paint = 0, body = 0, parts = 0, km = 0, dist = -1;
-    bool plate = false;
+    double rating = 0, condition = 0, paint = 0, body = 0, parts = 0, km = 0, value = 0, dist = -1;
 };
 struct Snapshot { std::string err; std::vector<Car> cars; bool dlc = false; };
 
-struct World { Obj gameMode = nullptr, dlcLib = nullptr, strLib = nullptr, textLib = nullptr, gameplay = nullptr; };
+struct World { Obj gameMode = nullptr, garage = nullptr, dlcLib = nullptr, strLib = nullptr, textLib = nullptr, gameplay = nullptr, i18n = nullptr; };
+struct Info { Obj obj; bool garage; };
 
 static void (*Log)(const char* fmt, ...);
 static std::map<std::string, FName> g_nameCache;
@@ -35,42 +45,57 @@ static const struct { const char *slot, *part; } SLOTS[] = {
     {"RearShockAbsorberL", "RearShockAbsorber"}, {"RearShockAbsorberR", "RearShockAbsorber"},
     {"LeftSuspentionPin", "SuspensionArmPin"}, {"RightSuspentionPin", "SuspensionArmPin"},
 };
-static const int NSLOTS = sizeof(SLOTS) / sizeof(SLOTS[0]);
 static const char* PART_MAPS[] = {"EngineParts", "ClutchParts", "RadiatorParts", "ElectricParts", "ExhaustParts", "BrakesParts", "SuspentionParts", "MiscParts"};
 
 static std::wstring W(const std::string& s) { return std::wstring(s.begin(), s.end()); }
 static std::string A(const std::wstring& s) { std::string r; for (wchar_t c : s) r += c < 128 ? (char)c : '?'; return r; }
 static std::wstring Str(const FString& s) { return s.data && s.num > 1 ? std::wstring(s.data, s.num - 1) : L""; }
 
+// ------------------------------------------------------------------ Finding the game objects
+// The last result is kept and reused as long as all objects are still alive.
+static Weak g_cached[6];
+static bool CachedWorld(World& w) {
+    if (!g_cached[0].alive() || !g_cached[2].alive()) return false;          // game mode and string library are required
+    auto get = [](int i) { return g_cached[i].alive() ? g_cached[i].o : nullptr; };
+    w.gameMode = get(0); w.garage = get(1); w.strLib = get(2); w.dlcLib = get(3); w.textLib = get(4); w.gameplay = get(5);
+    return true;
+}
+static Weak g_i18n;
 static bool FindWorld(World& w, std::string& err) {
     if (!g_processEvent && !Init(err)) return false;
+    if (CachedWorld(w)) { w.i18n = g_i18n.alive() ? g_i18n.o : nullptr; return true; }
     static const struct { const char* n; Obj World::*m; } want[] = {
-        {"Default__BFL_DLC_C", &World::dlcLib}, {"Default__KismetStringLibrary", &World::strLib},
-        {"Default__KismetTextLibrary", &World::textLib}, {"Default__GameplayStatics", &World::gameplay}};
-    std::unordered_map<Obj, bool> isGM;
+        {"Default__BFL_DLC_C", &World::dlcLib}, {"Default__KismetStringLibrary", &World::strLib}, {"Default__KismetTextLibrary", &World::textLib},
+        {"Default__GameplayStatics", &World::gameplay}, {"Default__KismetInternationalizationLibrary", &World::i18n}};
+    std::unordered_map<Obj, bool> isGameMode;
     int n = NumObjs(), best = -1;
     for (int i = 0; i < n; i++) {
         uint8_t* it = ItemAt(i);
         if (!ItemAlive(it)) continue;
         Obj o = *(Obj*)it, c = ClassOf(o);
         if (!c) continue;
-        if (at<uint32_t>(o, O_FLAGS) & 0x10) {                         // RF_ClassDefaultObject
+        if (at<uint32_t>(o, O_FLAGS) & 0x10) {                               // RF_ClassDefaultObject
             for (auto& x : want) if (NameIs(NameOf(o), x.n)) w.*(x.m) = o;
             continue;
         }
-        auto f = isGM.find(c);
-        bool gm = f != isGM.end() ? f->second : (isGM[c] = IsAName(o, "BP_GameMode_C"));
+        auto f = isGameMode.find(c);
+        bool gm = f != isGameMode.end() ? f->second : (isGameMode[c] = IsAName(o, "BP_GameMode_C"));
         if (!gm) continue;
         if (!g_ext) {
             Obj bp = FindProp(c, "IsActiveUpdateVehicleConditionSettings");
-            if (!bp || !Calibrate(bp)) { err = "Feldlayout unbekannt (Spiel-Update?)"; return false; }
+            if (!bp || !Calibrate(bp)) { err = "Unknown field layout (game update?)"; return false; }
         }
         MapView mv(FindProp(c, "VehicleInfoObjects"), o);
-        if (!mv.ok) { err = "Fahrzeugliste nicht lesbar (Spiel-Update?)"; return false; }
+        if (!mv.ok) { err = "Vehicle list not readable (game update?)"; return false; }
         if ((int)mv.items.size() > best) { best = (int)mv.items.size(); w.gameMode = o; }
     }
-    if (!w.gameMode) { err = "Kein Spielstand geladen. Lade zuerst deinen Spielstand."; return false; }
-    if (!w.strLib) { err = "KismetStringLibrary fehlt"; return false; }
+    if (w.i18n) g_i18n.set(w.i18n);
+    if (!w.gameMode) { err = "No save loaded. Load your save first."; return false; }
+    if (!w.strLib) { err = "KismetStringLibrary is missing"; return false; }
+    Obj g = nullptr;
+    if (Get(w.gameMode, "BPC_UndergroundGarageCarStorage", g) && Alive(g)) w.garage = g;
+    Obj all[6] = {w.gameMode, w.garage, w.strLib, w.dlcLib, w.textLib, w.gameplay};
+    for (int i = 0; i < 6; i++) g_cached[i].set(all[i]);
     return true;
 }
 
@@ -85,6 +110,7 @@ static bool MakeName(const World& w, const std::string& s, FName& out) {
     g_nameCache[s] = out; return true;
 }
 
+// Sport and race parts belong to the tuning DLC; ask the game whether it is active.
 static bool HasTuningDlc(const World& w) {
     if (!w.dlcLib) return false;
     Call c(w.dlcLib, "IsDLCavailable_EDLCType");
@@ -92,65 +118,86 @@ static bool HasTuningDlc(const World& w) {
     return c.ok && c.outBool("result") && c.ok;
 }
 
-// Warum ein Fahrzeug NICHT angeruehrt werden darf. Leer = erlaubt.
-// Laesst sich eine Angabe nicht lesen, gilt das Fahrzeug als gesperrt.
-static std::wstring LockReason(Obj info) {
-    bool owned, svc, autom; Obj offer, veh, wash; FArray res;
-    if (!GetBool(info, "PlayerOwned", owned) || !Get(info, "VehicleOffer", offer) || !Get(info, "ReservedBy", res) ||
-        !Get(info, "Vehicle", veh) || !Get(info, "WashableVehicle", wash) || !GetBool(info, "Has Service Request", svc))
-        return L"gesperrt: Status nicht lesbar";
-    if (offer) return L"ZUM VERKAUF \u2013 gesperrt";
-    if (!owned) return L"geh\u00F6rt dir nicht";
-    if (svc) return L"Kundenfahrzeug \u2013 gesperrt";
-    if (res.num != 0) return L"in Benutzung (Hebeb\u00FChne, Werkstatt \u2026)";
-    if (!Alive(veh) || !Alive(wash)) return L"nicht auf der Karte (z. B. Garage)";
-    if (!GetBool(veh, "VehicleAutomationIsAutomated", autom)) return L"gesperrt: Status nicht lesbar";
-    if (autom) return L"wird gerade automatisch bewegt";
-    return L"";
+// Language the game is running in, e.g. "de" or "en-US"
+static std::wstring GameLanguage() {
+    World w; std::string err; FindWorld(w, err);
+    if (!w.i18n) return L"";
+    Call c(w.i18n, "GetCurrentLanguage"); c.run();
+    FString s = c.out<FString>("ReturnValue");
+    return c.ok ? Str(s) : L"";
 }
 
-struct PartField { int durability = -1, id = -1, initial = -1; Obj installedProp = nullptr; bool ok = false; };
+// ------------------------------------------------------------------ Reading vehicles
+// Decides whether a vehicle may be touched. If anything cannot be read, it counts as locked.
+static Lock LockReason(const Info& i) {
+    Obj o = i.obj; bool owned, svc, autom; Obj offer, veh, wash; FArray res;
+    if (!GetBool(o, "PlayerOwned", owned) || !Get(o, "VehicleOffer", offer) || !Get(o, "ReservedBy", res) ||
+        !Get(o, "Vehicle", veh) || !Get(o, "WashableVehicle", wash) || !GetBool(o, "Has Service Request", svc)) return L_UNKNOWN;
+    if (offer) return L_FOR_SALE;
+    if (!owned) return L_NOT_OWNED;
+    if (svc) return L_CUSTOMER;
+    if (i.garage) return L_FREE;                                             // parked data only, there is no vehicle on the map
+    if (res.num != 0) return L_IN_USE;
+    if (!Alive(veh) || !Alive(wash)) return L_NOT_ON_MAP;
+    if (!GetBool(veh, "VehicleAutomationIsAutomated", autom)) return L_UNKNOWN;
+    return autom ? L_AUTOMATED : L_FREE;
+}
+
+struct PartField { int durability = -1, id = -1, initial = -1; Obj installed = nullptr; bool ok = false; };
 static PartField PartLayout(Obj valProp) {
-    PartField f; Obj st = at<Obj>(valProp, g_ext);                     // FStructProperty::Struct
+    PartField f; Obj st = at<Obj>(valProp, g_ext);                           // FStructProperty::Struct
     if (!st) return f;
     Obj i = FindProp(st, "Installed", true), d = FindProp(st, "Durability", true), p = FindProp(st, "PartID", true), q = FindProp(st, "InitialPartID", true);
     if (!i || !d || !p || !q || PropSize(d) != 8 || PropSize(p) != 8) return f;
-    f.installedProp = i; f.durability = PropOff(d); f.id = PropOff(p); f.initial = PropOff(q); f.ok = true;
+    f.installed = i; f.durability = PropOff(d); f.id = PropOff(p); f.initial = PropOff(q); f.ok = true;
     return f;
 }
 struct Part { std::string map, slot, id, initial; FName slotName; bool installed; double durability; };
 static bool ReadParts(Obj info, std::vector<Part>& out, std::string& err) {
     for (const char* m : PART_MAPS) {
         MapView mv(FindProp(ClassOf(info), m), info);
-        if (!mv.ok || PropSize(mv.keyProp) != 8) { err = std::string("Teileliste nicht lesbar: ") + m; return false; }
+        if (!mv.ok || PropSize(mv.keyProp) != 8) { err = std::string("Part list not readable: ") + m; return false; }
         PartField f = PartLayout(mv.valProp);
-        if (!f.ok) { err = std::string("Teileaufbau unbekannt: ") + m; return false; }
+        if (!f.ok) { err = std::string("Unknown part layout: ") + m; return false; }
         for (auto& kv : mv.items) {
             Part p; p.map = m; p.slotName = *(FName*)kv.first; p.slot = NameStr(p.slotName);
             p.id = NameStr(*(FName*)(kv.second + f.id)); p.initial = NameStr(*(FName*)(kv.second + f.initial));
-            p.installed = BoolGet(f.installedProp, kv.second); p.durability = *(double*)(kv.second + f.durability);
+            p.installed = BoolGet(f.installed, kv.second); p.durability = *(double*)(kv.second + f.durability);
             out.push_back(p);
         }
     }
     return true;
 }
-static const char* BasePart(const std::string& slot) {
+static const char* StockPart(const std::string& slot) {
     for (auto& s : SLOTS) if (!_stricmp(s.slot, slot.c_str())) return s.part;
     return nullptr;
 }
 static bool EndsWith(const std::string& s, const char* e) { size_t n = strlen(e); return s.size() >= n && !_stricmp(s.c_str() + s.size() - n, e); }
 
-static bool FindInfos(const World& w, std::vector<Obj>& out) {
+// All vehicles known to the game: those on the map and those stored in the underground garage
+static bool FindInfos(const World& w, std::vector<Info>& out) {
     MapView mv(FindProp(ClassOf(w.gameMode), "VehicleInfoObjects"), w.gameMode);
-    for (auto& kv : mv.items) { Obj o = *(Obj*)kv.second; if (Alive(o)) out.push_back(o); }
+    for (auto& kv : mv.items) { Obj o = *(Obj*)kv.second; if (Alive(o)) out.push_back({o, false}); }
+    if (w.garage) {
+        MapView g(FindProp(ClassOf(w.garage), "StoredCars"), w.garage);
+        for (auto& kv : g.items) {
+            Obj o = *(Obj*)kv.second;
+            if (Alive(o) && std::none_of(out.begin(), out.end(), [&](const Info& i) { return i.obj == o; })) out.push_back({o, true});
+        }
+    }
     return mv.ok;
 }
 static std::wstring CarId(Obj info) { FString s{}; return Get(info, "CarID", s) ? Str(s) : L""; }
+static bool FindInfo(const World& w, const std::wstring& id, Info& out) {
+    std::vector<Info> v; FindInfos(w, v);
+    for (auto& i : v) if (CarId(i.obj) == id) { out = i; return true; }
+    return false;
+}
 
 static std::wstring CarName(const World& w, Obj info, const std::wstring& id) {
     auto f = g_carNames.find(id);
     if (f != g_carNames.end()) return f->second;
-    std::wstring r = L"Fahrzeug";
+    std::wstring r = id;
     static wchar_t sep[] = L" ";
     Call c(info, "GetVehicleDisplayName");
     c.in("Separator", FString{sep, 2, 2}).run();
@@ -164,155 +211,237 @@ static std::wstring CarName(const World& w, Obj info, const std::wstring& id) {
     }
     return g_carNames[id] = r;
 }
-
 static bool Location(Obj actor, FVector& v) {
     Call c(actor, "K2_GetActorLocation"); c.run(); v = c.out<FVector>("ReturnValue"); return c.ok;
 }
+static double VehicleValue(Obj info) {
+    Call c(info, "GetVehicleAdjustedPrice"); c.run(); double v = c.out<double>("Value"); return c.ok ? v : 0;
+}
+// Tow truck and tow transporter
+static bool IsServiceVehicle(const std::wstring& id, Obj veh) {
+    return id == L"TowTruckBig" || (Alive(veh) && (IsAName(veh, "BP_NewVehicleTowTruckBase_C") || IsAName(veh, "BP_VehicleTowTruck_C")));
+}
 
-static Car Describe(const World& w, Obj info, const FVector* player) {
-    Car c; c.id = CarId(info); c.name = CarName(w, info, c.id); c.lock = LockReason(info);
+static Car Describe(const World& w, const Info& i, const FVector* player) {
+    Obj info = i.obj, veh = nullptr; Car c;
+    c.id = CarId(info); c.name = CarName(w, info, c.id); c.lock = LockReason(i); c.garage = i.garage;
+    Get(info, "Vehicle", veh);
+    c.service = IsServiceVehicle(c.id, veh);
     Get(info, "ProductionYear", c.year); Get(info, "CurrentMileage", c.km);
     Get(info, "CurrentDirtValue", c.paint); Get(info, "CurrentRustValue", c.body);
     GetBool(info, "CarplateCleaned", c.plate);
-    Call s(info, "GetVehicleScore"); s.run(); c.score = s.out<double>("Score");
+    Call s(info, "GetVehicleScore"); s.run(); c.rating = s.out<double>("Score");
+    c.value = VehicleValue(info);
     std::vector<Part> parts; std::string err; double sum = 0;
     if (ReadParts(info, parts, err)) {
         for (auto& p : parts) {
             sum += p.installed ? p.durability : 0;
-            if (BasePart(p.slot)) { c.slots++; if (p.installed) { c.race += EndsWith(p.id, "Race"); c.sport += EndsWith(p.id, "Sport"); } }
+            if (StockPart(p.slot)) { c.slots++; if (p.installed) { c.race += EndsWith(p.id, "Race"); c.sport += EndsWith(p.id, "Sport"); } }
         }
         c.parts = parts.empty() ? 0 : sum / parts.size();
     }
-    Obj veh = nullptr; FVector v;
-    if (player && Get(info, "Vehicle", veh) && Alive(veh) && Location(veh, v))
+    // Same weights as the game's rating, but without mileage and photos, which no repair can change.
+    // Service vehicles keep their plates, so plates do not count for them.
+    double plates = c.service ? 0 : 0.3;
+    c.condition = (c.paint + 2 * c.body + 4 * c.parts + (c.plate ? plates : 0)) / (7 + plates);
+    FVector v;
+    if (player && !i.garage && Alive(veh) && Location(veh, v))
         c.dist = std::sqrt((v.x - player->x) * (v.x - player->x) + (v.y - player->y) * (v.y - player->y) + (v.z - player->z) * (v.z - player->z)) / 100.0;
     return c;
+}
+
+static Obj PlayerPawn(const World& w) {
+    if (!w.gameplay) return nullptr;
+    Call c(w.gameplay, "GetPlayerPawn");
+    c.in("WorldContextObject", w.gameMode).in("PlayerIndex", (int32_t)0).run();
+    Obj pawn = c.out<Obj>("ReturnValue");
+    return c.ok && Alive(pawn) ? pawn : nullptr;
 }
 
 static Snapshot TakeSnapshot() {
     Snapshot r; World w;
     if (!FindWorld(w, r.err)) return r;
     r.dlc = HasTuningDlc(w);
-    FVector pos; bool havePos = false;
-    if (w.gameplay) {
-        Call c(w.gameplay, "GetPlayerPawn");
-        c.in("WorldContextObject", w.gameMode).in("PlayerIndex", (int32_t)0).run();
-        Obj pawn = c.out<Obj>("ReturnValue");
-        havePos = c.ok && Alive(pawn) && Location(pawn, pos);
+    FVector pos; Obj pawn = PlayerPawn(w); bool havePos = pawn && Location(pawn, pos);
+    std::vector<Info> infos;
+    if (!FindInfos(w, infos)) { r.err = "Vehicle list not readable"; return r; }
+    for (auto& i : infos) {
+        bool owned = false; GetBool(i.obj, "PlayerOwned", owned);
+        if (owned) r.cars.push_back(Describe(w, i, havePos ? &pos : nullptr));      // market offers are not listed at all
     }
-    std::vector<Obj> infos;
-    if (!FindInfos(w, infos)) { r.err = "Fahrzeugliste nicht lesbar"; return r; }
-    for (Obj i : infos) {
-        bool owned = false; GetBool(i, "PlayerOwned", owned);
-        if (owned) r.cars.push_back(Describe(w, i, havePos ? &pos : nullptr));   // Marktangebote gar nicht erst zeigen
-    }
-    std::stable_sort(r.cars.begin(), r.cars.end(), [](const Car& a, const Car& b) {
-        if (a.lock.empty() != b.lock.empty()) return a.lock.empty();
+    auto rank = [](const Car& c) { return c.lock != L_FREE ? 3 : c.service ? 2 : c.garage ? 1 : 0; };
+    std::stable_sort(r.cars.begin(), r.cars.end(), [&](const Car& a, const Car& b) {
+        if (rank(a) != rank(b)) return rank(a) < rank(b);
         double x = a.dist < 0 ? 1e18 : a.dist, y = b.dist < 0 ? 1e18 : b.dist; return x < y; });
     return r;
 }
 
-struct Result { bool changed = false; std::wstring text; };
+// ------------------------------------------------------------------ Changing vehicles
+struct Result {
+    enum Kind { UNCHANGED, DONE, PARTIAL, LOCKED, FAILED } kind = UNCHANGED;
+    Lock lock = L_FREE;
+    bool noParts = false, washLater = false;      // washLater: garage car, paint follows once it is on the map
+    double before = 0, after = 0;                 // vehicle value
+    std::string err;
+};
 
 static Result Improve(const std::wstring& id, const Options& o) {
-    Result r; World w; std::string err;
-    if (!FindWorld(w, err)) { r.text = W(err); return r; }
-    std::vector<Obj> infos; FindInfos(w, infos);
-    Obj info = nullptr;
-    for (Obj i : infos) if (CarId(i) == id) { info = i; break; }
-    if (!info) { r.text = L"Fahrzeug nicht mehr vorhanden"; return r; }
-    std::wstring lock = LockReason(info);                               // direkt vor der Aenderung pruefen
-    if (!lock.empty()) { r.text = lock; Log("  uebersprungen: %s", A(lock).c_str()); return r; }
-    if (o.parts >= PARTS_SPORT && !HasTuningDlc(w)) { r.text = L"Sport-/Race-Teile brauchen das Tuning-DLC"; return r; }
+    Result r; World w; Info inf{};
+    if (!FindWorld(w, r.err)) { r.kind = Result::FAILED; return r; }
+    if (!FindInfo(w, id, inf)) { r.kind = Result::FAILED; r.err = "Vehicle no longer exists"; return r; }
+    Obj info = inf.obj;
+    r.lock = LockReason(inf);                                                // checked right before every change
+    if (r.lock != L_FREE) { r.kind = Result::LOCKED; Log("  skipped: %s", LockText(r.lock)); return r; }
+    if (o.parts >= PARTS_SPORT && !HasTuningDlc(w)) { r.kind = Result::FAILED; r.err = "Sport and race parts need the tuning DLC"; return r; }
 
-    std::vector<std::string> errs; bool noParts = false;
-    auto run = [&](Call&& c) { if (!c.run()) { errs.push_back(c.err); Log("  FEHLER %s", c.err.c_str()); return false; } r.changed = true; return true; };
+    std::vector<std::string> errs; bool changed = false;
+    auto run = [&](Call&& c) { if (!c.run()) { errs.push_back(c.err); Log("  ERROR %s", c.err.c_str()); return false; } changed = true; return true; };
     Obj veh = nullptr, wash = nullptr;
-    Get(info, "Vehicle", veh); Get(info, "WashableVehicle", wash);
+    if (!inf.garage) { Get(info, "Vehicle", veh); Get(info, "WashableVehicle", wash); }
+    r.before = VehicleValue(info);
 
-    // --- Teile
+    // --- Parts
     if (o.repair || o.parts != PARTS_KEEP) {
-        bool can = false;
+        bool can = false; std::string err;
         Obj preset = FindProp(ClassOf(info), "ModelPresetInfo");
         if (preset) { Obj st = at<Obj>(preset, g_ext); Obj b = st ? FindProp(st, "CanBeRepaired", true) : nullptr; if (b) can = BoolGet(b, info + PropOff(preset)); }
         std::vector<Part> parts;
-        if (!can) { noParts = true; Log("  Teile: dieses Modell kann laut Spiel nicht repariert werden"); }
-        else if (!ReadParts(info, parts, err)) { errs.push_back(err); Log("  FEHLER %s", err.c_str()); }
+        if (!can) { r.noParts = true; Log("  parts: the game does not allow repairs for this model"); }
+        else if (!ReadParts(info, parts, err)) { errs.push_back(err); Log("  ERROR %s", err.c_str()); }
         else {
-            FName none{0, 0};
             for (auto& p : parts) {
-                const char* base = BasePart(p.slot);
+                const char* stock = StockPart(p.slot);
                 bool shield = !_stricmp(p.slot.c_str(), "Windshield");
-                if (base || shield) {
+                if (!o.repair && !stock) continue;                           // windshield and small parts only when repairing
+                if (stock || shield) {
                     std::string want;
-                    if (shield || o.parts == PARTS_KEEP) want = p.id != "None" ? p.id : p.initial != "None" ? p.initial : shield ? "Windshield" : base;
-                    else want = std::string(base) + (o.parts == PARTS_SPORT ? "Sport" : o.parts == PARTS_RACE ? "Race" : "");
-                    if (!o.repair && shield) continue;
-                    FName pid = none;
-                    if (!MakeName(w, want, pid)) { errs.push_back("Teil unbekannt: " + want); Log("  FEHLER Teil unbekannt: %s", want.c_str()); continue; }
+                    if (shield || o.parts == PARTS_KEEP) want = p.id != "None" ? p.id : p.initial != "None" ? p.initial : shield ? "Windshield" : stock;
+                    else want = std::string(stock) + (o.parts == PARTS_SPORT ? "Sport" : o.parts == PARTS_RACE ? "Race" : "");
+                    FName pid{0, 0};
+                    if (!MakeName(w, want, pid)) { errs.push_back("Unknown part: " + want); Log("  ERROR unknown part: %s", want.c_str()); continue; }
+                    // ServiceInstallation books the replacement into the vehicle value, exactly like a repair in the game.
+                    bool replaced = !p.installed || p.durability < 0.999 || _stricmp(p.id.c_str(), want.c_str());
                     if (!run(std::move(Call(info, "InstallPartInSlot").in("PartName", p.slotName).in("PartId", pid).in("Installed", true)
-                            .in("Durability", 1.0).in("ServiceInstallation", false).in("AssignInitialPartID", false)))) break;
-                } else if (!o.repair) continue;                         // Kleinteile nur beim Reparieren
+                            .in("Durability", 1.0).in("ServiceInstallation", replaced).in("AssignInitialPartID", false)))) break;
+                }
                 if (!run(std::move(Call(info, "SetPartDurability").in("PartName", p.slotName).in("Durability", 1.0).in("Installed", true)))) break;
             }
             if (o.repair) {
                 run(std::move(Call(info, "SetupFuses").in("AllowBrokenFuses", false)));
                 run(std::move(Call(info, "SetupTirePressure").in("AllowLowTirePressure", false)));
                 run(Call(info, "ClearExhaustHoles"));
-                Obj comp = nullptr;
-                if (Get(veh, "BP_CarPartAndVehicleComponent", comp) && Alive(comp))
-                    for (uint8_t f = 0; f < 3; f++) run(std::move(Call(comp, "SetFluidDurability").in("FluidType", f).in("NewDurability", 1.0f)));
-                Call e(veh, "IsEngineIssue"); e.run();
-                if (e.ok && e.outBool("ReturnValue")) run(std::move(Call(veh, "SetEngineIssue").in("bNewState", false).in("bForceUpdate", true)));
-                Call h(veh, "HasRadiatorIssue"); h.run();
-                if (h.ok && h.outBool("ReturnValue")) run(std::move(Call(veh, "SetRadiatorIssue").in("NewIssue", false)));
+                if (inf.garage) {                                            // no vehicle component here: refill the stored fluid levels
+                    MapView fl(FindProp(ClassOf(info), "FluidsVehicleData"), info);
+                    PartField f; if (fl.ok) f = PartLayout(fl.valProp);
+                    if (f.ok) for (auto& kv : fl.items) *(double*)(kv.second + f.durability) = 1.0;
+                } else {
+                    Obj comp = nullptr;
+                    if (Get(veh, "BP_CarPartAndVehicleComponent", comp) && Alive(comp))
+                        for (uint8_t f = 0; f < 3; f++) run(std::move(Call(comp, "SetFluidDurability").in("FluidType", f).in("NewDurability", 1.0f)));
+                    Call e(veh, "IsEngineIssue"); e.run();
+                    if (e.ok && e.outBool("ReturnValue")) run(std::move(Call(veh, "SetEngineIssue").in("bNewState", false).in("bForceUpdate", true)));
+                    Call h(veh, "HasRadiatorIssue"); h.run();
+                    if (h.ok && h.outBool("ReturnValue")) run(std::move(Call(veh, "SetRadiatorIssue").in("NewIssue", false)));
+                }
             }
         }
     }
-    // --- Kennzeichen (wie der Kennzeichen-Satz im Spiel, nur ohne Verbrauch)
-    if (o.plates && !IsAName(veh, "BP_NewVehicleTowTruckBase_C")) {
-        bool clean = false;
-        if (GetBool(info, "CarplateCleaned", clean) && !clean) {
-            SetBool(info, "CarplateCleaned", true);
-            run(Call(veh, "SetCarPlates"));
-            run(Call(wash, "SetCarPlates"));
-        }
+    // --- License plates (like the plate kit in the game, but without using one up)
+    bool clean = false;
+    if (o.plates && !IsServiceVehicle(id, veh) && GetBool(info, "CarplateCleaned", clean) && !clean) {
+        changed |= SetBool(info, "CarplateCleaned", true);
+        if (!inf.garage) { run(Call(veh, "SetCarPlates")); run(Call(wash, "SetCarPlates")); }
     }
-    // --- Karosserie zuerst, dann waschen und polieren (so arbeiten auch die Mitarbeiter im Spiel)
+    // --- Bodywork first, then wash and polish
     double v = 0;
-    if (o.body && Get(info, "CurrentRustValue", v) && v < 0.999) run(std::move(Call(info, "SetRustValue").in("RustValue", 1.0)));
-    if (o.wash && Get(info, "CurrentDirtValue", v) && v < 0.999) run(std::move(Call(info, "SetDirtValue").in("DirtValue", 1.0).in("WaxAndPolish", true)));
-    if (o.mileage && Set(info, "CurrentMileage", 0.0)) r.changed = true;
+    bool rusty = o.body && Get(info, "CurrentRustValue", v) && v < 0.999, dirty = o.wash && Get(info, "CurrentDirtValue", v) && v < 0.999;
+    if (inf.garage) r.washLater = rusty || dirty;
+    else {
+        if (rusty) run(std::move(Call(info, "SetRustValue").in("RustValue", 1.0)));
+        if (dirty) run(std::move(Call(info, "SetDirtValue").in("DirtValue", 1.0).in("WaxAndPolish", true)));
+    }
+    if (o.mileage && Get(info, "CurrentMileage", v) && v != 0) changed |= Set(info, "CurrentMileage", 0.0);
 
-    if (errs.empty()) r.text = std::wstring(r.changed ? L"fertig" : L"war schon fertig") + (noParts ? L" (Teile bei diesem Modell nicht m\u00F6glich)" : L"");
-    else { r.text = L"teilweise: " + W(errs[0]); }
-    Log("  Ergebnis: %s", A(r.text).c_str());
+    r.after = VehicleValue(info);
+    r.kind = !errs.empty() ? Result::PARTIAL : changed ? Result::DONE : Result::UNCHANGED;
+    if (!errs.empty()) r.err = errs[0];
+    Log("  %s, value %.0f -> %.0f%s", r.kind == Result::PARTIAL ? "partial" : changed ? "done" : "unchanged", r.before, r.after, r.washLater ? ", paint follows after leaving the garage" : "");
     return r;
 }
 
-// Diagnose: nur lesen
+// The game compares the rating between these two calls and shows its own notification if it went up.
+static void ScoreCheck(const std::wstring& id, bool start) {
+    World w; std::string err; Info i{};
+    if (FindWorld(w, err) && FindInfo(w, id, i) && !i.garage && LockReason(i) == L_FREE) Call(i.obj, start ? "StartVehicleScoreCheck" : "EndVehicleScoreCheck").run();
+}
+
+// ------------------------------------------------------------------ Regular check (a few times per second)
+struct PollIn { bool odometer = false; std::vector<std::wstring> pending; };
+struct PollOut { bool ok = false; std::wstring current; std::vector<std::wstring> onMap; bool odometerActive = false; };
+
+static PollOut Poll(const PollIn& in) {
+    PollOut r; World w; std::string err;
+    if (!FindWorld(w, err)) return r;
+    r.ok = true;
+    Obj pawn = PlayerPawn(w);
+    if (pawn && IsAName(pawn, "BP_VehicleBase_C")) {                         // the player is sitting in a vehicle
+        Obj info = nullptr; if (Get(pawn, "VehicleInfoObject", info) && Alive(info)) r.current = CarId(info);
+    } else if (pawn && in.odometer && IsAName(pawn, "BP_OdometerFraud_C")) {
+        // Odometer mini game. Wear is log10(resistance), and the resistance only builds up below the mileage
+        // limit. A limit above the current mileage means no resistance and therefore no wear at all.
+        const int32_t LIMIT = 2000000000;
+        Obj info = nullptr, offer = nullptr, widget = nullptr; int32_t limit = 0; double wear = 0;
+        if (Get(pawn, "VehicleObject", info) && Alive(info) && Get(info, "VehicleOffer", offer) && !offer &&
+            Get(pawn, "CurrentOdometerMileageLimit", limit) && Get(pawn, "CurrentOdometerDurability", wear)) {
+            r.odometerActive = true;
+            if (limit != LIMIT || wear != 0) {
+                Set(pawn, "CurrentOdometerMileageLimit", LIMIT); Set(pawn, "CurrentOdometerDurability", 0.0);
+                if (Get(pawn, "WidgetInstance", widget) && Alive(widget)) Call(widget, "SetDuration").in("Duration", 0.0).run();
+            }
+        }
+    }
+    if (!in.pending.empty()) {                                               // garage cars waiting for their wash
+        std::vector<Info> v; FindInfos(w, v);
+        for (auto& i : v) {
+            if (i.garage || LockReason(i) != L_FREE) continue;
+            std::wstring id = CarId(i.obj);
+            if (std::find(in.pending.begin(), in.pending.end(), id) == in.pending.end()) continue;
+            Obj wash = nullptr, act = nullptr; bool loaded = false;
+            if (Get(i.obj, "WashableVehicle", wash) && Get(wash, "ActorWashing", act) && Alive(act) && GetBool(act, "MaskLoaded", loaded) && loaded) r.onMap.push_back(id);
+        }
+    }
+    return r;
+}
+
+// ------------------------------------------------------------------ Diagnostics (read-only)
 static void Diagnose(FILE* f) {
     World w; std::string err;
     bool ok = FindWorld(w, err);
-    fprintf(f, "Modul %p  Objekte %p  Namen %p  ProcessEvent %p  Layout 0x%x\n", (void*)GetModuleHandleW(nullptr), (void*)g_objs, (void*)g_names, (void*)g_processEvent, (unsigned)g_ext);
-    if (!ok) { fprintf(f, "FEHLER: %s\n", err.c_str()); fflush(f); return; }
-    fprintf(f, "Anzahl Objekte %d, GameMode %s, Tuning-DLC %d\n", NumObjs(), NameStr(NameOf(w.gameMode)).c_str(), HasTuningDlc(w)); fflush(f);
-    std::vector<Obj> infos; FindInfos(w, infos);
-    fprintf(f, "Fahrzeuge gesamt %d\n", (int)infos.size()); fflush(f);
+    fprintf(f, "Module %p  objects %p  names %p  ProcessEvent %p  layout 0x%x\n", (void*)GetModuleHandleW(nullptr), (void*)g_objs, (void*)g_names, (void*)g_processEvent, (unsigned)g_ext);
+    if (!ok) { fprintf(f, "ERROR: %s\n", err.c_str()); fflush(f); return; }
+    Obj pawn = PlayerPawn(w);
+    fprintf(f, "Objects %d, game mode %s, garage %d, tuning DLC %d, language %s, player %s\n", NumObjs(), NameStr(NameOf(w.gameMode)).c_str(), w.garage != nullptr,
+            HasTuningDlc(w), A(GameLanguage()).c_str(), pawn ? NameStr(NameOf(ClassOf(pawn))).c_str() : "-"); fflush(f);
+    std::vector<Info> infos; FindInfos(w, infos);
+    fprintf(f, "Vehicles in total %d\n", (int)infos.size()); fflush(f);
     bool checked = false;
-    for (Obj i : infos) {
-        bool owned = false; GetBool(i, "PlayerOwned", owned); if (!owned) continue;
+    for (auto& i : infos) {
+        bool owned = false; GetBool(i.obj, "PlayerOwned", owned); if (!owned) continue;
         Car c = Describe(w, i, nullptr);
-        fprintf(f, "\n%s | %s | Sperre: %s | Zustand %.3f Lack %.3f Karosserie %.3f Teile %.3f Kennzeichen %d km %.0f\n", A(c.id).c_str(), A(c.name).c_str(),
-                c.lock.empty() ? "-" : A(c.lock).c_str(), c.score, c.paint, c.body, c.parts, c.plate, c.km);
-        std::vector<Part> parts; if (!ReadParts(i, parts, err)) fprintf(f, "  %s\n", err.c_str());
-        for (auto& p : parts) fprintf(f, "  %-16s %-22s %-32s urspr. %-28s eingebaut %d  %.2f\n", p.map.c_str(), p.slot.c_str(), p.id.c_str(), p.initial.c_str(), p.installed, p.durability);
-        Obj veh = nullptr; Get(i, "Vehicle", veh); Obj comp = nullptr;
+        fprintf(f, "\n%s | %s | %s%s%s | condition %.3f rating %.3f paint %.3f body %.3f parts %.3f plates %d km %.0f value %.0f\n", A(c.id).c_str(), A(c.name).c_str(),
+                LockText(c.lock), c.garage ? ", garage" : "", c.service ? ", service vehicle" : "", c.condition, c.rating, c.paint, c.body, c.parts, c.plate, c.km, c.value);
+        double lim = 0, wear = 0; Get(i.obj, "OdometerMileageLimit", lim); Get(i.obj, "OdometerDurability", wear);
+        fprintf(f, "  odometer limit %.0f wear %.3f\n", lim, wear);
+        std::vector<Part> parts; if (!ReadParts(i.obj, parts, err)) fprintf(f, "  %s\n", err.c_str());
+        for (auto& p : parts) if (StockPart(p.slot) || !p.installed || p.durability < 0.999)
+            fprintf(f, "  %-16s %-26s %-32s initial %-28s installed %d  %.2f\n", p.map.c_str(), p.slot.c_str(), p.id.c_str(), p.initial.c_str(), p.installed, p.durability);
+        Obj veh = nullptr, comp = nullptr, wash = nullptr; Get(i.obj, "Vehicle", veh);
         if (!checked && Alive(veh)) {
-            checked = true; Obj wash = nullptr; Get(i, "WashableVehicle", wash); Get(veh, "BP_CarPartAndVehicleComponent", comp);
-            const struct { Obj o; const char* n; } fn[] = {{i, "InstallPartInSlot"}, {i, "SetPartDurability"}, {i, "SetupFuses"}, {i, "SetupTirePressure"}, {i, "ClearExhaustHoles"},
-                {i, "SetRustValue"}, {i, "SetDirtValue"}, {veh, "SetCarPlates"}, {wash, "SetCarPlates"}, {comp, "SetFluidDurability"}, {veh, "SetEngineIssue"}, {veh, "SetRadiatorIssue"}};
-            for (auto& x : fn) { Call t(x.o, x.n); fprintf(f, "  Funktion %-22s %s\n", x.n, t.ok ? "ok" : t.err.c_str()); }
+            checked = true; Get(i.obj, "WashableVehicle", wash); Get(veh, "BP_CarPartAndVehicleComponent", comp);
+            const struct { Obj o; const char* n; } fn[] = {{i.obj, "InstallPartInSlot"}, {i.obj, "SetPartDurability"}, {i.obj, "SetupFuses"}, {i.obj, "SetupTirePressure"}, {i.obj, "ClearExhaustHoles"},
+                {i.obj, "SetRustValue"}, {i.obj, "SetDirtValue"}, {i.obj, "GetVehicleAdjustedPrice"}, {i.obj, "StartVehicleScoreCheck"}, {i.obj, "EndVehicleScoreCheck"}, {veh, "SetCarPlates"},
+                {wash, "SetCarPlates"}, {comp, "SetFluidDurability"}, {veh, "SetEngineIssue"}, {veh, "SetRadiatorIssue"}};
+            for (auto& x : fn) { Call t(x.o, x.n); fprintf(f, "  function %-26s %s\n", x.n, t.ok ? "ok" : t.err.c_str()); }
         }
         fflush(f);
     }

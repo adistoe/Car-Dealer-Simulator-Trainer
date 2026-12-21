@@ -52,6 +52,13 @@ static bool Alive(Obj o) {
     return ItemAlive(it) && *(Obj*)it == o;
 }
 
+// Reference that can be checked later without touching a possibly freed object.
+struct Weak {
+    Obj o = nullptr; int index = -1;
+    void set(Obj v) { o = v; index = v ? at<int32_t>(v, O_INDEX) : -1; }
+    bool alive() const { if (!o || index < 0 || index >= NumObjs()) return false; uint8_t* it = ItemAt(index); return it && *(Obj*)it == o && ItemAlive(it); }
+};
+
 static inline uint8_t* NameEntry(uint32_t id) {
     uint8_t* block = *(uint8_t**)(g_names + 0x10 + 8 * (size_t)(id >> 16));
     return block ? block + 2 * (size_t)(id & 0xFFFF) : nullptr;
