@@ -15,6 +15,9 @@ vehicle ID. It stays the same for the whole life of a vehicle.
 "Status" also shows where a vehicle is parked. Vehicles with an automation job are
 locked, like vehicles for sale, until the job is done.
 
+Click a column title to sort: once ascending, twice descending, a third time for the
+usual order. The order does not change by itself while the mouse is over the list.
+
 Buttons
 -------
 - "Repair ticked", "Repair all", "Repair current/last vehicle": does everything selected

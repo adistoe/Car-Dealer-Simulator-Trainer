@@ -159,6 +159,37 @@ static void Fill(const std::set<std::wstring>& keep) {
     }
     g_filling = false;
 }
+// Sorting by a column title: first click ascending, second descending, third back to the usual order (free vehicles first, nearest on top)
+static int g_sort = -1; static bool g_sortDown;
+static void SetHeaders() {
+    static const wchar_t* cols[COLUMNS] = {L"Vehicle", L"Color", L"Plates", L"No.", L"Year", L"Distance", L"Condition", L"Paint", L"Body", L"Technical", L"Parts", L"Fuel", L"km", L"Value", L"Game rating", L"Status"};
+    for (int i = 0; i < COLUMNS; i++) {
+        std::wstring t = (i == g_sort ? g_sortDown ? L"\u2193 " : L"\u2191 " : L"") + T(cols[i]);
+        LVCOLUMNW c{}; c.mask = LVCF_TEXT; c.pszText = (wchar_t*)t.c_str(); ListView_SetColumn(hList, i, &c);
+    }
+}
+static void SortTable(std::vector<game::Car>& cars) {
+    if (g_sort < 0) return;
+    struct Key { double n; std::wstring s; int at; };
+    std::vector<Key> keys;
+    for (auto& c : cars) {
+        std::wstring t[COLUMNS]; RowText(c, t); Key k{0, L"", (int)keys.size()};
+        switch (g_sort) {
+        case 4: k.n = c.year; break;       case 5: k.n = c.dist; break;    case 6: k.n = c.condition; break; case 7: k.n = c.paint; break;
+        case 8: k.n = c.body; break;       case 9: k.n = c.parts; break;   case 11: k.n = c.fuel; break;     case 12: k.n = c.km; break;
+        case 13: k.n = c.value; break;     case 14: k.n = c.rating; break;
+        default: k.s = t[g_sort];
+        }
+        keys.push_back(k);
+    }
+    std::stable_sort(keys.begin(), keys.end(), [](const Key& a, const Key& b) {
+        if (g_sort == 5 && (a.n < 0) != (b.n < 0)) return b.n < 0;          // without a distance (garage): always at the end
+        if (a.n != b.n) return g_sortDown ? a.n > b.n : a.n < b.n;
+        int c = CompareStringW(LOCALE_USER_DEFAULT, NORM_IGNORECASE | SORT_DIGITSASNUMBERS, a.s.c_str(), -1, b.s.c_str(), -1) - CSTR_EQUAL;
+        return g_sortDown ? c > 0 : c < 0; });
+    std::vector<game::Car> r; for (auto& k : keys) r.push_back(cars[k.at]);
+    cars.swap(r);
+}
 static void FillZones() {
     if (SendMessageW(hZone, CB_GETDROPPEDSTATE, 0, 0)) return;
     static std::vector<std::wstring> shown; std::vector<std::wstring> names;
@@ -179,7 +210,7 @@ static bool Refresh(bool quiet = false) {
     std::set<std::wstring> keep = Checked();
     game::Snapshot s;
     if (!RunOnMain([&] { s = game::TakeSnapshot(); })) { Status(T(L"The game is not responding right now (loading?). Try again in a moment.")); return false; }
-    g_snap = s; g_live = GetTickCount();
+    SortTable(s.cars); g_snap = s; g_live = GetTickCount();
     Fill(keep); FillZones(); ShowCurrent();
     if (!s.err.empty()) { Log("%s", s.err.c_str()); Status(T(game::W(s.err))); return false; }
     int free = 0, garage = 0;
@@ -199,8 +230,17 @@ static void LiveUpdate(game::Snapshot& s) {
         std::map<std::wstring, int> at; for (size_t i = 0; i < g_snap.cars.size(); i++) at[g_snap.cars[i].id] = (int)i;
         auto pos = [&](const game::Car& c) { auto f = at.find(c.id); return f == at.end() ? 1 << 30 : f->second; };
         std::stable_sort(s.cars.begin(), s.cars.end(), [&](const game::Car& a, const game::Car& b) { return pos(a) < pos(b); });
-    }
+    } else SortTable(s.cars);
     g_snap = s; Fill(keep); FillZones(); ShowCurrent();
+}
+
+static void SortBy(int column) {
+    if (column < 0 || column >= COLUMNS) return;
+    if (g_sort != column) { g_sort = column; g_sortDown = false; } else if (!g_sortDown) g_sortDown = true; else g_sort = -1;
+    IniSet(L"SortColumn", std::to_wstring(g_sort)); IniSet(L"SortDown", std::to_wstring(g_sortDown));
+    std::set<std::wstring> keep = Checked();
+    if (g_sort < 0) game::SortCars(g_snap.cars); else SortTable(g_snap.cars);
+    SetHeaders(); Fill(keep);
 }
 
 static void ShowBalance();
@@ -213,8 +253,7 @@ static void ApplyLanguage() {
     SelectLanguage(code);
     SetWindowTextW(g_wnd, (T(L"Car Dealer Simulator \u2013 Vehicle Trainer") + L" (" + VERSION + L")").c_str());
     for (auto& t : g_texts) SetWindowTextW(t.first, T(t.second).c_str());
-    static const wchar_t* cols[COLUMNS] = {L"Vehicle", L"Color", L"Plates", L"No.", L"Year", L"Distance", L"Condition", L"Paint", L"Body", L"Technical", L"Parts", L"Fuel", L"km", L"Value", L"Game rating", L"Status"};
-    for (int i = 0; i < COLUMNS; i++) { std::wstring t = T(cols[i]); LVCOLUMNW c{}; c.mask = LVCF_TEXT; c.pszText = (wchar_t*)t.c_str(); ListView_SetColumn(hList, i, &c); }
+    SetHeaders();
     RedrawWindow(hList, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
     int p = (int)SendMessageW(hParts, CB_GETCURSEL, 0, 0);
     SendMessageW(hParts, CB_RESETCONTENT, 0, 0);
@@ -594,6 +633,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                 v->iItem >= 0 && v->iItem < (int)g_snap.cars.size() && g_snap.cars[v->iItem].lock != game::L_FREE) {
                 Status(T(L"This vehicle is not touched: ") + StateText(g_snap.cars[v->iItem])); return TRUE; }
         }
+        if (n->code == LVN_COLUMNCLICK) { if (!g_busy) SortBy(((NMLISTVIEW*)lp)->iSubItem); return 0; }
         if (n->code == NM_CUSTOMDRAW) {
             NMLVCUSTOMDRAW* d = (NMLVCUSTOMDRAW*)lp;
             if (d->nmcd.dwDrawStage == CDDS_PREPAINT) return CDRF_NOTIFYITEMDRAW;
