@@ -29,7 +29,6 @@ static const LangTable GERMAN = {
     {L"in use (lift, workshop ...)", L"in Benutzung (Hebeb\u00FChne, Werkstatt \u2026)"}, {L"not on the map", L"nicht auf der Karte"},
     {L"currently moved automatically", L"wird gerade automatisch bewegt"},
     {L"garage \u2013 ready", L"Garage \u2013 bereit"}, {L"service vehicle \u2013 only when ticked", L"Dienstfahrzeug \u2013 nur wenn markiert"},
-    {L"garage \u2013 wash follows after driving out", L"Garage \u2013 W\u00E4sche folgt beim Herausfahren"},
     // results
     {L"done", L"fertig"}, {L"nothing to do", L"nichts zu tun"}, {L"partly done: ", L"teilweise: "}, {L"failed: ", L"fehlgeschlagen: "},
     {L"value", L"Wert"}, {L"parts not possible for this model", L"Teile bei diesem Modell nicht m\u00F6glich"},
@@ -56,7 +55,7 @@ static const LangTable GERMAN = {
     {L"Finished", L"Fertig"}, {L"Cancelled", L"Abgebrochen"}, {L"Cancelled, the game is not responding", L"Abgebrochen, das Spiel antwortet nicht"},
     {L"{0}: {1} edited, {2} unchanged or locked, {3} with errors. Value change: {4}. The game updates the paint after a few seconds.",
      L"{0}: {1} bearbeitet, {2} unver\u00E4ndert oder gesperrt, {3} mit Fehlern. Wert\u00E4nderung: {4}. Den Lack aktualisiert das Spiel nach einigen Sekunden."},
-    {L"Washed after leaving the garage: ", L"Nach dem Herausfahren gewaschen: "},
+    {L"Finished after leaving the garage: ", L"Nach dem Herausfahren fertiggestellt: "},
     {L"Odometer: rollback without wear is active.", L"Tacho: Zur\u00FCckdrehen ohne Verschleiss ist aktiv."},
     {L"Diagnostics saved: CDTrainer-Diagnostics.txt (in the trainer folder)", L"Diagnose gespeichert: CDTrainer-Diagnostics.txt (im Trainer-Ordner)"},
     {L"The diagnostics file cannot be written.", L"Die Diagnose-Datei l\u00E4sst sich nicht schreiben."},

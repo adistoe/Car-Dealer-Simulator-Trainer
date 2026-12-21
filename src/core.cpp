@@ -82,6 +82,8 @@ static std::wstring Signed(double v) { return (std::llround(v) > 0 ? L"+" : L"")
 static bool IsOn(HWND h) { return SendMessageW(h, BM_GETCHECK, 0, 0) == BST_CHECKED; }
 static std::wstring NameById(const std::wstring& id) { for (auto& c : g_snap.cars) if (c.id == id) return c.name; return L""; }
 
+static bool InGarage(const std::wstring& id) { for (auto& c : g_snap.cars) if (c.id == id) return c.garage; return false; }
+
 static void ShowCurrent() {
     std::wstring n = g_lastId.empty() ? L"" : NameById(g_lastId);
     std::wstring s = n.empty() ? T(L"Current/last vehicle: unknown") : T(g_sitting ? L"Current vehicle: " : L"Last vehicle: ") + n;
@@ -99,7 +101,7 @@ static std::wstring StateText(const game::Car& c) {
     if (c.lock != game::L_FREE) return T(game::W(game::LockText(c.lock)));
     auto res = g_result.find(c.id);
     if (res != g_result.end()) return res->second;
-    if (c.garage) return T(g_pending.count(c.id) ? L"garage \u2013 wash follows after driving out" : L"garage \u2013 ready");
+    if (c.garage) return T(L"garage \u2013 ready");
     return T(c.service ? L"service vehicle \u2013 only when ticked" : L"ready");
 }
 static void Fill(const std::set<std::wstring>& keep) {
@@ -228,7 +230,7 @@ static void Step() {
     else if (r.kind == game::Result::DONE || r.washLater) g_changed++; else g_skipped++;
     g_valueChange += r.after - r.before;
     if (notify && r.kind == game::Result::DONE) g_scoreIds.push_back(id);
-    if (r.washLater) SetPending(id, (o.wash ? 1 : 0) | (o.body ? 2 : 0) | (o.repair ? 4 : 0));
+    if (NameById(id).size() && r.kind != game::Result::LOCKED && InGarage(id)) SetPending(id, (o.wash ? 1 : 0) | (o.body ? 2 : 0) | (o.repair ? 4 : 0));
     SendMessageW(hBar, PBM_SETPOS, g_total - g_queue.size(), 0);
     SetTimer(g_wnd, TM_STEP, 400, nullptr);                   // give the game some air between two vehicles
 }
@@ -251,13 +253,14 @@ static void Poll() {
     for (auto& id : r.onMap) {
         Pending& p = g_pending[id];
         if (!p.seen) { p.seen = now | 1; continue; }
-        if (now - p.seen < 8000) continue;                    // let the game finish restoring the vehicle first
-        game::Options o; o.wash = p.flags & 1; o.body = p.flags & 2; o.repair = p.flags & 4; o.plates = false;
+        if (now - p.seen < 10000) continue;                    // let the game finish restoring the vehicle first
+        game::Options o; o.wash = p.flags & 1; o.body = p.flags & 2; o.repair = p.flags & 4; o.plates = o.fuel = false;
         game::Result res;
         Log("after garage [%s]", game::A(id).c_str());
         if (RunOnMain([&] { res = game::Improve(id, o); }) && res.kind != game::Result::LOCKED) {
             SetPending(id, 0); g_result[id] = ResultText(res); Refresh(true);
-            Status(T(L"Washed after leaving the garage: ") + NameById(id)); SetTimer(g_wnd, TM_AFTER, 7000, nullptr);
+            if (res.kind == game::Result::DONE) Status(T(L"Finished after leaving the garage: ") + NameById(id));
+            SetTimer(g_wnd, TM_AFTER, 7000, nullptr);
         }
         break;                                                // one vehicle per check; g_pending may have changed
     }

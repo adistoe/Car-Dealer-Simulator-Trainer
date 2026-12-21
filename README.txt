@@ -28,9 +28,10 @@ Columns
 
 Underground garage
 ------------------
-Parts, fluids and plates are repaired while the vehicle is parked. The paint cannot be
-changed there. The mod remembers the vehicle and finishes it a few seconds after you
-drive it out. The trainer has to be running at that moment.
+Parked vehicles are repaired, washed and refuelled too. For the paint, the mod replaces
+the saved dirt images of the vehicle (Saved\WashableMasks in the game's AppData folder).
+When the vehicle leaves the garage while the trainer is running, it is checked once more
+after a few seconds.
 
 Never touched
 -------------

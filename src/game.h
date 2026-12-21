@@ -2,6 +2,7 @@
 // Vehicles are changed through the game's own functions wherever one exists.
 #pragma once
 #include "ue.h"
+#include "png.h"
 #include <algorithm>
 #include <cmath>
 
@@ -296,6 +297,38 @@ struct Result {
     double before = 0, after = 0;                 // vehicle value
     std::string err;
 };
+
+// The dirt of a parked garage vehicle only exists as image files. Replaces them with the masks the game
+// itself stores for a clean vehicle: mask 1 = dirt and polish (all zero), mask 2 = rust (only alpha set).
+static bool WriteMask(const std::wstring& path, uint8_t alpha) {
+    static std::string clean[2]; std::string& data = clean[alpha != 0];
+    if (data.empty()) data = png::Uniform(2048, 0, 0, 0, alpha);
+    std::wstring tmp = path + L".tmp";
+    FILE* f = _wfopen(tmp.c_str(), L"wb"); if (!f) return false;
+    bool ok = fwrite(data.data(), 1, data.size(), f) == data.size(); ok = fclose(f) == 0 && ok;
+    return ok && MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+static bool CleanGarageMasks(const World& w, const std::wstring& id, bool wash, bool body) {
+    Call c(w.garage, "GetFilepathForMaskSave");
+    c.in("CarID", FString{id.c_str(), (int)id.size() + 1, (int)id.size() + 1}).run();
+    FString s = c.out<FString>("Path");
+    if (!c.ok) { Log("  ERROR %s", c.err.c_str()); return false; }
+    std::vector<std::wstring> tries{Str(s)};                                 // may be relative to the game's program folder
+    wchar_t b[MAX_PATH * 2];
+    DWORD n = GetModuleFileNameW(nullptr, b, MAX_PATH);
+    std::wstring exe(b, n); tries.push_back(exe.substr(0, exe.find_last_of(L'\\') + 1) + Str(s));
+    n = GetEnvironmentVariableW(L"LOCALAPPDATA", b, MAX_PATH);
+    std::wstring file = Str(s); size_t cut = file.find_last_of(L"/\\"); if (cut != std::wstring::npos) file = file.substr(cut + 1);
+    tries.push_back(std::wstring(b, n) + L"\\CarDealerSimulator\\Saved\\WashableMasks\\" + file);
+    for (auto& p : tries) {
+        if (GetFileAttributesW((p + L"1.png").c_str()) == INVALID_FILE_ATTRIBUTES) continue;
+        bool ok = (!wash || WriteMask(p + L"1.png", 0)) && (!body || WriteMask(p + L"2.png", 255));
+        Log("  garage masks %s: %s", ok ? "cleaned" : "NOT writable", A(p).c_str());
+        return ok;
+    }
+    Log("  garage masks not found: %s", A(tries[0]).c_str());
+    return false;
+}
 // The fuel level of a garage vehicle is a number in its stored JSON text. It is overwritten in place,
 // padded with spaces, so the size of the text does not change.
 static bool SetGarageFuel(Obj info, double cap) {
@@ -387,8 +420,14 @@ static Result Improve(const std::wstring& id, const Options& o) {
     // --- Bodywork first, then wash and polish
     double v = 0;
     bool rusty = o.body && Get(info, "CurrentRustValue", v) && v < 0.999, dirty = o.wash && Get(info, "CurrentDirtValue", v) && v < 0.999;
-    if (inf.garage) r.washLater = rusty || dirty;
-    else {
+    if (inf.garage && (rusty || dirty)) {
+        if (CleanGarageMasks(w, id, dirty, rusty)) {                         // same values the game sets for a new vehicle
+            changed = true;
+            if (dirty) { Set(info, "CurrentDirtValue", 1.0); Set(info, "CurWashValue", 0.5); Set(info, "CurPolishValue", 0.5); }
+            if (rusty) Set(info, "CurrentRustValue", 1.0);
+        } else r.washLater = true;
+    }
+    if (!inf.garage) {
         if (rusty) run(std::move(Call(info, "SetRustValue").in("RustValue", 1.0)));
         if (dirty) run(std::move(Call(info, "SetDirtValue").in("DirtValue", 1.0).in("WaxAndPolish", true)));
     }
