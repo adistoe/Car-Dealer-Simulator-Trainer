@@ -88,7 +88,7 @@ static const LangTable GERMAN = {
     {L"ready", L"bereit"}, {L"locked: status not readable", L"gesperrt: Status nicht lesbar"}, {L"FOR SALE - locked", L"ZUM VERKAUF \u2013 gesperrt"},
     {L"not owned by you", L"geh\u00F6rt dir nicht"}, {L"customer vehicle - locked", L"Kundenfahrzeug \u2013 gesperrt"},
     {L"in use (lift, workshop ...)", L"in Benutzung (Hebeb\u00FChne, Werkstatt \u2026)"}, {L"not on the map", L"nicht auf der Karte"},
-    {L"currently moved automatically", L"wird gerade automatisch bewegt"},
+    {L"automation active - locked", L"Automatisierung aktiv \u2013 gesperrt"},
     {L"garage \u2013 ready", L"Garage \u2013 bereit"}, {L"service vehicle \u2013 only when ticked", L"Dienstfahrzeug \u2013 nur wenn markiert"},
     // results
     {L"done", L"fertig"}, {L"nothing to do", L"nichts zu tun"}, {L"partly done: ", L"teilweise: "}, {L"failed: ", L"fehlgeschlagen: "},

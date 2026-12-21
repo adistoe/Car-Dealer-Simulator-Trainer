@@ -17,7 +17,7 @@ struct Options { bool wash = true, body = true, repair = true, plates = true, fu
 enum Lock { L_FREE, L_UNKNOWN, L_FOR_SALE, L_NOT_OWNED, L_CUSTOMER, L_IN_USE, L_NOT_ON_MAP, L_AUTOMATED };
 static const char* LockText(Lock l) {
     static const char* t[] = {"ready", "locked: status not readable", "FOR SALE - locked", "not owned by you", "customer vehicle - locked",
-                              "in use (lift, workshop ...)", "not on the map", "currently moved automatically"};
+                              "in use (lift, workshop ...)", "not on the map", "automation active - locked"};
     return t[l];
 }
 
@@ -132,8 +132,52 @@ static std::wstring GameLanguage() {
     return c.ok ? Str(s) : L"";
 }
 
+// ------------------------------------------------------------------ Objects that are not reachable through the game mode
+// Parking spaces, the photo studio and the economy system are found by walking through the engine's object list.
+// The world is streamed, so this is repeated in small portions while the game is running.
+struct Tracker {
+    std::vector<Weak> slots, zones, places; Weak economy, deals[5], robots, transport;   // places: all other places a vehicle can stand on
+                                                                             // deals: wholesaler, car fleets, junkyard, pawn shop, wholesaler delivery
+    std::unordered_map<Obj, int> kinds; int next = 0; bool complete = false;
+    static void add(std::vector<Weak>& v, Obj o) { for (auto& x : v) if (x.o == o && x.alive()) return; Weak k; k.set(o); v.push_back(k); }
+    static void prune(std::vector<Weak>& v) { v.erase(std::remove_if(v.begin(), v.end(), [](const Weak& x) { return !x.alive(); }), v.end()); }
+    void step(ULONGLONG budgetUs) {                                          // 0 = the whole list at once
+        LARGE_INTEGER f, t0, t; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t0);
+        if (!budgetUs) next = 0;
+        if (!next) { kinds.clear(); prune(slots); prune(zones); prune(places); }
+        int n = NumObjs();
+        for (; next < n; next++) {
+            if (budgetUs && !(next & 1023)) { QueryPerformanceCounter(&t); if ((ULONGLONG)(t.QuadPart - t0.QuadPart) * 1000000 / f.QuadPart > budgetUs) { next++; return; } }
+            uint8_t* it = ItemAt(next); if (!ItemAlive(it)) continue;
+            Obj o = *(Obj*)it, c = ClassOf(o);
+            if (!c || (at<uint32_t>(o, O_FLAGS) & 0x30)) continue;           // class default objects and templates
+            auto k = kinds.find(c);
+            int kind = k != kinds.end() ? k->second : (kinds[c] = IsAName(o, "BP_ParkingSlot_Automation_C") ? 1 : IsAName(o, "BP_PhotoZone_C") ? 2 : IsAName(o, "BP_EconomySystem_C") ? 3 : IsAName(o, "BPS_Wholesale_Subsystem_C") ? 4 : IsAName(o, "BPS_Autofleet_Subsystem_C") ? 5 :
+                IsAName(o, "BP_JunkAppSubsystem_C") ? 6 : IsAName(o, "BPS_PawnShop_Subsystem_C") ? 7 : IsAName(o, "BPS_WholesalerDelivery_Subsystem_C") ? 8 : IsAName(o, "BP_AutomationRoboticManager_C") ? 9 : IsAName(o, "BP_TransporterVehicleManager_C") ? 10 :
+                IsAName(o, "BP_ParkingSlot_Base_C") || IsAName(o, "BP_InteractableZone_C") || IsAName(o, "BP_PaintZone_C") || IsAName(o, "BP_VehicleRepairLift_C") || IsAName(o, "BP_TuningZone_C") || IsAName(o, "BP_UndergroundGarage_C") ? 11 : 0);
+            if (kind == 1) add(slots, o); else if (kind == 2) add(zones, o); else if (kind == 3) economy.set(o); else if (kind == 9) robots.set(o); else if (kind == 10) transport.set(o); else if (kind == 11) add(places, o); else if (kind > 3) deals[kind - 4].set(o);
+        }
+        next = 0; complete = true;
+    }
+    void ensure() { if (!complete) step(0); }
+};
+static Tracker g_track;
+
 // ------------------------------------------------------------------ Reading vehicles
 // Decides whether a vehicle may be touched. If anything cannot be read, it counts as locked.
+static std::wstring CarId(Obj info);
+// Vehicles with an automation job, on the map or in the underground garage. The flag on the vehicle alone is not enough:
+// jobs that are still waiting and jobs for garage vehicles only exist in the lists of the robot.
+static std::set<std::wstring> g_jobs;
+static void ReadJobs() {
+    g_jobs.clear(); g_track.ensure(); if (!g_track.robots.alive()) return;
+    Obj m = g_track.robots.o;
+    for (const char* n : {"AUTOMATION TASKS MAP", "UndergroundAutomationTasks"}) {
+        MapView v(FindProp(ClassOf(m), n), m); if (!v.ok || PropSize(v.keyProp) != sizeof(FString)) continue;
+        for (auto& kv : v.items) g_jobs.insert(Str(*(FString*)kv.first));
+    }
+    FArray order{}; if (Get(m, "UndergroundAutomationOrder", order) && order.data && order.num > 0 && order.num < 10000) for (int i = 0; i < order.num; i++) g_jobs.insert(Str(((FString*)order.data)[i]));
+}
 static Lock LockReason(const Info& i) {
     Obj o = i.obj; bool owned, svc, autom; Obj offer, veh, wash; FArray res;
     if (!GetBool(o, "PlayerOwned", owned) || !Get(o, "VehicleOffer", offer) || !Get(o, "ReservedBy", res) ||
@@ -141,6 +185,7 @@ static Lock LockReason(const Info& i) {
     if (offer) return L_FOR_SALE;
     if (!owned) return L_NOT_OWNED;
     if (svc) return L_CUSTOMER;
+    if (g_jobs.count(CarId(o))) return L_AUTOMATED;
     if (i.garage) return L_FREE;                                             // parked data only, there is no vehicle on the map
     if (res.num != 0) return L_IN_USE;
     if (!Alive(veh) || !Alive(wash)) return L_NOT_ON_MAP;
@@ -181,6 +226,7 @@ static bool EndsWith(const std::string& s, const char* e) { size_t n = strlen(e)
 
 // All vehicles known to the game: those on the map and those stored in the underground garage
 static bool FindInfos(const World& w, std::vector<Info>& out) {
+    ReadJobs();
     MapView mv(FindProp(ClassOf(w.gameMode), "VehicleInfoObjects"), w.gameMode);
     for (auto& kv : mv.items) { Obj o = *(Obj*)kv.second; if (Alive(o)) out.push_back({o, false}); }
     if (w.garage) {
@@ -297,34 +343,6 @@ static Obj PlayerPawn(const World& w) {
     return c.ok && Alive(pawn) ? pawn : nullptr;
 }
 
-// ------------------------------------------------------------------ Objects that are not reachable through the game mode
-// Parking spaces, the photo studio and the economy system are found by walking through the engine's object list.
-// The world is streamed, so this is repeated in small portions while the game is running.
-struct Tracker {
-    std::vector<Weak> slots, zones; Weak economy, deals[5];                 // deals: wholesaler, car fleets, junkyard, pawn shop, wholesaler delivery
-    std::unordered_map<Obj, int> kinds; int next = 0; bool complete = false;
-    static void add(std::vector<Weak>& v, Obj o) { for (auto& x : v) if (x.o == o && x.alive()) return; Weak k; k.set(o); v.push_back(k); }
-    static void prune(std::vector<Weak>& v) { v.erase(std::remove_if(v.begin(), v.end(), [](const Weak& x) { return !x.alive(); }), v.end()); }
-    void step(ULONGLONG budgetUs) {                                          // 0 = the whole list at once
-        LARGE_INTEGER f, t0, t; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t0);
-        if (!budgetUs) next = 0;
-        if (!next) { kinds.clear(); prune(slots); prune(zones); }
-        int n = NumObjs();
-        for (; next < n; next++) {
-            if (budgetUs && !(next & 1023)) { QueryPerformanceCounter(&t); if ((ULONGLONG)(t.QuadPart - t0.QuadPart) * 1000000 / f.QuadPart > budgetUs) { next++; return; } }
-            uint8_t* it = ItemAt(next); if (!ItemAlive(it)) continue;
-            Obj o = *(Obj*)it, c = ClassOf(o);
-            if (!c || (at<uint32_t>(o, O_FLAGS) & 0x30)) continue;           // class default objects and templates
-            auto k = kinds.find(c);
-            int kind = k != kinds.end() ? k->second : (kinds[c] = IsAName(o, "BP_ParkingSlot_Automation_C") ? 1 : IsAName(o, "BP_PhotoZone_C") ? 2 : IsAName(o, "BP_EconomySystem_C") ? 3 : IsAName(o, "BPS_Wholesale_Subsystem_C") ? 4 : IsAName(o, "BPS_Autofleet_Subsystem_C") ? 5 :
-                IsAName(o, "BP_JunkAppSubsystem_C") ? 6 : IsAName(o, "BPS_PawnShop_Subsystem_C") ? 7 : IsAName(o, "BPS_WholesalerDelivery_Subsystem_C") ? 8 : 0);
-            if (kind == 1) add(slots, o); else if (kind == 2) add(zones, o); else if (kind == 3) economy.set(o); else if (kind > 3) deals[kind - 4].set(o);
-        }
-        next = 0; complete = true;
-    }
-    void ensure() { if (!complete) step(0); }
-};
-static Tracker g_track;
 
 static void CountAreas(const World& w, std::vector<Area>& out);
 static void SortCars(std::vector<Car>& cars) {
