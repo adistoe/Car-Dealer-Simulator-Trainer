@@ -203,7 +203,7 @@ static void ApplyLanguage() {
     int p = (int)SendMessageW(hParts, CB_GETCURSEL, 0, 0);
     SendMessageW(hParts, CB_RESETCONTENT, 0, 0);
     for (const wchar_t* t : {L"Keep existing parts", L"Stock parts", L"Sport parts", L"Race parts"}) SendMessageW(hParts, CB_ADDSTRING, 0, (LPARAM)T(t).c_str());
-    SendMessageW(hParts, CB_SETCURSEL, p < 0 ? 0 : p, 0);
+    SendMessageW(hParts, CB_SETCURSEL, p < 0 ? std::min(std::max(IniInt(L"Parts", 0), 0), 3) : p, 0);
     SendMessageW(hLang, CB_RESETCONTENT, 0, 0);
     SendMessageW(hLang, CB_ADDSTRING, 0, (LPARAM)T(L"As in game").c_str());
     for (auto& l : LANGS) SendMessageW(hLang, CB_ADDSTRING, 0, (LPARAM)l.name);
@@ -368,12 +368,13 @@ static void ChangeBalance() {
     if (!RunOnMain([&] { ok = game::SetMoney(v, err); })) { Status(T(L"The game is not responding right now (loading?). Try again in a moment.")); return; }
     Status(ok ? T(L"The balance is now {0}.", {Num(v)}) : T(game::W(err)));
 }
+static void SaveSettings();
 static void Poll() {
     DWORD now = GetTickCount();
     if (g_busy || (int)(now - g_nextPoll) < 0) return;
     game::PollIn in; in.odometer = IsOn(hOdo); for (auto& p : g_pending) in.pending.push_back(p.first);
     int f = (int)SendMessageW(hTalk, CB_GETCURSEL, 0, 0); in.factor = f >= 0 && f < 7 ? FACTORS[f] : 1;
-    if (now - g_typed > 600) { HWND h[3] = {hRep, hSpeed, hJump}; for (int i = 0; i < 3; i++) g_times[i] = Times(h[i]); }        // not while a number is being typed
+    if (now - g_typed > 600) { HWND h[3] = {hRep, hSpeed, hJump}; for (int i = 0; i < 3; i++) g_times[i] = Times(h[i]); if (g_typed) { g_typed = 0; SaveSettings(); } }        // not while a number is being typed
     in.extras.fuel = IsOn(hEndless); in.extras.wash = IsOn(hSoap); in.extras.accel = IsOn(hAccel);
     in.extras.reputation = g_times[0]; in.extras.speed = g_times[1]; in.extras.jump = g_times[2];
     in.live = !IsIconic(g_wnd) && now - g_live > 2000;
@@ -418,7 +419,7 @@ static void RunDiagnostics() {
 
 static void SaveSettings() {
     IniSet(L"Wash", std::to_wstring(IsOn(hWash))); IniSet(L"Body", std::to_wstring(IsOn(hBody))); IniSet(L"Repair", std::to_wstring(IsOn(hRepair)));
-    IniSet(L"Plates", std::to_wstring(IsOn(hPlates))); IniSet(L"Fuel", std::to_wstring(IsOn(hFuel))); IniSet(L"Photos", std::to_wstring(IsOn(hPhoto))); IniSet(L"UnlimitedOdometer", std::to_wstring(IsOn(hOdo)));
+    IniSet(L"Plates", std::to_wstring(IsOn(hPlates))); IniSet(L"Fuel", std::to_wstring(IsOn(hFuel))); IniSet(L"Photos", std::to_wstring(IsOn(hPhoto))); IniSet(L"Mileage", std::to_wstring(IsOn(hKm))); IniSet(L"UnlimitedOdometer", std::to_wstring(IsOn(hOdo)));
     IniSet(L"EndlessFuel", std::to_wstring(IsOn(hEndless))); IniSet(L"StrongWash", std::to_wstring(IsOn(hSoap))); IniSet(L"InstantAcceleration", std::to_wstring(IsOn(hAccel)));
     IniSet(L"ReputationTimes", std::to_wstring(Times(hRep))); IniSet(L"WalkSpeedTimes", std::to_wstring(Times(hSpeed))); IniSet(L"JumpHeightTimes", std::to_wstring(Times(hJump)));
 }
@@ -435,7 +436,7 @@ static void CreateControls() {
     hPlates = TCtl(L"BUTTON", L"Replace license plates", BS_AUTOCHECKBOX | WS_TABSTOP, 24, 468, 184, 20, ID_CHECK);
     hRepair = TCtl(L"BUTTON", L"Repair (parts, exhaust, fluids, tires)", BS_AUTOCHECKBOX | WS_TABSTOP, 210, 420, 298, 20, ID_CHECK);
     hFuel = TCtl(L"BUTTON", L"Fill the tank", BS_AUTOCHECKBOX | WS_TABSTOP, 210, 444, 298, 20, ID_CHECK);
-    hKm = TCtl(L"BUTTON", L"Set mileage to 0", BS_AUTOCHECKBOX | WS_TABSTOP, 210, 468, 298, 20, 0);
+    hKm = TCtl(L"BUTTON", L"Set mileage to 0", BS_AUTOCHECKBOX | WS_TABSTOP, 210, 468, 298, 20, ID_CHECK);
     TCtl(L"STATIC", L"Parts:", SS_LEFT, 512, 422, 224, 18, 0);
     hParts = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 512, 439, 224, 200, ID_PARTS);
     hPhoto = TCtl(L"BUTTON", L"Take photos", BS_AUTOCHECKBOX | WS_TABSTOP, 512, 468, 224, 20, ID_CHECK);
@@ -477,9 +478,10 @@ static void CreateControls() {
     }
     hBalance = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 920, 634, 296, 20, 0);
     hMoney = Ctl(L"EDIT", L"", ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL | WS_TABSTOP, 920, 662, 130, 24, ID_MONEY, WS_EX_CLIENTEDGE); SendMessageW(hMoney, EM_SETLIMITTEXT, 9, 0);
+    SetWindowTextW(hMoney, IniStr(L"Amount").c_str());
     TCtl(L"BUTTON", L"Set balance", BS_PUSHBUTTON | WS_TABSTOP, 1058, 660, 158, 28, ID_SETMONEY);
 
-    const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hPhoto, L"Photos", 0}, {hOdo, L"UnlimitedOdometer", 0}, {hEndless, L"EndlessFuel", 0}, {hSoap, L"StrongWash", 0}, {hAccel, L"InstantAcceleration", 0}};
+    const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hPhoto, L"Photos", 0}, {hKm, L"Mileage", 0}, {hOdo, L"UnlimitedOdometer", 0}, {hEndless, L"EndlessFuel", 0}, {hSoap, L"StrongWash", 0}, {hAccel, L"InstantAcceleration", 0}};
     for (auto& b : boxes) SendMessageW(b.h, BM_SETCHECK, IniInt(b.key, b.def) ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(hLang, CB_ADDSTRING, 0, (LPARAM)L"");
     std::wstring lang = IniStr(L"Language"); int sel = 0;
@@ -555,6 +557,12 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             SetWindowTextW(e, std::to_wstring(std::min(std::max(Times(e) + (k % 2 ? 1 : -1), 1), 99)).c_str()); SaveSettings();
             break;
         }
+        case ID_PARTS:
+            if (HIWORD(wp) == CBN_SELCHANGE) IniSet(L"Parts", std::to_wstring(SendMessageW(hParts, CB_GETCURSEL, 0, 0)));
+            break;
+        case ID_MONEY:
+            if (HIWORD(wp) == EN_KILLFOCUS) { wchar_t t[32] = L""; GetWindowTextW(hMoney, t, 32); IniSet(L"Amount", t); }
+            break;
         case ID_SETMONEY: ChangeBalance(); break;
         case IDOK: if (GetFocus() == hMoney) ChangeBalance(); break;
         case ID_LANG:
@@ -573,6 +581,10 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         RECT r; if (!IsIconic(h) && GetWindowRect(h, &r)) { g_api->winX = r.left; g_api->winY = r.top; }
         DestroyWindow(h); return 0;
     }
+    case WM_EXITSIZEMOVE: {                                   // the window was moved
+        RECT r; if (!IsIconic(h) && GetWindowRect(h, &r)) { IniSet(L"WindowX", std::to_wstring(r.left)); IniSet(L"WindowY", std::to_wstring(r.top)); }
+        return 0;
+    }
     case WM_CLOSE: ShowWindow(h, SW_MINIMIZE); return 0;      // starting CDTrainer.exe again brings it back
     case WM_DESTROY: for (int t : {TM_STEP, TM_AFTER, TM_POLL}) KillTimer(h, t); PostQuitMessage(0); return 0;
     }
@@ -590,6 +602,10 @@ static DWORD WINAPI UiThread(LPVOID ready) {
     RegisterClassW(&wc);
     DWORD st = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     RECT r{0, 0, 1240, 736}; AdjustWindowRect(&r, st, FALSE);
+    if (!IniStr(L"WindowX").empty()) {                        // last position, unless that screen is gone
+        int x = IniInt(L"WindowX", 80), y = IniInt(L"WindowY", 80); RECT bar{x, y, x + (r.right - r.left), y + 40};
+        if (MonitorFromRect(&bar, MONITOR_DEFAULTTONULL)) { g_api->winX = x; g_api->winY = y; }
+    }
     HWND w = CreateWindowExW(0, L"CDTrainerWnd", L"Car Dealer Trainer", st, g_api->winX, g_api->winY, r.right - r.left, r.bottom - r.top, nullptr, nullptr, g_self, nullptr);
     ShowWindow(w, SW_SHOW); SetForegroundWindow(w);
     SetEvent((HANDLE)ready);

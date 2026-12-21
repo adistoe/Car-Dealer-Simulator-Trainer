@@ -77,7 +77,8 @@ Good to know
 - No files in the game folder are changed. Vehicle changes become part of your save the
   next time the game saves.
 - An antivirus program may report the trainer because it attaches to the game.
-- Settings are stored in CDTrainer.ini.
+- All settings and the window position are stored in CDTrainer.ini and loaded at the next
+  start. Keep this file in the trainer folder when you update.
 - If something does not work, click "Diagnostics" and send CDTrainer-Diagnostics.txt
   and CDTrainer.log.
 - The source code is in the "source" folder (build.sh, MinGW-w64).
