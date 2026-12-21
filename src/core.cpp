@@ -48,7 +48,7 @@ static std::vector<game::TimedOffer> g_deals;
 static const wchar_t* DEAL_NAMES[game::DEALS] = {L"Dealer contract", L"B2B contract", L"Car fleet", L"Junkyard fleet", L"Pawn shop requests"};
 
 static const UINT WM_TRAINER_STOP = WM_APP + 0x3B0;
-enum { ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 3, ID_HOLD = ID_STEP + 6, ID_DEAL, ID_COLOR = ID_DEAL + 3 * game::DEALS, ID_PAINT };   // ID_STEP: minus and plus of each number field; ID_DEAL: less, more and new for each offer
+enum { ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 3, ID_HOLD = ID_STEP + 6, ID_DEAL, ID_COLOR = ID_DEAL + 3 * game::DEALS, ID_PAINT, ID_TICKALL, ID_TICKNONE };   // ID_STEP: minus and plus of each number field; ID_DEAL: less, more and new for each offer
 enum { TM_STEP = 1, TM_AFTER, TM_POLL };
 static const int COLUMNS = 16;
 
@@ -242,6 +242,11 @@ static void SortBy(int column) {
     if (g_sort < 0) game::SortCars(g_snap.cars); else SortTable(g_snap.cars);
     SetHeaders(); Fill(keep);
 }
+// All vehicles that can be edited, or none. The tow vehicles are left out here like everywhere else where "all" is meant.
+static void TickAll(bool on) {
+    std::set<std::wstring> keep; if (on) for (auto& c : g_snap.cars) if (c.lock == game::L_FREE && !c.service) keep.insert(c.id);
+    Fill(keep); Status(T(L"{0} vehicles ticked.", {std::to_wstring(keep.size())}));
+}
 
 static void ShowBalance();
 // ---------------------------------------------------------------- Language
@@ -278,7 +283,7 @@ static void ApplyLanguage() {
 // ---------------------------------------------------------------- Jobs
 static void Busy(bool b) {
     g_busy = b;
-    for (int id : {ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_CURRENT, ID_LANG, ID_PAINT, ID_COLOR}) EnableWindow(GetDlgItem(g_wnd, id), !b);
+    for (int id : {ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_CURRENT, ID_LANG, ID_PAINT, ID_COLOR, ID_TICKALL, ID_TICKNONE}) EnableWindow(GetDlgItem(g_wnd, id), !b);
     EnableWindow(GetDlgItem(g_wnd, ID_CANCEL_JOB), b);
     ShowWindow(hBar, b ? SW_SHOW : SW_HIDE);
 }
@@ -556,7 +561,10 @@ static void CreateControls() {
     TCtl(L"BUTTON", L"Repair all", BS_PUSHBUTTON | WS_TABSTOP, 188, 508, 150, 34, ID_ALL);
     TCtl(L"BUTTON", L"Repair current/last vehicle", BS_PUSHBUTTON | WS_TABSTOP, 346, 508, 264, 34, ID_CURRENT);
     TCtl(L"BUTTON", L"Cancel", BS_PUSHBUTTON | WS_TABSTOP | WS_DISABLED, 618, 508, 100, 34, ID_CANCEL_JOB);
-    hBar = Ctl(PROGRESS_CLASSW, L"", 0, 726, 517, 446, 16, 0); ShowWindow(hBar, SW_HIDE);
+    hBar = Ctl(PROGRESS_CLASSW, L"", 0, 726, 517, 250, 16, 0); ShowWindow(hBar, SW_HIDE);
+    TCtl(L"BUTTON", L"Tick all", BS_PUSHBUTTON | WS_TABSTOP, 992, 508, 138, 34, ID_TICKALL);
+    TCtl(L"BUTTON", L"Tick none", BS_PUSHBUTTON | WS_TABSTOP, 1138, 508, 138, 34, ID_TICKNONE);
+    g_sort = std::min(std::max(IniInt(L"SortColumn", -1), -1), COLUMNS - 1); g_sortDown = IniInt(L"SortDown", 0) != 0;
     TCtl(L"BUTTON", L"Diagnostics", BS_PUSHBUTTON | WS_TABSTOP, 1296, 508, 104, 34, ID_DIAG);
     TCtl(L"BUTTON", L"Reload", BS_PUSHBUTTON | WS_TABSTOP, 1406, 508, 104, 34, ID_RELOAD);
 
@@ -655,6 +663,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         case ID_CURRENT: Start(CURRENT); break;
         case ID_TELEPORT: StartTeleport(); break;
         case ID_PAINT: StartPaint(); break;
+        case ID_TICKALL: case ID_TICKNONE: TickAll(LOWORD(wp) == ID_TICKALL); break;
         case ID_COLOR: if (HIWORD(wp) == CBN_SELCHANGE) IniSet(L"Color", std::to_wstring(SendMessageW(hColor, CB_GETCURSEL, 0, 0))); break;
         case ID_TALK:
             if (HIWORD(wp) == CBN_SELCHANGE) IniSet(L"Negotiation", std::to_wstring(SendMessageW(hTalk, CB_GETCURSEL, 0, 0)));
