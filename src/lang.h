@@ -57,7 +57,7 @@ static const LangTable GERMAN = {
     {L"The tow vehicles have paints of their own", L"Die Abschleppfahrzeuge haben eigene Lackierungen"},
     {L"The color cannot be read", L"Die Farbe ist nicht lesbar"},
     {L"Tuned vehicles can only be painted in the tuning workshop", L"Getunte Fahrzeuge lassen sich nur in der Tuning-Werkstatt lackieren"},
-    {L"Super colors need a condition of at least 95 %. Repair it first", L"Super-Farben brauchen mindestens 95 % Zustand. Repariere es zuerst"},
+    {L"Special colors need a condition of at least 95 %. Repair it first", L"Spezialfarben brauchen mindestens 95 % Zustand. Repariere es zuerst"},
     // contracts and offers
     {L"Contracts and offers: time left", L"Auftr\u00E4ge und Angebote: Restlaufzeit"},
     {L"Dealer contract", L"H\u00E4ndlerauftrag"},
