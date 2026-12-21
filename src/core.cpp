@@ -14,7 +14,7 @@
 static const wchar_t* VERSION = L"v0.3.0";
 static LoaderApi* g_api;
 static HINSTANCE g_self;
-static HWND g_wnd, hList, hStatus, hBar, hParts, hLang, hCurrent, hZone;
+static HWND g_wnd, hList, hStatus, hBar, hParts, hLang, hCurrent, hZone, hTalk;
 static HWND hWash, hBody, hRepair, hPlates, hFuel, hKm, hOdo;
 static HFONT g_font;
 static HANDLE g_uiThread;
@@ -29,6 +29,7 @@ static bool g_filling, g_busy, g_first = true;
 static int g_zone = -1;                                       // running teleport job: target area, otherwise -1
 static bool g_photo, g_shooting;                              // running photo job; a vehicle is in the studio right now
 static DWORD g_live, g_resultAt;                              // time of the last automatic update / last finished job
+static const double FACTORS[] = {1, 1.5, 2, 3, 5, 10, 0};      // negotiation range, see game.h
 static std::vector<int> g_zones;                              // areas in the order of the drop-down list
 
 static std::wstring g_lastId;                                 // vehicle the player sits in or sat in last
@@ -201,6 +202,11 @@ static void ApplyLanguage() {
     SendMessageW(hLang, CB_ADDSTRING, 0, (LPARAM)T(L"As in game").c_str());
     for (auto& l : LANGS) SendMessageW(hLang, CB_ADDSTRING, 0, (LPARAM)l.name);
     SendMessageW(hLang, CB_SETCURSEL, sel < 0 ? 0 : sel, 0);
+    int f = (int)SendMessageW(hTalk, CB_GETCURSEL, 0, 0); if (f < 0) f = std::min(std::max(IniInt(L"Negotiation", 0), 0), 6);
+    SendMessageW(hTalk, CB_RESETCONTENT, 0, 0);
+    for (const wchar_t* x : {L"", L"1.5", L"2", L"3", L"5", L"10"}) SendMessageW(hTalk, CB_ADDSTRING, 0, (LPARAM)(*x ? T(L"Range \u00D7 {0}", {x}) : T(L"As in game")).c_str());
+    SendMessageW(hTalk, CB_ADDSTRING, 0, (LPARAM)T(L"Every price is accepted").c_str());
+    SendMessageW(hTalk, CB_SETCURSEL, f, 0);
     g_result.clear();
 }
 
@@ -349,9 +355,12 @@ static void Poll() {
     DWORD now = GetTickCount();
     if (g_busy || (int)(now - g_nextPoll) < 0) return;
     game::PollIn in; in.odometer = IsOn(hOdo); for (auto& p : g_pending) in.pending.push_back(p.first);
+    int f = (int)SendMessageW(hTalk, CB_GETCURSEL, 0, 0); in.factor = f >= 0 && f < 7 ? FACTORS[f] : 1;
     in.live = !IsIconic(g_wnd) && now - g_live > 2000;
     game::PollOut r;
     if (!RunOnMain([&] { r = game::Poll(in); }, 500) || !r.ok) { g_nextPoll = GetTickCount() + 5000; return; }   // main menu or loading: check less often
+    SetTimer(g_wnd, TM_POLL, r.talk.open ? 80 : 300, nullptr);
+    if (r.talk.accepted) Status(T(L"Negotiation: {0} is accepted.", {Num(r.talk.price)}));
     if (r.fresh) { g_live = GetTickCount(); LiveUpdate(r.snap); }
     bool sitting = !r.current.empty();
     if (sitting && r.current != g_lastId) {
@@ -424,7 +433,10 @@ static void CreateControls() {
     hCurrent = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 430, 554, 470, 20, 0);
     TCtl(L"STATIC", L"Language:", SS_RIGHT, 980, 554, 90, 20, 0);
     hLang = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 1080, 550, 150, 200, ID_LANG);
-    hStatus = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 12, 582, 1216, 20, 0);
+    hStatus = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 12, 612, 1216, 20, 0);
+    TCtl(L"STATIC", L"Negotiations:", SS_LEFT, 12, 583, 116, 20, 0);
+    hTalk = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 130, 579, 282, 240, ID_TALK);
+    TCtl(L"STATIC", L"Applies to buying and selling, also online. The customer agrees within the chosen range.", SS_LEFT, 430, 583, 790, 20, 0);
 
     const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hOdo, L"UnlimitedOdometer", 0}};
     for (auto& b : boxes) SendMessageW(b.h, BM_SETCHECK, IniInt(b.key, b.def) ? BST_CHECKED : BST_UNCHECKED, 0);
@@ -482,6 +494,9 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         case ID_CURRENT: Start(CURRENT); break;
         case ID_TELEPORT: StartTeleport(); break;
         case ID_PHOTO: StartPhotos(); break;
+        case ID_TALK:
+            if (HIWORD(wp) == CBN_SELCHANGE) IniSet(L"Negotiation", std::to_wstring(SendMessageW(hTalk, CB_GETCURSEL, 0, 0)));
+            break;
         case ID_ZONE:
             if (HIWORD(wp) == CBN_SELCHANGE) { int i = (int)SendMessageW(hZone, CB_GETCURSEL, 0, 0); if (i >= 0 && i < (int)g_zones.size()) IniSet(L"TeleportTarget", std::to_wstring(g_zones[i])); }
             break;
@@ -517,7 +532,7 @@ static DWORD WINAPI UiThread(LPVOID ready) {
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW); wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
     RegisterClassW(&wc);
     DWORD st = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-    RECT r{0, 0, 1240, 610}; AdjustWindowRect(&r, st, FALSE);
+    RECT r{0, 0, 1240, 640}; AdjustWindowRect(&r, st, FALSE);
     HWND w = CreateWindowExW(WS_EX_TOPMOST, L"CDTrainerWnd", L"Car Dealer Trainer", st, g_api->winX, g_api->winY, r.right - r.left, r.bottom - r.top, nullptr, nullptr, g_self, nullptr);
     ShowWindow(w, SW_SHOW); SetForegroundWindow(w);
     SetEvent((HANDLE)ready);

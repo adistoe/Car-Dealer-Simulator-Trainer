@@ -752,6 +752,48 @@ static PhotoState PhotoStep(std::string& err) {
     PhotoReturn(); return PHOTO_DONE;
 }
 
+// ------------------------------------------------------------------ Negotiations
+// factor 1 = like in the game, larger = that many times the usual range, 0 = every price is accepted.
+// Offers the customer would turn down are placed a second time with a matching limit, so the game itself accepts them.
+struct Deal { Weak widget; int attempts = 0; double first = 0; };
+static Deal g_deal;
+struct NegotiationOut { bool open = false; int accepted = 0; double price = 0; };
+
+static bool BuyAllowed(double offer, double initial, double minimal, double f) { return offer >= 1 && (f <= 0 || offer >= initial - f * std::max(initial - minimal, 0.0) - 0.5); }
+static bool SellAllowed(double offer, double first, double asked, double f) { return offer >= 1 && (f <= 0 || offer <= first + f * std::max(asked - first, first * 0.1) + 0.5); }
+
+static void TalkTick(const World& w, double f, NegotiationOut& out) {
+    Obj pawn = PlayerPawn(w), pc = nullptr, hud = nullptr; FArray list{};
+    if (!pawn || !Get(pawn, "Controller", pc) || !Alive(pc) || !Get(pc, "MyHUD", hud) || !Alive(hud) || !Get(hud, "LayeredWidgets", list)) return;
+    for (int i = 0; i < list.num && i < 64; i++) {
+        Obj wd = ((Obj*)list.data)[i], comp = nullptr; if (!Alive(wd)) continue;
+        bool buy = IsAName(wd, "WBP_NegotiationBuyWidget_C");
+        if (!buy && !IsAName(wd, "WBP_NegotiationSellWidgetNew_C") && !IsAName(wd, "WBP_NegotiationTradeWidget_C")) continue;
+        int att = 0; double last = 0, npc = 0;
+        if (!Get(wd, "NegotiationComp", comp) || !Alive(comp) || !Get(comp, "PlayerAttempts", att) || !Get(comp, "LastPlayerOffer", last) || !Get(comp, buy ? "CurrentPrice" : "NpcOffer", npc)) continue;
+        out.open = true;
+        if (g_deal.widget.o != wd || !g_deal.widget.alive()) { g_deal.widget.set(wd); g_deal.attempts = att; g_deal.first = npc; return; }
+        bool placed = att < g_deal.attempts; g_deal.attempts = att;
+        if (!placed || last < 1) return;
+        if (buy) {
+            double initial = 0, minimal = 0, tol = 0;
+            if (npc <= last + 0.5 || !Get(comp, "InitialPrice", initial) || !Get(comp, "MinimalPrice", minimal) || !Get(comp, "TolerancePrice", tol) || !BuyAllowed(last, initial, minimal, f)) return;
+            Set(comp, "TolerancePrice", std::min(tol, last - 1)); Set(comp, "CurrentPrice", last); Set(comp, "LastPlayerOffer", last - 1); Set(comp, "PlayerAttempts", att + 1);
+            Call c(comp, "PlacePriceOffer"); c.in("Offer", (int32_t)last).run();
+            Set(comp, "TolerancePrice", tol);
+        } else {
+            double asked = 0, cap = 0;
+            if (npc >= last - 0.5 || !Get(comp, "StartingValue", asked) || !Get(comp, "NPCmoneyCAP", cap) || !SellAllowed(last, g_deal.first, asked, f)) return;
+            if (cap < last) Set(comp, "NPCmoneyCAP", last);
+            Set(comp, "NpcOffer", last); Set(comp, "PlayerAttempts", att + 1);
+            Call c(comp, "PlacePriceOfferSell"); c.in("Offer", (int32_t)last).run();
+        }
+        Get(comp, "PlayerAttempts", g_deal.attempts); out.accepted++; out.price = last;
+        Log("negotiation: %s for %.0f accepted (customer wanted %.0f)", buy ? "buying" : "selling", last, npc);
+        return;
+    }
+}
+
 // Elements of a TArray of structs; the position of FArrayProperty::Inner differs between engine builds
 static Obj ArrayStruct(Obj prop, int& size) {
     for (int off : {0, 8}) {
@@ -770,16 +812,40 @@ struct Rows {
     }
     template <class T> T* field(int row, const char* name) { Obj p = FindProp(type, name, true); return p && PropSize(p) == (int)sizeof(T) ? (T*)(data + (size_t)row * size + PropOff(p)) : nullptr; }
 };
+static void OnlineTick(const World& w, double f, NegotiationOut& out) {
+    Obj on = nullptr; if (!Get(w.gameMode, "BPC_OnlineNegotiations", on) || !Alive(on)) return;
+    for (bool buy : {true, false}) {
+        Rows r(FindProp(ClassOf(on), buy ? "OnlinePurchaseNegotiations" : "OnlineSellingNegotiations"), on);
+        for (int i = 0; i < r.num; i++) {
+            uint8_t* status = r.field<uint8_t>(i, "OnlineNegotiationStatus"); if (!status || *status != 1) continue;          // 1 = waiting for the customer's reply
+            double *client = r.field<double>(i, "ClientLastOfferPrice"), *mine = r.field<double>(i, "PlayerLastOfferPrice"), *initial = r.field<double>(i, "InitialPrice"),
+                   *minimal = r.field<double>(i, "MinimalPrice"), *tol = r.field<double>(i, "TolerancePrice"); int32_t* att = r.field<int32_t>(i, "NegotiationAttemptCount");
+            Rows m(FindProp(r.type, "Messages", true), r.data + (size_t)i * r.size);
+            if (!client || !mine || !initial || !minimal || !tol || !att || !m.num) continue;
+            uint8_t *who = m.field<uint8_t>(m.num - 1, "Sender"), *who0 = m.field<uint8_t>(0, "Sender"); double *price = m.field<double>(m.num - 1, "OfferPrice"), *price0 = m.field<double>(0, "OfferPrice");
+            if (!who || !price || *who != 0) continue;                       // the last message has to be the player's offer
+            double offer = *price, was = *client;
+            if (buy) {
+                if (was <= offer + 0.5 || !BuyAllowed(offer, *initial, *minimal, f)) continue;
+                *tol = std::min(*tol, offer - 1); *mine = *att > 1 ? offer - 1 : offer;
+            } else if (was >= offer - 0.5 || !SellAllowed(offer, *who0 == 1 ? *price0 : was, *initial, f)) continue;
+            *client = offer; out.accepted++; out.price = offer;
+            Log("online negotiation: %s for %.0f will be accepted (customer wanted %.0f)", buy ? "buying" : "selling", offer, was);
+        }
+    }
+}
+
 // ------------------------------------------------------------------ Regular check (a few times per second)
-struct PollIn { bool odometer = false, live = false; std::vector<std::wstring> pending; };
-struct PollOut { bool ok = false; std::wstring current; std::vector<std::wstring> onMap; bool odometerActive = false, fresh = false; Snapshot snap; };
+struct PollIn { bool odometer = false, live = false; double factor = 1; std::vector<std::wstring> pending; };
+struct PollOut { bool ok = false; std::wstring current; std::vector<std::wstring> onMap; bool odometerActive = false, fresh = false; Snapshot snap; NegotiationOut talk; };
 static Reader g_reader;
 
 static PollOut Poll(const PollIn& in) {
     PollOut r; World w; std::string err;
     if (!FindWorld(w, err)) return r;
     r.ok = true;
-    if (in.live) {                                           // keep the window up to date, at most a few milliseconds per check
+    if (in.factor != 1) { TalkTick(w, in.factor, r.talk); OnlineTick(w, in.factor, r.talk); }
+    if (in.live && !r.talk.open) {                                           // keep the window up to date, at most a few milliseconds per check
         g_track.step(2000);
         if (g_reader.step(4000)) { r.fresh = true; r.snap = g_reader.snap; }
     }
