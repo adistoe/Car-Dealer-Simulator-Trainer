@@ -231,15 +231,22 @@ static Obj PresetField(Obj info, const char* name, uint8_t*& base) {
 static bool PresetBool(Obj info, const char* name) { uint8_t* b; Obj p = PresetField(info, name, b); return p && BoolGet(p, b); }
 static double TankCapacity(Obj info) { uint8_t* b; Obj p = PresetField(info, "FuelTankCapacity", b); return p && PropSize(p) == 8 ? *(double*)(b + PropOff(p)) : 0; }
 
-// Paint color; the names are those of the game's E_VehiclePaintColor, in its order.
-static std::wstring ColorName(Obj info) {
-    static const wchar_t* names[] = {L"Black", L"Silver", L"Red", L"Blue", L"Purple", L"Navy blue", L"White", L"Gray", L"Gold", L"Green", L"Brown", L"Orange",
-                                     L"Yellow", L"Graphite", L"Light blue", L"Light green", L"Super silver", L"Super gold", L"Super diamond", L"Custom", L"Wholesaler"};
-    Obj p = FindProp(ClassOf(info), "Color"), st = p ? at<Obj>(p, g_ext) : nullptr, f = st ? FindProp(st, "ColorName", true) : nullptr;
-    if (!f || PropSize(f) != 1) return L"?";
-    uint8_t v = *(info + PropOff(p) + PropOff(f));
-    return v < sizeof(names) / sizeof(*names) ? names[v] : L"?";
+// Paint colors: the game's E_VehiclePaintColor in its order, with the values of DT_VehiclePaintColors.
+// The last two cannot be chosen: "Custom" belongs to the tuning workshop, "Wholesaler" to the transporter.
+struct PaintColor { const wchar_t* name; float r, g, b; };
+static const PaintColor COLORS[] = {
+    {L"Black", 0.002125f, 0.002125f, 0.002125f}, {L"Silver", 0.520996f, 0.520996f, 0.520996f}, {L"Red", 0.723055f, 0.005605f, 0.01096f}, {L"Blue", 0.002428f, 0.07036f, 0.318547f},
+    {L"Purple", 0.138432f, 0.021219f, 0.116971f}, {L"Navy blue", 0.000607f, 0.002428f, 0.165132f}, {L"White", 0.887923f, 0.904661f, 0.913099f}, {L"Gray", 0.291771f, 0.291771f, 0.291771f},
+    {L"Gold", 0.665387f, 0.40724f, 0.068478f}, {L"Green", 0.076185f, 0.246201f, 0.020289f}, {L"Brown", 0.158961f, 0.036889f, 0.013702f}, {L"Orange", 1.0f, 0.107023f, 0.0f},
+    {L"Yellow", 1.0f, 0.617207f, 0.0f}, {L"Graphite", 0.03434f, 0.031896f, 0.031896f}, {L"Light blue", 0.250158f, 0.502886f, 0.62396f}, {L"Light green", 0.191202f, 0.258183f, 0.124772f},
+    {L"Super silver", 0.520996f, 0.520996f, 0.520996f}, {L"Super gold", 0.665387f, 0.40724f, 0.068478f}, {L"Super diamond", 0.380392f, 0.541176f, 0.65098f}, {L"Custom", 0, 0, 0}, {L"Wholesaler", 0, 0, 0}};
+enum { COLOR_SUPER = 16, COLOR_CHOICES = 19, COLOR_ALL = 21 };
+static uint8_t* ColorField(Obj info, const char* name, int size) {
+    Obj p = FindProp(ClassOf(info), "Color"), st = p ? at<Obj>(p, g_ext) : nullptr, f = st ? FindProp(st, name, true) : nullptr;
+    return f && PropSize(f) == size ? info + PropOff(p) + PropOff(f) : nullptr;
 }
+static int ColorOf(Obj info) { uint8_t* v = ColorField(info, "ColorName", 1); return v && *v < COLOR_ALL ? *v : -1; }
+static std::wstring ColorName(Obj info) { int c = ColorOf(info); return c < 0 ? L"?" : COLORS[c].name; }
 // The game stores only the state of a license plate; the number is part of the picture.
 static std::wstring PlateState(Obj info) {
     FName n{}; if (!Get(info, "CarplateID", n)) return L"";
@@ -597,6 +604,36 @@ static bool Place(Obj veh, FVector to, FRotator rot, std::string& err) {
     c.in("NewLocation", to).in("NewRotation", rot).in("bSweep", false).in("bTeleport", true).run();
     if (!c.ok) err = c.err;
     return c.ok;
+}
+
+// Paints a vehicle the way the game's paint shop does, with the same limits: no tuned vehicles, super colors only in top condition.
+static Result Repaint(const std::wstring& id, int color) {
+    Result r; World w; Info inf{}; r.kind = Result::FAILED;
+    if (!FindWorld(w, r.err)) return r;
+    if (!FindInfo(w, id, inf)) { r.err = "Vehicle no longer exists"; return r; }
+    r.lock = LockReason(inf);
+    if (r.lock != L_FREE) { r.kind = Result::LOCKED; return r; }
+    auto fail = [&](const char* e) { r.err = e; Log("  paint: %s", e); return r; };
+    Obj info = inf.obj, veh = nullptr; if (!inf.garage) Get(info, "Vehicle", veh);
+    if (IsServiceVehicle(id, veh)) return fail("The tow vehicles have paints of their own");
+    int now = ColorOf(info); if (now < 0 || color < 0 || color >= COLOR_CHOICES) return fail("The color cannot be read");
+    if (now == color) { r.kind = Result::UNCHANGED; return r; }
+    bool tuned = false;
+    if (inf.garage) { FString js{}; if (Get(info, "GarageVehicleJsonData", js) && js.data && js.num > 0) tuned = std::wstring(js.data, js.num - 1).find(L"BP_VehicleTuningComponent") != std::wstring::npos; }
+    else { Call c(veh, "IsTuningCar"); c.run(); Obj p = c.param("IsTuned"); if (!p) return fail(c.err.c_str()); tuned = BoolGet(p, c.mem()); }
+    if (tuned || now >= COLOR_CHOICES) return fail("Tuned vehicles can only be painted in the tuning workshop");
+    if (color >= COLOR_SUPER) {
+        double sum = 0;
+        for (const char* f : {"GetScoreForVisuals", "GetScoreForBodyWork", "GetScoreForParts"}) { Call c(info, f); c.run(); double v = c.out<double>("Score"); if (!c.ok) return fail(c.err.c_str()); sum += v; }
+        if (sum / 3 < 0.95) return fail("Super colors need a condition of at least 95 %. Repair it first");
+    }
+    if (inf.garage) {                                                        // parked vehicles consist of data only; the game paints them when they drive out
+        uint8_t *name = ColorField(info, "ColorName", 1), *rgb = ColorField(info, "Color", 16);
+        if (!name || !rgb) return fail("The color cannot be read");
+        float v[4] = {COLORS[color].r, COLORS[color].g, COLORS[color].b, 1.0f}; memcpy(rgb, v, 16); *name = (uint8_t)color;
+    } else { Call c(info, "SetColor"); c.in("Color", (uint8_t)color).run(); if (!c.ok) return fail(c.err.c_str()); }
+    if (ColorOf(info) != color) return fail("The game did not take over the change");
+    Log("  paint: %d -> %d%s", now, color, inf.garage ? " (garage)" : ""); r.kind = Result::DONE; return r;
 }
 
 static Result Teleport(const std::wstring& id, int zone) {

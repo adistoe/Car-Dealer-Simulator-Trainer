@@ -47,6 +47,17 @@ static const LangTable GERMAN = {
     // values
     {L"stock", L"Serie"}, {L"mixed", L"gemischt"}, {L"new", L"neu"}, {L"old", L"alt"},
     {L"Color", L"Farbe"}, {L"No.", L"Nr."}, {L"Black", L"Schwarz"}, {L"Silver", L"Silber"}, {L"Red", L"Rot"}, {L"Blue", L"Blau"}, {L"Purple", L"Violett"}, {L"Navy blue", L"Marineblau"}, {L"White", L"Weiss"}, {L"Gray", L"Grau"}, {L"Gold", L"Gold"}, {L"Green", L"Gr\u00FCn"}, {L"Brown", L"Braun"}, {L"Orange", L"Orange"}, {L"Yellow", L"Gelb"}, {L"Graphite", L"Graphit"}, {L"Light blue", L"Hellblau"}, {L"Light green", L"Hellgr\u00FCn"}, {L"Super silver", L"Super-Silber"}, {L"Super gold", L"Super-Gold"}, {L"Super diamond", L"Super-Diamant"}, {L"Custom", L"Individuell"}, {L"Wholesaler", L"Grosshandel"},
+    // painting
+    {L"Change color", L"Farbe \u00E4ndern"},
+    {L"Paint ticked", L"Markierte lackieren"},
+    {L"painted", L"lackiert"},
+    {L"already has this color", L"hat diese Farbe schon"},
+    {L"not painted: ", L"nicht lackiert: "},
+    {L"{0}: {1} vehicles painted {2}, {3} already had this color, {4} not possible.", L"{0}: {1} Fahrzeuge lackiert ({2}), {3} hatten die Farbe schon, {4} nicht m\u00F6glich."},
+    {L"The tow vehicles have paints of their own", L"Die Abschleppfahrzeuge haben eigene Lackierungen"},
+    {L"The color cannot be read", L"Die Farbe ist nicht lesbar"},
+    {L"Tuned vehicles can only be painted in the tuning workshop", L"Getunte Fahrzeuge lassen sich nur in der Tuning-Werkstatt lackieren"},
+    {L"Super colors need a condition of at least 95 %. Repair it first", L"Super-Farben brauchen mindestens 95 % Zustand. Repariere es zuerst"},
     // contracts and offers
     {L"Contracts and offers: time left", L"Auftr\u00E4ge und Angebote: Restlaufzeit"},
     {L"Dealer contract", L"H\u00E4ndlerauftrag"},
