@@ -656,10 +656,8 @@ static Result Teleport(const std::wstring& id, int zone) {
 }
 
 // ------------------------------------------------------------------ Photo studio
-// Lets the photo studio take its pictures with the current settings. The game places the cameras relative to the vehicle and
-// cuts it out, only the lights stand in a fixed place. So the studio (invisible to other vehicles) visits the vehicle for a few
-// seconds and returns. If it cannot be moved, or on request, the vehicle is put into the studio instead.
-struct Shoot { Weak veh, zone; bool visiting = false; FVector home; FRotator homeRot; std::wstring id; FVector pos; FRotator rot; int phase = 0, turn = 0, before = 0; bool moved = false; DWORD since = 0; };
+// Puts a vehicle into the photo studio, lets the studio take its pictures with the current settings and brings the vehicle back.
+struct Shoot { Weak veh, zone; std::wstring id; FVector pos; FRotator rot; int phase = 0, turn = 0, before = 0; bool moved = false; DWORD since = 0; };
 static Shoot g_shoot;
 enum PhotoState { PHOTO_BUSY, PHOTO_DONE, PHOTO_FAILED };
 
@@ -689,34 +687,11 @@ static bool PlaceInStudio(const World& w, std::string& err) {
     g_shoot.moved = true;
     return Place(g_shoot.veh.o, {c.x, c.y, z + 5}, {0, zr.yaw + (x.x > x.y * 1.2 ? along : across)[g_shoot.turn], 0}, err);
 }
-static bool Collision(Obj actor, bool on) { Call c(actor, "SetActorEnableCollision"); c.in("bNewActorEnableCollision", on).run(); return c.ok; }
-static void SendStudioHome() {
-    if (!g_shoot.visiting) return;
-    std::string e; Obj z = g_shoot.zone.o; g_shoot.visiting = false;
-    if (!g_shoot.zone.alive()) return;
-    if (!Place(z, g_shoot.home, g_shoot.homeRot, e)) Log("  studio not moved back: %s", e.c_str());
-    Collision(z, true);
-}
-static bool BringStudio(const World& w) {
-    Obj zone = g_shoot.zone.o, box = nullptr; double floor = 0;
-    if (!Get(zone, "CarZoneBox", box) || !Alive(box) || !Location(zone, g_shoot.home) || !Rotation(zone, g_shoot.homeRot)) return false;
-    Call l(box, "K2_GetComponentLocation"); l.run(); FVector c = l.out<FVector>("ReturnValue");
-    Call e(box, "GetScaledBoxExtent"); e.run(); FVector x = e.out<FVector>("ReturnValue");
-    if (!l.ok || !e.ok || !GroundBelow(w, c, 50, 400, floor) || !Collision(zone, false)) return false;
-    double a = -g_shoot.homeRot.yaw * RAD, dx = c.x - g_shoot.home.x, dy = c.y - g_shoot.home.y;
-    double lx = dx * std::cos(a) - dy * std::sin(a), ly = dx * std::sin(a) + dy * std::cos(a);      // middle of the studio in its own coordinates
-    double yaw = g_shoot.rot.yaw + (x.x > x.y * 1.2 ? 0 : 90), b = yaw * RAD; const FVector& p = g_shoot.pos;
-    FVector to{p.x - (lx * std::cos(b) - ly * std::sin(b)), p.y - (lx * std::sin(b) + ly * std::cos(b)), g_shoot.home.z + p.z - floor}, now;
-    std::string err; g_shoot.visiting = true;
-    if (Place(zone, to, {0, yaw, 0}, err) && Location(zone, now) && std::hypot(now.x - to.x, now.y - to.y) < 20) return true;
-    SendStudioHome(); return false;
-}
 static void PhotoReturn() {
-    SendStudioHome();
     std::string e; if (g_shoot.moved && g_shoot.veh.alive()) Place(g_shoot.veh.o, {g_shoot.pos.x, g_shoot.pos.y, g_shoot.pos.z + 3}, g_shoot.rot, e);
     g_shoot = Shoot();
 }
-static void PhotoAbort() { if (g_shoot.phase == 1) PhotoReturn(); else SendStudioHome(); }
+static void PhotoAbort() { if (g_shoot.phase == 1) PhotoReturn(); }
 
 static bool StartStudio(std::string& err) {
     Obj zone = g_shoot.zone.o; bool busy = false;
@@ -725,7 +700,7 @@ static bool StartStudio(std::string& err) {
     if (!c.ok || !busy) { err = "The studio did not start"; return false; }
     g_shoot.phase = 2; g_shoot.since = GetTickCount(); Log("  studio started, %d pictures before", g_shoot.before); return true;
 }
-static Result PhotoBegin(const std::wstring& id, bool inStudio) {
+static Result PhotoBegin(const std::wstring& id) {
     Result r; World w; Info inf{}; r.kind = Result::FAILED; g_shoot = Shoot();
     if (!FindWorld(w, r.err)) return r;
     if (!FindInfo(w, id, inf)) { r.err = "Vehicle no longer exists"; return r; }
@@ -750,11 +725,6 @@ static Result PhotoBegin(const std::wstring& id, bool inStudio) {
     if (busy || reserved || Alive(panel)) return fail("The photo studio is occupied");
     g_shoot.id = id; g_shoot.veh.set(veh); g_shoot.zone.set(zone); g_shoot.since = GetTickCount(); double z;
     if (!Location(veh, g_shoot.pos) || !Rotation(veh, g_shoot.rot)) return fail("Photo studio not readable");
-    if (in != veh && !inStudio && BringStudio(w)) {                          // the studio keeps this vehicle until it has finished
-        std::string e;
-        if (!Set(zone, "VehicleIn", veh) || !StartStudio(e)) { PhotoReturn(); return fail(e.empty() ? "Photo studio not readable" : e.c_str()); }
-        r.kind = Result::DONE; return r;
-    }
     if (in != veh) {
         if (const char* why = MoveObstacle(veh, pawn)) return fail(why);
         Call c(zone, "CheckForObjectsInside"); c.run();

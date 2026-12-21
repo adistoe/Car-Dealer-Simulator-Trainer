@@ -24,7 +24,7 @@ static const LangTable GERMAN = {
     {L"Parts:", L"Teile:"}, {L"Fill the tank", L"Volltanken"}, {L"Fuel", L"Tank"},
     {L"Repair ticked", L"Markierte reparieren"}, {L"Repair all", L"Alle reparieren"}, {L"Repair current/last vehicle", L"Aktuelles/letztes reparieren"},
     {L"Teleport", L"Teleportieren"}, {L"Take photos", L"Fotografieren"}, {L"Choose at least one thing to do.", L"W\u00E4hle mindestens eine Aufgabe aus."},
-    {L"\nPhotos take about 5 seconds per vehicle and replace the old ones.", L"\nDie Fotos dauern etwa 5 Sekunden pro Fahrzeug und ersetzen die bisherigen."},
+    {L"\nPhotos take about 10 seconds per vehicle and replace the old ones.", L"\nDie Fotos dauern etwa 10 Sekunden pro Fahrzeug und ersetzen die bisherigen."},
     {L"The game updates the paint after a few seconds.", L"Den Lack aktualisiert das Spiel nach einigen Sekunden."}, {L"Photographing {0} ({1} of {2}) \u2026", L"Fotografiere {0} ({1} von {2}) \u2026"}, {L"too far away", L"zu weit weg"},
     {L"Negotiations:", L"Verhandlungen:"}, {L"Range \u00D7 {0}", L"Spielraum \u00D7 {0}"}, {L"Every price is accepted", L"Jeder Preis wird akzeptiert"},
     {L"Applies to buying and selling, also online. The customer agrees within the chosen range.", L"Gilt f\u00FCr Kauf und Verkauf, auch online. Innerhalb des Spielraums sagt der Kunde zu."},

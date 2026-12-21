@@ -247,7 +247,7 @@ static void Start(Target target) {
         std::wstring t = T(L"Edit {0} vehicles?\n\nVehicles that are for sale are not touched. Tow truck and tow transporter are left out.", {std::to_wstring(g_queue.size())});
         if (o.parts != game::PARTS_KEEP) t += T(L"\nInstalled parts are replaced and not returned to storage.");
         if (o.mileage) t += T(L"\nThe mileage is set to 0.");
-        if (photo) t += T(L"\nPhotos take about 5 seconds per vehicle and replace the old ones.");
+        if (photo) t += T(L"\nPhotos take about 10 seconds per vehicle and replace the old ones.");
         std::deque<std::wstring> q = g_queue; g_queue.clear(); g_busy = true;
         int a = MessageBoxW(g_wnd, t.c_str(), T(L"All vehicles").c_str(), MB_OKCANCEL | MB_ICONQUESTION);
         g_busy = false;
@@ -321,8 +321,8 @@ static void Step() {
         Status(T(L"Photographing {0} ({1} of {2}) \u2026", {NameById(shot), std::to_wstring(g_shots + g_noShots + 1), std::to_wstring(g_shots + g_noShots + (int)g_photos.size())}));
         if (wait > 0) { SetTimer(g_wnd, TM_STEP, std::min(wait, 1000), nullptr); return; }
         g_photos.pop_front(); Log("Photo %s [%s]", game::A(NameById(shot)).c_str(), game::A(shot).c_str());
-        game::Result r; bool inStudio = IniInt(L"PhotoInStudio", 0) != 0;
-        if (!RunOnMain([&] { r = game::PhotoBegin(shot, inStudio); })) { g_noShots++; Finish(L"Cancelled, the game is not responding"); return; }
+        game::Result r;
+        if (!RunOnMain([&] { r = game::PhotoBegin(shot); })) { g_noShots++; Finish(L"Cancelled, the game is not responding"); return; }
         if (r.kind == game::Result::DONE) { g_shooting = true; SetTimer(g_wnd, TM_STEP, 250, nullptr); }
         else photoResult(false, T(game::W(r.kind == game::Result::LOCKED ? game::LockText(r.lock) : r.err)));
         return;
