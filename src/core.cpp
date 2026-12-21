@@ -607,6 +607,14 @@ static DWORD WINAPI UiThread(LPVOID ready) {
         int x = IniInt(L"WindowX", 80), y = IniInt(L"WindowY", 80); RECT bar{x, y, x + (r.right - r.left), y + 40};
         if (MonitorFromRect(&bar, MONITOR_DEFAULTTONULL)) { g_api->winX = x; g_api->winY = y; }
     }
+    {                                                         // keep the whole window on the screen
+        int cw = r.right - r.left, ch = r.bottom - r.top; RECT at{g_api->winX, g_api->winY, g_api->winX + cw, g_api->winY + ch};
+        MONITORINFO mi{}; mi.cbSize = sizeof(mi);
+        if (GetMonitorInfoW(MonitorFromRect(&at, MONITOR_DEFAULTTONEAREST), &mi)) {
+            g_api->winX = std::max((int)mi.rcWork.left, std::min((int)g_api->winX, (int)mi.rcWork.right - cw));
+            g_api->winY = std::max((int)mi.rcWork.top, std::min((int)g_api->winY, (int)mi.rcWork.bottom - ch));
+        }
+    }
     HWND w = CreateWindowExW(0, L"CDTrainerWnd", L"Car Dealer Trainer", st, g_api->winX, g_api->winY, r.right - r.left, r.bottom - r.top, nullptr, nullptr, g_self, nullptr);
     ShowWindow(w, SW_SHOW); SetForegroundWindow(w);
     SetEvent((HANDLE)ready);
