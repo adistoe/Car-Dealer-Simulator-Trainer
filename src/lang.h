@@ -118,6 +118,8 @@ static const LangTable GERMAN = {
     {L"You have accepted a request. Finish it first", L"Du hast eine Anfrage angenommen. Schliess sie zuerst ab"},
     {L"A delivery or reward is still pending. Finish it first", L"Eine Lieferung oder Belohnung steht noch aus. Schliess sie zuerst ab"},
     {L"The game did not create a new offer", L"Das Spiel hat kein neues Angebot erstellt"},
+    // body types
+    {L"Type", L"Typ"}, {L"Hatchback", L"Hatchback"}, {L"Sedan", L"Limousine"}, {L"SUV", L"SUV"}, {L"Coupe", L"Coup\u00E9"}, {L"Muscle Car", L"Muscle Car"}, {L"Pickup", L"Pickup"}, {L"Wagon", L"Kombi"}, {L"Van", L"Van"}, {L"Bus", L"Bus"},
     // vehicle status
     {L"ready", L"bereit"}, {L"locked: status not readable", L"gesperrt: Status nicht lesbar"}, {L"FOR SALE - locked", L"ZUM VERKAUF \u2013 gesperrt"},
     {L"not owned by you", L"geh\u00F6rt dir nicht"}, {L"customer vehicle - locked", L"Kundenfahrzeug \u2013 gesperrt"},

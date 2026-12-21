@@ -50,7 +50,7 @@ static const wchar_t* DEAL_NAMES[game::DEALS] = {L"Dealer contract", L"B2B contr
 static const UINT WM_TRAINER_STOP = WM_APP + 0x3B0;
 enum { ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 3, ID_HOLD = ID_STEP + 6, ID_DEAL, ID_COLOR = ID_DEAL + 3 * game::DEALS, ID_PAINT, ID_TICKALL, ID_TICKNONE };   // ID_STEP: minus and plus of each number field; ID_DEAL: less, more and new for each offer
 enum { TM_STEP = 1, TM_AFTER, TM_POLL };
-static const int COLUMNS = 16;
+static const int COLUMNS = 17;
 
 static void Log(const char* fmt, ...) {
     FILE* f = _wfopen(g_logPath, L"a"); if (!f) return;
@@ -136,7 +136,7 @@ static std::wstring StateText(const game::Car& c) {
 static void RowText(const game::Car& c, std::wstring (&cols)[COLUMNS]) {
     std::wstring kit = !c.slots ? L"?" : c.race == c.slots ? L"Race" : c.sport == c.slots ? L"Sport" : T(!c.race && !c.sport ? L"stock" : L"mixed");
     std::wstring plate = (c.state.empty() ? L"" : c.state + L", ") + T(c.plate ? L"new" : L"old");
-    std::wstring t[COLUMNS] = {c.name, T(c.color.c_str()), plate, c.service ? L"\u2013" : c.id.substr(0, 6), std::to_wstring(c.year), c.dist < 0 ? L"\u2013" : Num(c.dist) + L" m", Pct(c.condition), Pct(c.paint), Pct(c.body), Pct(c.parts), kit,
+    std::wstring t[COLUMNS] = {c.name, c.service ? L"\u2013" : T(c.type.c_str()), T(c.color.c_str()), plate, c.service ? L"\u2013" : c.id.substr(0, 6), std::to_wstring(c.year), c.dist < 0 ? L"\u2013" : Num(c.dist) + L" m", Pct(c.condition), Pct(c.paint), Pct(c.body), Pct(c.parts), kit,
                                Pct(c.fuel), Num(c.km), Num(c.value), Pct(c.rating), StateText(c)};
     for (int k = 0; k < COLUMNS; k++) cols[k].swap(t[k]);
 }
@@ -161,10 +161,10 @@ static void Fill(const std::set<std::wstring>& keep) {
 }
 // Sorting by a column title: first click ascending, second descending, third back to the usual order (free vehicles first, nearest on top)
 static int g_sort = -1; static bool g_sortDown;
+static const wchar_t* const TITLES[COLUMNS] = {L"Vehicle", L"Type", L"Color", L"Plates", L"No.", L"Year", L"Distance", L"Condition", L"Paint", L"Body", L"Technical", L"Parts", L"Fuel", L"km", L"Value", L"Game rating", L"Status"};
 static void SetHeaders() {
-    static const wchar_t* cols[COLUMNS] = {L"Vehicle", L"Color", L"Plates", L"No.", L"Year", L"Distance", L"Condition", L"Paint", L"Body", L"Technical", L"Parts", L"Fuel", L"km", L"Value", L"Game rating", L"Status"};
     for (int i = 0; i < COLUMNS; i++) {
-        std::wstring t = (i == g_sort ? g_sortDown ? L"\u2193 " : L"\u2191 " : L"") + T(cols[i]);
+        std::wstring t = std::wstring(i == g_sort ? g_sortDown ? L"\u2193 " : L"\u2191 " : L"") + T(TITLES[i]);
         LVCOLUMNW c{}; c.mask = LVCF_TEXT; c.pszText = (wchar_t*)t.c_str(); ListView_SetColumn(hList, i, &c);
     }
 }
@@ -175,15 +175,15 @@ static void SortTable(std::vector<game::Car>& cars) {
     for (auto& c : cars) {
         std::wstring t[COLUMNS]; RowText(c, t); Key k{0, L"", (int)keys.size()};
         switch (g_sort) {
-        case 4: k.n = c.year; break;       case 5: k.n = c.dist; break;    case 6: k.n = c.condition; break; case 7: k.n = c.paint; break;
-        case 8: k.n = c.body; break;       case 9: k.n = c.parts; break;   case 11: k.n = c.fuel; break;     case 12: k.n = c.km; break;
-        case 13: k.n = c.value; break;     case 14: k.n = c.rating; break;
+        case 5: k.n = c.year; break;       case 6: k.n = c.dist; break;    case 7: k.n = c.condition; break; case 8: k.n = c.paint; break;
+        case 9: k.n = c.body; break;       case 10: k.n = c.parts; break;   case 12: k.n = c.fuel; break;     case 13: k.n = c.km; break;
+        case 14: k.n = c.value; break;     case 15: k.n = c.rating; break;
         default: k.s = t[g_sort];
         }
         keys.push_back(k);
     }
     std::stable_sort(keys.begin(), keys.end(), [](const Key& a, const Key& b) {
-        if (g_sort == 5 && (a.n < 0) != (b.n < 0)) return b.n < 0;          // without a distance (garage): always at the end
+        if (g_sort == 6 && (a.n < 0) != (b.n < 0)) return b.n < 0;          // without a distance (garage): always at the end
         if (a.n != b.n) return g_sortDown ? a.n > b.n : a.n < b.n;
         int c = CompareStringW(LOCALE_USER_DEFAULT, NORM_IGNORECASE | SORT_DIGITSASNUMBERS, a.s.c_str(), -1, b.s.c_str(), -1) - CSTR_EQUAL;
         return g_sortDown ? c > 0 : c < 0; });
@@ -237,7 +237,7 @@ static void LiveUpdate(game::Snapshot& s) {
 static void SortBy(int column) {
     if (column < 0 || column >= COLUMNS) return;
     if (g_sort != column) { g_sort = column; g_sortDown = false; } else if (!g_sortDown) g_sortDown = true; else g_sort = -1;
-    IniSet(L"SortColumn", std::to_wstring(g_sort)); IniSet(L"SortDown", std::to_wstring(g_sortDown));
+    IniSet(L"SortBy", g_sort < 0 ? L"" : TITLES[g_sort]); IniSet(L"SortDown", std::to_wstring(g_sortDown));
     std::set<std::wstring> keep = Checked();
     if (g_sort < 0) game::SortCars(g_snap.cars); else SortTable(g_snap.cars);
     SetHeaders(); Fill(keep);
@@ -536,7 +536,7 @@ static void SaveSettings() {
 static void CreateControls() {
     hList = Ctl(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SHOWSELALWAYS | LVS_SINGLESEL | WS_TABSTOP, 10, 10, 1500, 380, ID_LIST, WS_EX_CLIENTEDGE);
     ListView_SetExtendedListViewStyle(hList, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_DOUBLEBUFFER);
-    static const int widths[COLUMNS] = {176, 92, 112, 66, 58, 76, 72, 52, 74, 62, 62, 52, 62, 72, 86, 302};
+    static const int widths[COLUMNS] = {170, 82, 98, 106, 64, 58, 74, 66, 52, 74, 62, 56, 52, 62, 62, 84, 254};
     for (int i = 0; i < COLUMNS; i++) { LVCOLUMNW c{}; c.mask = LVCF_WIDTH | LVCF_TEXT; c.pszText = (wchar_t*)L" "; c.cx = widths[i]; ListView_InsertColumn(hList, i, &c); }
 
     TCtl(L"BUTTON", L"What should be done?", BS_GROUPBOX, 10, 398, 740, 100, 0);
@@ -564,7 +564,8 @@ static void CreateControls() {
     hBar = Ctl(PROGRESS_CLASSW, L"", 0, 726, 517, 250, 16, 0); ShowWindow(hBar, SW_HIDE);
     TCtl(L"BUTTON", L"Tick all", BS_PUSHBUTTON | WS_TABSTOP, 992, 508, 138, 34, ID_TICKALL);
     TCtl(L"BUTTON", L"Tick none", BS_PUSHBUTTON | WS_TABSTOP, 1138, 508, 138, 34, ID_TICKNONE);
-    g_sort = std::min(std::max(IniInt(L"SortColumn", -1), -1), COLUMNS - 1); g_sortDown = IniInt(L"SortDown", 0) != 0;
+    std::wstring by = IniStr(L"SortBy"); for (int i = 0; i < COLUMNS; i++) if (by == TITLES[i]) g_sort = i;
+    g_sortDown = IniInt(L"SortDown", 0) != 0;
     TCtl(L"BUTTON", L"Diagnostics", BS_PUSHBUTTON | WS_TABSTOP, 1296, 508, 104, 34, ID_DIAG);
     TCtl(L"BUTTON", L"Reload", BS_PUSHBUTTON | WS_TABSTOP, 1406, 508, 104, 34, ID_RELOAD);
 
