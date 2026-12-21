@@ -75,6 +75,12 @@ static const LangTable GERMAN = {
     {L"The transporter is not readable", L"Der Transporter ist nicht lesbar"},
     {L"The game did not load the vehicle", L"Das Spiel hat das Fahrzeug nicht aufgeladen"},
     {L"already there", L"steht schon dort"},
+    {L"Underground garage", L"Tiefgarage (Underground Garage)"},
+    {L"Tow vehicles cannot go into the garage", L"Abschleppfahrzeuge lassen sich nicht einlagern"},
+    {L"The underground garage is not available", L"Die Tiefgarage ist nicht verf\u00FCgbar"},
+    {L"The underground garage is full", L"Die Tiefgarage ist voll"},
+    {L"The game is still updating the paint. Try again in a few seconds", L"Das Spiel aktualisiert noch den Lack. Versuch es in ein paar Sekunden noch einmal"},
+    {L"The game did not store the vehicle", L"Das Spiel hat das Fahrzeug nicht eingelagert"},
     // painting
     {L"Change color", L"Farbe \u00E4ndern"},
     {L"Paint ticked", L"Markierte lackieren"},

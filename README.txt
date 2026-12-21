@@ -33,6 +33,8 @@ Buttons
   area is too far away, the game has not loaded it; go closer first.
   "Tow Transporter" loads the vehicles the way the game's robot does; the trailer has to
   be attached. Vehicles on your transporter can be teleported down again the same way.
+  "Underground garage" stores the vehicles as long as there is room. Wait a few seconds
+  after washing a vehicle or driving it out, so that its paint is stored correctly.
 - "Paint ticked": gives the ticked vehicles the chosen color, also in the underground
   garage. Free of charge. As in the game's paint booth, tuned vehicles are not possible.
   The special colors Lunar Silver, Royal Gold and Celestial Diamond need a condition of

@@ -444,6 +444,10 @@ static bool SetGarageFuel(Obj info, double cap) {
     return false;
 }
 
+// The paint of a vehicle is stored as an image when it goes into the garage. After driving out or washing, the game needs some time until that image is right.
+static std::map<std::wstring, ULONGLONG> g_wet;
+static bool PaintSettled(const std::wstring& id) { auto f = g_wet.find(id); return f == g_wet.end() || GetTickCount64() - f->second > 12000; }
+
 static Result Improve(const std::wstring& id, const Options& o) {
     Result r; World w; Info inf{};
     if (!FindWorld(w, r.err)) { r.kind = Result::FAILED; return r; }
@@ -520,6 +524,7 @@ static Result Improve(const std::wstring& id, const Options& o) {
         } else r.washLater = true;
     }
     if (!inf.garage) {
+        if (rusty || dirty) g_wet[id] = GetTickCount64();
         if (rusty) run(std::move(Call(info, "SetRustValue").in("RustValue", 1.0)));
         if (dirty) run(std::move(Call(info, "SetDirtValue").in("DirtValue", 1.0).in("WaxAndPolish", true)));
     }
@@ -627,6 +632,8 @@ static void FindPlaces(const World& w, Snapshot& s) {
         c.info = c.veh = nullptr;
     }
     Truck t = FindTruck(w);
+    int32_t limit = 0;
+    if (w.garage && Get(w.garage, "StorageLimit", limit) && limit > 0) { MapView g(FindProp(ClassOf(w.garage), "StoredCars"), w.garage); if (g.ok) s.areas.push_back({PLACE_GARAGE, limit, std::max(0, limit - (int)g.items.size())}); }
     if (t.truck) { Area a{PLACE_TRANSPORTER}; if (t.connected) for (Obj x : t.slots) { a.total++; a.free += !SlotFull(x); } s.areas.push_back(a); }
 }
 
@@ -711,6 +718,7 @@ static Result Teleport(const std::wstring& id, int zone) {
     Obj info = inf.obj, veh = nullptr, pawn = PlayerPawn(w);
     if (!pawn || !w.system) return fail("Player not found");
     bool heavy = PresetBool(info, "IsHeavyWeightVehicle");
+    if (inf.garage && zone == PLACE_GARAGE) { r.kind = Result::UNCHANGED; return r; }
     if (inf.garage) {
         bool locked = true, full = true;
         if (!GetBool(info, "LockedInGarage", locked) || locked) return fail("Vehicle is locked in the garage");
@@ -744,6 +752,20 @@ static Result Teleport(const std::wstring& id, int zone) {
         std::vector<Obj> ignore{pawn}; if (veh) ignore.push_back(veh);
         if (!SpaceFree(w, {to.x, to.y, z + 110}, {heavy ? 450.0 : 240.0, heavy ? 130.0 : 95.0, 50}, yaw, ignore)) return fail("Not enough space here");
         to.z += 5;
+    } else if (zone == PLACE_GARAGE) {
+        if (IsServiceVehicle(id, veh)) return fail("Tow vehicles cannot go into the garage");
+        if (!w.garage || !Alive(veh)) return fail("The underground garage is not available");
+        Call room(w.garage, "CanStoreMoreCars"); room.run(); if (!room.ok) return fail(room.err.c_str());
+        if (!room.outBool("CanStoreMoreCars")) return fail("The underground garage is full");
+        if (!PaintSettled(id)) return fail("The game is still updating the paint. Try again in a few seconds");
+        Call c(w.gameMode, "StoreCarInUndergroundGarage"); if (!c.ok) return fail(c.err.c_str());
+        if (loaded) {
+            Call l(truck.truck, "ForceReleaseVehicle"); l.in("Vehicle", veh).run(); if (!l.ok) return fail(l.err.c_str());
+            if (const char* why = MoveObstacle(veh, pawn)) return fail(why);
+        }
+        c.in("VehicleInfo", info).run(); if (!c.ok) return fail(c.err.c_str());
+        Info now{}; if (!FindInfo(w, id, now) || !now.garage) return fail("The game did not store the vehicle");
+        r.kind = Result::DONE; Log("  stored in the underground garage"); return r;
     } else if (zone == PLACE_TRANSPORTER) {
         if (IsServiceVehicle(id, veh)) return fail("Tow vehicles cannot be loaded");
         if (!truck.truck) return fail("Your transporter is not on the map");
@@ -761,6 +783,7 @@ static Result Teleport(const std::wstring& id, int zone) {
             c.in("CarID", FString{id.c_str(), (int)id.size() + 1, (int)id.size() + 1}).in("Location", to).in("Rotation", FRotator{0, q.yaw, 0}).run();
             if (!c.ok) return fail(c.err.c_str());
             veh = c.out<Obj>("SpawnedVehicle"); if (!Alive(veh)) return fail("The game did not hand out the vehicle");
+            g_wet[id] = GetTickCount64();
         }
         Call c(truck.truck, "ForceAddCarSequence"); c.in("Car", veh).run();
         if (!c.ok) return fail(c.err.c_str());
@@ -787,6 +810,7 @@ static Result Teleport(const std::wstring& id, int zone) {
         if (!c.ok) return fail(c.err.c_str());
         veh = c.out<Obj>("SpawnedVehicle");
         if (!Alive(veh)) return fail("The game did not hand out the vehicle");
+        g_wet[id] = GetTickCount64();
     } else {
         if (loaded) {
             Call c(truck.truck, "ForceReleaseVehicle"); c.in("Vehicle", veh).run(); if (!c.ok) return fail(c.err.c_str());

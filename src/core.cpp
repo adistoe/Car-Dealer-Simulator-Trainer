@@ -112,7 +112,7 @@ static std::set<std::wstring> Checked() {
 }
 static std::wstring ZoneName(int z) {
     return T(z == game::ZONE_WAREHOUSE ? L"Warehouse parking" : z == game::ZONE_SIDE ? L"Side parking" : z == game::ZONE_FRONT ? L"Front parking"
-             : z == game::ZONE_TUNING ? L"Tuning garage parking" : z == game::PLACE_TRANSPORTER ? L"Tow Transporter" : L"My position (next to the driver's door)");
+             : z == game::ZONE_TUNING ? L"Tuning garage parking" : z == game::PLACE_TRANSPORTER ? L"Tow Transporter" : z == game::PLACE_GARAGE ? L"Underground garage" : L"My position (next to the driver's door)");
 }
 static std::wstring PlaceName(const game::Car& c) {           // empty if the vehicle is not on a known place
     static const wchar_t* zones[] = {L"photo studio", L"paint booth", L"car wash", L"body workshop", L"lift", L"air compressor", L"fuel dispenser"};
