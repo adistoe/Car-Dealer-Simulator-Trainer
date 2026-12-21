@@ -19,10 +19,12 @@ Buttons
   there are free spaces, or one vehicle to your position with the driver's door in front
   of you. Vehicles from the underground garage are driven out this way as well. If the
   area is too far away, the game has not loaded it; go closer first.
-- "Photograph ticked": puts the ticked vehicles into the photo studio one after another,
-  lets the studio take its pictures with the settings you last confirmed there, and puts
-  each vehicle back. The new pictures replace the old ones. Stay near the studio and keep
-  it empty. The game charges its usual energy costs.
+- "Take photos": photographs each vehicle where it stands, after all repairs and with the
+  settings you last confirmed in the photo studio. For a few seconds the studio visits
+  the vehicle, so you have to be close enough for the game to have it loaded. The new
+  pictures replace the old ones. Not possible for vehicles in the underground garage or
+  the one you are sitting in. If the pictures look wrong, add PhotoInStudio=1 below
+  [Settings] in CDTrainer.ini; the vehicles are then put into the studio as before.
 - "Negotiations": how far the customer goes along with your price when you buy or sell, in
   person or online. "As in game" changes nothing, "Range x 2" doubles the usual range,
   "Every price is accepted" has no limit. Enter your price and make the offer as usual;

@@ -15,7 +15,7 @@ static const wchar_t* VERSION = L"v0.4.0";
 static LoaderApi* g_api;
 static HINSTANCE g_self;
 static HWND g_wnd, hList, hStatus, hBar, hParts, hLang, hCurrent, hZone, hTalk;
-static HWND hWash, hBody, hRepair, hPlates, hFuel, hKm, hOdo;
+static HWND hWash, hBody, hRepair, hPlates, hFuel, hKm, hOdo, hPhoto;
 static HFONT g_font;
 static HANDLE g_uiThread;
 static wchar_t g_logPath[MAX_PATH + 32], g_iniPath[MAX_PATH + 32];
@@ -27,7 +27,9 @@ static double g_valueChange;
 static std::map<std::wstring, std::wstring> g_result;
 static bool g_filling, g_busy, g_first = true;
 static int g_zone = -1;                                       // running teleport job: target area, otherwise -1
-static bool g_photo, g_shooting;                              // running photo job; a vehicle is in the studio right now
+static bool g_photo, g_repair, g_shooting;                              // running photo job; a vehicle is in the studio right now
+static std::deque<std::pair<std::wstring, DWORD>> g_photos;   // vehicles to photograph and the earliest time, because the game updates the paint late
+static int g_shots, g_noShots;
 static DWORD g_live, g_resultAt;                              // time of the last automatic update / last finished job
 static const double FACTORS[] = {1, 1.5, 2, 3, 5, 10, 0};      // negotiation range, see game.h
 static std::vector<int> g_zones;                              // areas in the order of the drop-down list
@@ -40,7 +42,7 @@ static std::vector<std::wstring> g_scoreIds;                  // vehicles for th
 static DWORD g_nextPoll;
 
 static const UINT WM_TRAINER_STOP = WM_APP + 0x3B0;
-enum { ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_PHOTO, ID_TALK };
+enum { ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_TALK };
 enum { TM_STEP = 1, TM_AFTER, TM_POLL };
 static const int COLUMNS = 14;
 
@@ -213,7 +215,7 @@ static void ApplyLanguage() {
 // ---------------------------------------------------------------- Jobs
 static void Busy(bool b) {
     g_busy = b;
-    for (int id : {ID_PHOTO, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_CURRENT, ID_LANG}) EnableWindow(GetDlgItem(g_wnd, id), !b);
+    for (int id : {ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_CURRENT, ID_LANG}) EnableWindow(GetDlgItem(g_wnd, id), !b);
     EnableWindow(GetDlgItem(g_wnd, ID_CANCEL_JOB), b);
     ShowWindow(hBar, b ? SW_SHOW : SW_HIDE);
 }
@@ -222,8 +224,10 @@ static void Start(Target target) {
     game::Options o; int mode = (int)SendMessageW(hParts, CB_GETCURSEL, 0, 0);
     o.parts = mode < 0 ? 0 : mode;
     o.wash = IsOn(hWash); o.body = IsOn(hBody); o.repair = IsOn(hRepair); o.plates = IsOn(hPlates); o.fuel = IsOn(hFuel); o.mileage = IsOn(hKm);
+    bool photo = IsOn(hPhoto), repair = o.wash || o.body || o.repair || o.plates || o.fuel || o.mileage || o.parts != game::PARTS_KEEP;
     std::set<std::wstring> sel = Checked();
     if (!Refresh(true)) return;
+    if (!photo && !repair) { Status(T(L"Choose at least one thing to do.")); return; }
     if (o.parts >= game::PARTS_SPORT && !g_snap.dlc) { Status(T(L"Sport and race parts belong to the tuning DLC, which is not active here.")); return; }
     g_queue.clear();
     if (target == CURRENT) {
@@ -239,15 +243,16 @@ static void Start(Target target) {
         std::wstring t = T(L"Edit {0} vehicles?\n\nVehicles that are for sale are not touched. Tow truck and tow transporter are left out.", {std::to_wstring(g_queue.size())});
         if (o.parts != game::PARTS_KEEP) t += T(L"\nInstalled parts are replaced and not returned to storage.");
         if (o.mileage) t += T(L"\nThe mileage is set to 0.");
+        if (photo) t += T(L"\nPhotos take about 5 seconds per vehicle and replace the old ones.");
         std::deque<std::wstring> q = g_queue; g_queue.clear(); g_busy = true;
         int a = MessageBoxW(g_wnd, t.c_str(), T(L"All vehicles").c_str(), MB_OKCANCEL | MB_ICONQUESTION);
         g_busy = false;
         if (a != IDOK) return;
         g_queue = q;
     }
-    g_zone = -1; g_photo = false; g_opt = o; g_total = (int)g_queue.size(); g_changed = g_skipped = g_failed = 0; g_valueChange = 0; g_result.clear(); g_scoreIds.clear();
-    Log("Start: %d vehicles, parts mode %d, wash %d body %d repair %d plates %d fuel %d mileage %d", g_total, o.parts, o.wash, o.body, o.repair, o.plates, o.fuel, o.mileage);
-    SendMessageW(hBar, PBM_SETRANGE32, 0, g_total); SendMessageW(hBar, PBM_SETPOS, 0, 0);
+    g_zone = -1; g_photo = photo; g_repair = repair; g_shooting = false; g_photos.clear(); g_shots = g_noShots = 0; g_opt = o; g_total = (int)g_queue.size(); g_changed = g_skipped = g_failed = 0; g_valueChange = 0; g_result.clear(); g_scoreIds.clear();
+    Log("Start: %d vehicles, photos %d, parts mode %d, wash %d body %d repair %d plates %d fuel %d mileage %d", g_total, photo, o.parts, o.wash, o.body, o.repair, o.plates, o.fuel, o.mileage);
+    SendMessageW(hBar, PBM_SETRANGE32, 0, g_total * (1 + photo)); SendMessageW(hBar, PBM_SETPOS, 0, 0);
     Busy(true); KillTimer(g_wnd, TM_AFTER); SetTimer(g_wnd, TM_STEP, 50, nullptr);
 }
 static void StartTeleport() {
@@ -258,41 +263,29 @@ static void StartTeleport() {
     for (auto& c : g_snap.cars) if (c.lock == game::L_FREE && sel.count(c.id)) g_queue.push_back(c.id);
     if (g_queue.empty()) { Status(T(L"Tick at least one vehicle on the left.")); return; }
     if (zone == game::ZONE_POSITION && g_queue.size() > 1) { g_queue.clear(); Status(T(L"Only one vehicle fits at your position. Tick just one.")); return; }
-    g_zone = zone; g_total = (int)g_queue.size(); g_changed = g_skipped = g_failed = 0; g_result.clear(); g_scoreIds.clear();
+    g_zone = zone; g_photo = false; g_photos.clear(); g_total = (int)g_queue.size(); g_changed = g_skipped = g_failed = 0; g_result.clear(); g_scoreIds.clear();
     Log("Teleport: %d vehicles to area %d", g_total, zone);
     SendMessageW(hBar, PBM_SETRANGE32, 0, g_total); SendMessageW(hBar, PBM_SETPOS, 0, 0);
     Busy(true); KillTimer(g_wnd, TM_AFTER); SetTimer(g_wnd, TM_STEP, 50, nullptr);
 }
-static void StartPhotos() {
-    std::set<std::wstring> sel = Checked();
-    if (!Refresh(true)) return;
-    g_queue.clear();
-    for (auto& c : g_snap.cars) if (c.lock == game::L_FREE && sel.count(c.id)) g_queue.push_back(c.id);
-    if (g_queue.empty()) { Status(T(L"Tick at least one vehicle on the left.")); return; }
-    g_zone = -1; g_photo = true; g_shooting = false; g_total = (int)g_queue.size(); g_changed = g_skipped = g_failed = 0; g_result.clear(); g_scoreIds.clear();
-    Log("Photos: %d vehicles", g_total);
-    SendMessageW(hBar, PBM_SETRANGE32, 0, g_total); SendMessageW(hBar, PBM_SETPOS, 0, 0);
-    Busy(true); KillTimer(g_wnd, TM_AFTER); SetTimer(g_wnd, TM_STEP, 50, nullptr);
-}
 static std::wstring FirstProblem(const wchar_t* prefix) {
-    std::wstring p = T(prefix); for (auto& r : g_result) if (r.second.find(p) == 0) { std::wstring s = L" " + NameById(r.first) + L": " + r.second.substr(p.size()); return s.back() == L'.' ? s : s + L"."; }
+    std::wstring p = T(prefix); for (auto& r : g_result) if (size_t at = r.second.find(p); at != r.second.npos) { std::wstring s = L" " + NameById(r.first) + L": " + r.second.substr(at + p.size()); return s.back() == L'.' ? s : s + L"."; }
     return L"";
 }
 static void Finish(const wchar_t* head) {
-    if (g_photo && g_shooting) { g_queue.clear(); Status(T(L"Cancelled. The current pictures are finished first \u2026")); return; }
+    if (g_photo && g_shooting) { g_queue.clear(); g_photos.clear(); Status(T(L"Cancelled. The current pictures are finished first \u2026")); return; }
     g_resultAt = GetTickCount() | 1;
     KillTimer(g_wnd, TM_STEP); g_queue.clear(); Busy(false);
     Refresh(true);
-    if (g_photo) {
-        Status(T(L"{0}: {1} vehicles photographed, {2} not.", {T(head), std::to_wstring(g_changed), std::to_wstring(g_failed)}) + FirstProblem(L"no photos: "));
-        g_photo = false; SetTimer(g_wnd, TM_AFTER, 3000, nullptr); return;
-    }
+    std::wstring shots = g_photo ? L" " + T(L"Photos: {0} vehicles, {1} not.", {std::to_wstring(g_shots), std::to_wstring(g_noShots)}) + (g_noShots ? FirstProblem(L"no photos: ") : L"") : L"";
+    bool repaired = g_repair; g_photo = false; g_photos.clear();
+    if (g_zone < 0 && !repaired) { Status(T(head) + L"." + shots); SetTimer(g_wnd, TM_AFTER, 3000, nullptr); return; }
     if (g_zone >= 0) {
         Status(T(L"{0}: {1} vehicles teleported, {2} not moved.", {T(head), std::to_wstring(g_changed), std::to_wstring(g_failed + g_skipped)}) + FirstProblem(L"not moved: "));
         g_zone = -1; SetTimer(g_wnd, TM_AFTER, 3000, nullptr); return;
     }
-    Status(T(L"{0}: {1} edited, {2} unchanged or locked, {3} with errors. Value change: {4}. The game updates the paint after a few seconds.",
-             {T(head), std::to_wstring(g_changed), std::to_wstring(g_skipped), std::to_wstring(g_failed), Signed(g_valueChange)}));
+    Status(T(L"{0}: {1} edited, {2} unchanged or locked, {3} with errors. Value change: {4}.",
+             {T(head), std::to_wstring(g_changed), std::to_wstring(g_skipped), std::to_wstring(g_failed), Signed(g_valueChange)}) + (shots.empty() ? L" " + T(L"The game updates the paint after a few seconds.") : shots));
     SetTimer(g_wnd, TM_AFTER, 7000, nullptr);
 }
 static std::wstring ResultText(const game::Result& r) {
@@ -307,29 +300,35 @@ static std::wstring ResultText(const game::Result& r) {
 }
 static void Step() {
     KillTimer(g_wnd, TM_STEP);
-    static std::wstring shot;                                 // vehicle in the photo studio
+    static std::wstring shot;                                 // vehicle being photographed
     auto photoResult = [&](bool ok, const std::wstring& why) {
-        (ok ? g_changed : g_failed)++; g_shooting = false; g_result[shot] = ok ? T(L"photographed") : T(L"no photos: ") + why;
-        SendMessageW(hBar, PBM_SETPOS, g_total - g_queue.size(), 0); SetTimer(g_wnd, TM_STEP, 1200, nullptr);
+        (ok ? g_shots : g_noShots)++; g_shooting = false;
+        std::wstring& text = g_result[shot]; text += (text.empty() ? L"" : L", ") + (ok ? T(L"photographed") : T(L"no photos: ") + why);
+        SendMessageW(hBar, PBM_SETPOS, g_total + g_shots + g_noShots, 0); SetTimer(g_wnd, TM_STEP, 300, nullptr);
     };
-    if (g_photo && g_shooting) {
+    if (g_shooting) {
         game::PhotoState st = game::PHOTO_FAILED; std::string err;
         if (!RunOnMain([&] { st = game::PhotoStep(err); })) { SetTimer(g_wnd, TM_STEP, 1000, nullptr); return; }
         if (st == game::PHOTO_BUSY) SetTimer(g_wnd, TM_STEP, 250, nullptr); else photoResult(st == game::PHOTO_DONE, T(game::W(err)));
         return;
     }
-    if (g_queue.empty()) { Finish(L"Finished"); return; }
-    std::wstring id = g_queue.front(), name = NameById(id); g_queue.pop_front();
-    Status(T(L"Working on {0} ({1} of {2}) \u2026", {name, std::to_wstring(g_total - g_queue.size()), std::to_wstring(g_total)}));
-    Log("%s [%s]", game::A(name).c_str(), game::A(id).c_str());
-    game::Result r;
-    if (g_photo) {
-        shot = id;
-        if (!RunOnMain([&] { r = game::PhotoBegin(id); })) { g_failed++; Finish(L"Cancelled, the game is not responding"); return; }
+    if (g_queue.empty() && !g_photos.empty()) {
+        shot = g_photos.front().first; int wait = (int)(g_photos.front().second - GetTickCount());
+        Status(T(L"Photographing {0} ({1} of {2}) \u2026", {NameById(shot), std::to_wstring(g_shots + g_noShots + 1), std::to_wstring(g_shots + g_noShots + (int)g_photos.size())}));
+        if (wait > 0) { SetTimer(g_wnd, TM_STEP, std::min(wait, 1000), nullptr); return; }
+        g_photos.pop_front(); Log("Photo %s [%s]", game::A(NameById(shot)).c_str(), game::A(shot).c_str());
+        game::Result r; bool inStudio = IniInt(L"PhotoInStudio", 0) != 0;
+        if (!RunOnMain([&] { r = game::PhotoBegin(shot, inStudio); })) { g_noShots++; Finish(L"Cancelled, the game is not responding"); return; }
         if (r.kind == game::Result::DONE) { g_shooting = true; SetTimer(g_wnd, TM_STEP, 250, nullptr); }
         else photoResult(false, T(game::W(r.kind == game::Result::LOCKED ? game::LockText(r.lock) : r.err)));
         return;
     }
+    if (g_queue.empty()) { Finish(L"Finished"); return; }
+    if (!g_repair && g_photo) { for (auto& q : g_queue) g_photos.push_back({q, GetTickCount()}); g_queue.clear(); SetTimer(g_wnd, TM_STEP, 10, nullptr); return; }
+    std::wstring id = g_queue.front(), name = NameById(id); g_queue.pop_front();
+    Status(T(L"Working on {0} ({1} of {2}) \u2026", {name, std::to_wstring(g_total - g_queue.size()), std::to_wstring(g_total)}));
+    Log("%s [%s]", game::A(name).c_str(), game::A(id).c_str());
+    game::Result r;
     if (g_zone >= 0) {
         int zone = g_zone;
         if (!RunOnMain([&] { r = game::Teleport(id, zone); })) { g_failed++; Finish(L"Cancelled, the game is not responding"); return; }
@@ -341,6 +340,7 @@ static void Step() {
     game::Options o = g_opt; bool notify = g_total <= 3;
     if (!RunOnMain([&] { if (notify) game::ScoreCheck(id, true); r = game::Improve(id, o); })) { g_failed++; Finish(L"Cancelled, the game is not responding"); return; }
     g_result[id] = ResultText(r);
+    if (g_photo && r.kind != game::Result::LOCKED) g_photos.push_back({id, GetTickCount() + (r.kind == game::Result::UNCHANGED ? 0 : 8000)});
     if (r.kind == game::Result::PARTIAL || r.kind == game::Result::FAILED) { g_failed++; if (!r.err.empty()) Log("  %s", r.err.c_str()); }
     else if (r.kind == game::Result::DONE || r.washLater) g_changed++; else g_skipped++;
     g_valueChange += r.after - r.before;
@@ -397,7 +397,7 @@ static void RunDiagnostics() {
 
 static void SaveSettings() {
     IniSet(L"Wash", std::to_wstring(IsOn(hWash))); IniSet(L"Body", std::to_wstring(IsOn(hBody))); IniSet(L"Repair", std::to_wstring(IsOn(hRepair)));
-    IniSet(L"Plates", std::to_wstring(IsOn(hPlates))); IniSet(L"Fuel", std::to_wstring(IsOn(hFuel))); IniSet(L"UnlimitedOdometer", std::to_wstring(IsOn(hOdo)));
+    IniSet(L"Plates", std::to_wstring(IsOn(hPlates))); IniSet(L"Fuel", std::to_wstring(IsOn(hFuel))); IniSet(L"Photos", std::to_wstring(IsOn(hPhoto))); IniSet(L"UnlimitedOdometer", std::to_wstring(IsOn(hOdo)));
 }
 
 static void CreateControls() {
@@ -414,12 +414,12 @@ static void CreateControls() {
     hFuel = TCtl(L"BUTTON", L"Fill the tank", BS_AUTOCHECKBOX | WS_TABSTOP, 232, 444, 270, 20, ID_CHECK);
     hKm = TCtl(L"BUTTON", L"Set mileage to 0", BS_AUTOCHECKBOX | WS_TABSTOP, 232, 468, 270, 20, 0);
     TCtl(L"STATIC", L"Parts:", SS_LEFT, 512, 422, 224, 18, 0);
-    hParts = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 512, 442, 224, 200, ID_PARTS);
+    hParts = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 512, 439, 224, 200, ID_PARTS);
+    hPhoto = TCtl(L"BUTTON", L"Take photos", BS_AUTOCHECKBOX | WS_TABSTOP, 512, 468, 224, 20, ID_CHECK);
 
-    TCtl(L"BUTTON", L"Teleport and photo studio", BS_GROUPBOX, 760, 398, 470, 100, 0);
+    TCtl(L"BUTTON", L"Teleport", BS_GROUPBOX, 760, 398, 470, 100, 0);
     hZone = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 774, 422, 442, 240, ID_ZONE);
     TCtl(L"BUTTON", L"Teleport ticked", BS_PUSHBUTTON | WS_TABSTOP, 774, 456, 200, 30, ID_TELEPORT);
-    TCtl(L"BUTTON", L"Photograph ticked", BS_PUSHBUTTON | WS_TABSTOP, 984, 456, 232, 30, ID_PHOTO);
 
     TCtl(L"BUTTON", L"Repair ticked", BS_DEFPUSHBUTTON | WS_TABSTOP, 10, 508, 170, 34, ID_SEL);
     TCtl(L"BUTTON", L"Repair all", BS_PUSHBUTTON | WS_TABSTOP, 188, 508, 150, 34, ID_ALL);
@@ -438,7 +438,7 @@ static void CreateControls() {
     hTalk = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 130, 579, 282, 240, ID_TALK);
     TCtl(L"STATIC", L"Applies to buying and selling, also online. The customer agrees within the chosen range.", SS_LEFT, 430, 583, 790, 20, 0);
 
-    const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hOdo, L"UnlimitedOdometer", 0}};
+    const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hPhoto, L"Photos", 0}, {hOdo, L"UnlimitedOdometer", 0}};
     for (auto& b : boxes) SendMessageW(b.h, BM_SETCHECK, IniInt(b.key, b.def) ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(hLang, CB_ADDSTRING, 0, (LPARAM)L"");
     std::wstring lang = IniStr(L"Language"); int sel = 0;
@@ -493,7 +493,6 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         case ID_ALL: Start(ALL); break;
         case ID_CURRENT: Start(CURRENT); break;
         case ID_TELEPORT: StartTeleport(); break;
-        case ID_PHOTO: StartPhotos(); break;
         case ID_TALK:
             if (HIWORD(wp) == CBN_SELCHANGE) IniSet(L"Negotiation", std::to_wstring(SendMessageW(hTalk, CB_GETCURSEL, 0, 0)));
             break;
