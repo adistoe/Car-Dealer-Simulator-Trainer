@@ -1,0 +1,139 @@
+// CDTrainerLoader.dll - bleibt dauerhaft im Spiel und laedt den eigentlichen Mod
+// (CDTrainerCore.dll) aus einer Kopie. Dadurch kann der Mod im laufenden Spiel
+// ausgetauscht werden ("Neu laden" oder CDTrainer.exe erneut starten).
+#define UNICODE
+#define _UNICODE
+#include <windows.h>
+#include <cstdio>
+#include <cwchar>
+#include "loader_api.h"
+
+static LoaderApi g_api;
+static WNDPROC g_origProc;
+static HANDLE g_reloadEvent;
+static HMODULE g_core;
+static wchar_t g_corePath[MAX_PATH];
+static const UINT WM_TRAINER_RUN = WM_APP + 0x3A7;
+static const WPARAM RUN_MAGIC = 0x4344;
+
+// Zustand: 0 = wartet, 1 = laeuft, 2 = abgebrochen, 3 = fertig
+struct MainRequest {
+    void (*fn)(void*);
+    void* ctx;
+    volatile LONG state;
+    HANDLE done;
+};
+
+static LRESULT CALLBACK GameWndHook(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_TRAINER_RUN && wp == RUN_MAGIC) {
+        MainRequest* r = (MainRequest*)lp;
+        if (InterlockedCompareExchange(&r->state, 1, 0) == 0) {
+            r->fn(r->ctx);
+            InterlockedExchange(&r->state, 3);
+            SetEvent(r->done);
+        } else {              // Aufrufer hat aufgegeben; wir raeumen auf.
+            CloseHandle(r->done);
+            delete r;
+        }
+        return 1;
+    }
+    return CallWindowProcW(g_origProc, h, msg, wp, lp);
+}
+
+static bool RunOnMain(void (*fn)(void*), void* ctx, uint32_t timeoutMs) {
+    MainRequest* r = new MainRequest{fn, ctx, 0, CreateEventW(nullptr, TRUE, FALSE, nullptr)};
+    if (!PostMessageW(g_api.gameWnd, WM_TRAINER_RUN, RUN_MAGIC, (LPARAM)r)) {
+        CloseHandle(r->done); delete r; return false;
+    }
+    if (WaitForSingleObject(r->done, timeoutMs) != WAIT_OBJECT_0) {
+        if (InterlockedCompareExchange(&r->state, 2, 0) == 0) return false;  // Hook gibt r frei
+        WaitForSingleObject(r->done, INFINITE);                              // laeuft gerade: abwarten
+    }
+    CloseHandle(r->done);
+    delete r;
+    return true;
+}
+
+static void RequestReload() { SetEvent(g_reloadEvent); }
+
+static void UnloadCore() {
+    if (!g_core) return;
+    auto stop = (CoreStop_t)(void*)GetProcAddress(g_core, "CoreStop");
+    if (stop && stop()) {
+        FreeLibrary(g_core);
+        DeleteFileW(g_corePath);
+    }   // sonst: alte Version im Speicher lassen statt einen Absturz zu riskieren
+    g_core = nullptr;
+}
+
+static void LoadCore() {
+    wchar_t src[MAX_PATH + 32];
+    swprintf(src, MAX_PATH + 32, L"%lsCDTrainerCore.dll", g_api.dir);
+    wchar_t tmpDir[MAX_PATH];
+    GetTempPathW(MAX_PATH - 16, tmpDir);
+    wcscat(tmpDir, L"CDTrainer");
+    CreateDirectoryW(tmpDir, nullptr);
+    swprintf(g_corePath, MAX_PATH, L"%ls\\core_%lu_%lu.dll", tmpDir, GetCurrentProcessId(), GetTickCount());
+    if (!CopyFileW(src, g_corePath, FALSE)) {
+        MessageBoxW(nullptr, L"CDTrainerCore.dll wurde nicht gefunden oder ist gesperrt.\nSie muss im selben Ordner wie CDTrainer.exe liegen.",
+                    L"Car Dealer Trainer", MB_ICONERROR | MB_TOPMOST);
+        return;
+    }
+    g_core = LoadLibraryW(g_corePath);
+    auto start = g_core ? (CoreStart_t)(void*)GetProcAddress(g_core, "CoreStart") : nullptr;
+    if (!start || !start(&g_api)) {
+        if (g_core) { FreeLibrary(g_core); g_core = nullptr; }
+        DeleteFileW(g_corePath);
+        MessageBoxW(nullptr, L"Der Mod konnte nicht gestartet werden (Details in CDTrainer.log, sonst evtl. Virenscanner).",
+                    L"Car Dealer Trainer", MB_ICONERROR | MB_TOPMOST);
+    }
+}
+
+struct FindCtx { HWND best; long area; };
+static BOOL CALLBACK FindGameWnd(HWND h, LPARAM lp) {
+    DWORD pid = 0; GetWindowThreadProcessId(h, &pid);
+    if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || GetWindow(h, GW_OWNER)) return TRUE;
+    wchar_t cls[64]; GetClassNameW(h, cls, 64);
+    if (wcscmp(cls, L"UnrealWindow") != 0) return TRUE;
+    RECT r; GetWindowRect(h, &r);
+    long a = (r.right - r.left) * (r.bottom - r.top);
+    FindCtx* c = (FindCtx*)lp;
+    if (!c->best || a > c->area) { c->best = h; c->area = a; }
+    return TRUE;
+}
+
+static DWORD WINAPI LoaderThread(LPVOID) {
+    FindCtx c{};
+    for (int i = 0; i < 600 && !c.best; i++) { EnumWindows(FindGameWnd, (LPARAM)&c); if (!c.best) Sleep(100); }
+    if (!c.best) {
+        MessageBoxW(nullptr, L"Das Spielfenster wurde nicht gefunden.", L"Car Dealer Trainer", MB_ICONERROR | MB_TOPMOST);
+        return 0;
+    }
+    g_api.gameWnd = c.best;
+    g_origProc = (WNDPROC)GetWindowLongPtrW(g_api.gameWnd, GWLP_WNDPROC);
+    SetWindowLongPtrW(g_api.gameWnd, GWLP_WNDPROC, (LONG_PTR)GameWndHook);
+    LoadCore();
+    for (;;) {
+        WaitForSingleObject(g_reloadEvent, INFINITE);
+        UnloadCore();
+        LoadCore();
+    }
+}
+
+BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
+    if (reason == DLL_PROCESS_ATTACH) {
+        DisableThreadLibraryCalls(inst);
+        g_api.version = CDTRAINER_LOADER_API_VERSION;
+        g_api.RunOnMain = RunOnMain;
+        g_api.RequestReload = RequestReload;
+        g_api.winX = 80; g_api.winY = 80;
+        GetModuleFileNameW(inst, g_api.dir, MAX_PATH);
+        wchar_t* slash = wcsrchr(g_api.dir, L'\\');
+        if (slash) slash[1] = 0;
+        wchar_t name[64];
+        swprintf(name, 64, L"Local\\CDTrainerReload_%lu", GetCurrentProcessId());
+        g_reloadEvent = CreateEventW(nullptr, FALSE, FALSE, name);   // auto-reset
+        CloseHandle(CreateThread(nullptr, 0, LoaderThread, nullptr, 0, nullptr));
+    }
+    return TRUE;
+}
