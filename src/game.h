@@ -567,6 +567,22 @@ static bool SlotClear(Obj slot) {
     return c.ok && !hit;
 }
 
+// Reason why a vehicle on the map cannot be moved, or nullptr
+static const char* MoveObstacle(Obj veh, Obj pawn) {
+    bool b[3] = {true, true, true}; Obj trailer = nullptr, truck = nullptr;
+    if (veh == pawn) return "You are sitting in this vehicle";
+    if (!GetBool(veh, "IsHauled", b[0]) || !GetBool(veh, "IsOnTowdolly", b[1]) || !GetBool(veh, "IsWinched", b[2]) || !Get(veh, "Trailer", trailer) || !Get(veh, "TowTruck_New", truck) ||
+        b[0] || b[1] || b[2] || trailer || truck) return "Vehicle is attached to a tow truck or trailer";
+    return nullptr;
+}
+static bool Place(Obj veh, FVector to, FRotator rot, std::string& err) {
+    Obj move = nullptr; if (Get(veh, "VehicleMovementComponent", move) && Alive(move)) Call(move, "StopMovementImmediately").run();
+    Call c(veh, "K2_SetActorLocationAndRotation");
+    c.in("NewLocation", to).in("NewRotation", rot).in("bSweep", false).in("bTeleport", true).run();
+    if (!c.ok) err = c.err;
+    return c.ok;
+}
+
 static Result Teleport(const std::wstring& id, int zone) {
     Result r; World w; Info inf{}; r.kind = Result::FAILED;
     if (!FindWorld(w, r.err)) return r;
@@ -583,10 +599,8 @@ static Result Teleport(const std::wstring& id, int zone) {
         Call l(w.gameMode, "IsVehicleLimitReached"); l.run(); full = !l.ok || l.outBool("Result");
         if (full) return fail("The vehicle limit is reached");
     } else {
-        Get(info, "Vehicle", veh); bool b[3] = {true, true, true}; Obj trailer = nullptr, truck = nullptr;
-        if (veh == pawn) return fail("You are sitting in this vehicle");
-        if (!GetBool(veh, "IsHauled", b[0]) || !GetBool(veh, "IsOnTowdolly", b[1]) || !GetBool(veh, "IsWinched", b[2]) || !Get(veh, "Trailer", trailer) || !Get(veh, "TowTruck_New", truck) ||
-            b[0] || b[1] || b[2] || trailer || truck) return fail("Vehicle is attached to a tow truck or trailer");
+        Get(info, "Vehicle", veh);
+        if (const char* why = MoveObstacle(veh, pawn)) return fail(why);
     }
     FVector to{}; double yaw = 0, z = 0;
     if (zone == ZONE_POSITION) {
@@ -612,15 +626,17 @@ static Result Teleport(const std::wstring& id, int zone) {
         if (!SpaceFree(w, {to.x, to.y, z + 110}, {heavy ? 450.0 : 240.0, heavy ? 130.0 : 95.0, 50}, yaw, ignore)) return fail("Not enough space here");
         to.z += 5;
     } else {
-        const Slot* best = nullptr; bool any = false, loaded = false; auto slots = FindSlots(w, veh);
+        g_track.step(0);
+        const Slot* best = nullptr; bool any = false, loaded = false, known = false; auto slots = FindSlots(w, veh);
         for (auto& s : slots) {
+            known |= s.type == zone;
             if (s.type != zone || s.taken || (heavy && !s.heavy)) continue;
             any = true;
             if (!GroundBelow(w, s.pos, 100, 250, z)) continue;
             loaded = true;
             if (SlotClear(s.obj)) { best = &s; break; }
         }
-        if (!best) return fail(any && !loaded ? "This parking area is not loaded right now. Go closer to it." : "No free space in this area");
+        if (!best) return fail(!known || (any && !loaded) ? "This parking area is not loaded right now. Go closer to it." : "No free space in this area");
         to = best->pos; yaw = best->yaw + 90;                                // same orientation the game uses
         Log("  parking space %s", best->id.c_str());
     }
@@ -631,10 +647,7 @@ static Result Teleport(const std::wstring& id, int zone) {
         veh = c.out<Obj>("SpawnedVehicle");
         if (!Alive(veh)) return fail("The game did not hand out the vehicle");
     } else {
-        Obj move = nullptr; if (Get(veh, "VehicleMovementComponent", move) && Alive(move)) Call(move, "StopMovementImmediately").run();
-        Call c(veh, "K2_SetActorLocationAndRotation");
-        c.in("NewLocation", to).in("NewRotation", FRotator{0, yaw, 0}).in("bSweep", false).in("bTeleport", true).run();
-        if (!c.ok) return fail(c.err.c_str());
+        if (std::string e; !Place(veh, to, FRotator{0, yaw, 0}, e)) return fail(e.c_str());
     }
     FVector now;
     if (!Location(veh, now) || std::hypot(now.x - to.x, now.y - to.y) > 300) return fail("The game did not move the vehicle");
@@ -642,6 +655,121 @@ static Result Teleport(const std::wstring& id, int zone) {
     return r;
 }
 
+// ------------------------------------------------------------------ Photo studio
+// Puts a vehicle into the photo studio, lets the studio take its pictures with the current settings and brings the vehicle back.
+struct Shoot { Weak veh, zone; std::wstring id; FVector pos; FRotator rot; int phase = 0, turn = 0, before = 0; bool moved = false; DWORD since = 0; };
+static Shoot g_shoot;
+enum PhotoState { PHOTO_BUSY, PHOTO_DONE, PHOTO_FAILED };
+
+static int PhotoCount(const std::wstring& id) {
+    Call c(g_track.economy.alive() ? g_track.economy.o : nullptr, "GetPhotoCountForCar");
+    c.in("CarID", FString{id.c_str(), (int)id.size() + 1, (int)id.size() + 1}).run(); int n = c.out<int32_t>("Count"); return c.ok ? n : -1;
+}
+static void DropOldPhotos(const std::wstring& id, int count) {               // removes the first (= older) pictures of a vehicle from the list
+    Obj eco = g_track.economy.alive() ? g_track.economy.o : nullptr, p = eco ? FindProp(ClassOf(eco), "PhotoInfos") : nullptr;
+    if (!p || PropSize(p) != 16) return;
+    FArray& a = *(FArray*)(eco + PropOff(p)); Obj* d = (Obj*)a.data; int to = 0;
+    for (int i = 0; i < a.num; i++) {
+        FString s{};
+        if (count > 0 && Alive(d[i]) && Get(d[i], "CarIndex", s) && Str(s) == id) { count--; continue; }
+        d[to++] = d[i];
+    }
+    a.num = to;
+}
+static bool PlaceInStudio(const World& w, std::string& err) {
+    Obj zone = g_shoot.zone.o, box = nullptr; FRotator zr; double z = 0;
+    if (!Get(zone, "CarZoneBox", box) || !Alive(box) || !Rotation(zone, zr)) { err = "Photo studio not readable"; return false; }
+    Call l(box, "K2_GetComponentLocation"); l.run(); FVector c = l.out<FVector>("ReturnValue");
+    Call e(box, "GetScaledBoxExtent"); e.run(); FVector x = e.out<FVector>("ReturnValue");
+    if (!l.ok || !e.ok) { err = "Photo studio not readable"; return false; }
+    if (!GroundBelow(w, c, 50, 400, z)) { err = "The photo studio is not loaded right now. Go closer to it."; return false; }
+    static const double along[3] = {0, 180, -90}, across[3] = {-90, 90, 0};
+    g_shoot.moved = true;
+    return Place(g_shoot.veh.o, {c.x, c.y, z + 5}, {0, zr.yaw + (x.x > x.y * 1.2 ? along : across)[g_shoot.turn], 0}, err);
+}
+static void PhotoReturn() {
+    std::string e; if (g_shoot.moved && g_shoot.veh.alive()) Place(g_shoot.veh.o, {g_shoot.pos.x, g_shoot.pos.y, g_shoot.pos.z + 3}, g_shoot.rot, e);
+    g_shoot = Shoot();
+}
+static void PhotoAbort() { if (g_shoot.phase == 1) PhotoReturn(); }
+
+static Result PhotoBegin(const std::wstring& id) {
+    Result r; World w; Info inf{}; r.kind = Result::FAILED; g_shoot = Shoot();
+    if (!FindWorld(w, r.err)) return r;
+    if (!FindInfo(w, id, inf)) { r.err = "Vehicle no longer exists"; return r; }
+    r.lock = LockReason(inf);
+    if (r.lock != L_FREE) { r.kind = Result::LOCKED; return r; }
+    auto fail = [&](const char* e) { r.err = e; Log("  photo: %s", e); return r; };
+    if (inf.garage) return fail("Vehicle is in the garage. Teleport it out first");
+    Obj veh = nullptr, pawn = PlayerPawn(w); Get(inf.obj, "Vehicle", veh);
+    if (!pawn || !w.system) return fail("Player not found");
+    if (const char* why = MoveObstacle(veh, pawn)) return fail(why);
+    if (!PresetBool(inf.obj, "CanBeSold")) return fail("The studio does not accept this vehicle");
+    g_track.step(0);
+    if (!g_track.economy.alive()) return fail("Photo studio not readable");
+    FVector me, p; Location(pawn, me); Obj zone = nullptr; double best = 1e18;
+    for (auto& k : g_track.zones) {
+        bool hidden = false; if (!k.alive() || !Location(k.o, p) || (GetBool(k.o, "bHidden", hidden) && hidden)) continue;
+        double d = std::hypot(p.x - me.x, p.y - me.y); if (d < best) { best = d; zone = k.o; }
+    }
+    if (!zone) return fail("The photo studio is not loaded right now. Go closer to it.");
+    bool busy = true, reserved = true, inside = true; Obj in = nullptr, panel = nullptr;
+    if (!GetBool(zone, "isProgress", busy) || !GetBool(zone, "AutomationStationReserved", reserved) || !Get(zone, "VehicleIn", in) || !Get(zone, "PhotoZoneWidget", panel)) return fail("Photo studio not readable");
+    if (in != veh) { Call c(zone, "CheckForObjectsInside"); c.run(); inside = !c.ok || c.outBool("Result"); }
+    if (busy || reserved || Alive(panel) || (in != veh && (in || inside))) return fail("The photo studio is occupied");
+    g_shoot.id = id; g_shoot.veh.set(veh); g_shoot.zone.set(zone); g_shoot.since = GetTickCount(); double z;
+    if (!Location(veh, g_shoot.pos) || !Rotation(veh, g_shoot.rot)) return fail("The game did not move the vehicle");
+    if (in != veh) {
+        if (!GroundBelow(w, g_shoot.pos, 100, 400, z)) return fail("The vehicle is too far away. Go closer to it");
+        std::string e; if (!PlaceInStudio(w, e)) { PhotoReturn(); return fail(e.c_str()); }
+    }
+    g_shoot.phase = 1; r.kind = Result::DONE; return r;
+}
+static PhotoState PhotoStep(std::string& err) {
+    Shoot& s = g_shoot; World w; DWORD age = GetTickCount() - s.since;
+    auto fail = [&](const char* e) { err = e; Log("  photo: %s", e); PhotoReturn(); return PHOTO_FAILED; };
+    if (!s.phase || !FindWorld(w, err) || !s.veh.alive() || !s.zone.alive()) return fail("The photo studio is not loaded right now. Go closer to it.");
+    bool busy = false; Obj in = nullptr; GetBool(s.zone.o, "isProgress", busy); Get(s.zone.o, "VehicleIn", in);
+    if (s.phase == 1) {
+        if (busy) return fail("The photo studio is occupied");
+        if (in == s.veh.o && age > 1500) {                                   // settled and accepted by the studio
+            Obj pawn = PlayerPawn(w); if (s.veh.o == pawn) return fail("You are sitting in this vehicle");
+            s.before = PhotoCount(s.id);
+            Call c(s.zone.o, "AutomationStartTask"); c.run(); busy = false; GetBool(s.zone.o, "isProgress", busy);
+            if (!c.ok || !busy) return fail("The studio did not start");
+            s.phase = 2; s.since = GetTickCount(); Log("  studio started, %d pictures before", s.before);
+        } else if (age > 3500) {
+            if (!s.moved || ++s.turn > 2) return fail("The vehicle does not fit into the studio");
+            if (!PlaceInStudio(w, err)) return fail(std::string(err).c_str());
+            s.since = GetTickCount();
+        }
+        return PHOTO_BUSY;
+    }
+    if (busy) return age > 45000 ? fail("The studio did not finish") : PHOTO_BUSY;
+    int now = PhotoCount(s.id);
+    if (now <= s.before) return fail("The studio took no pictures");
+    DropOldPhotos(s.id, s.before); Log("  %d new pictures", now - s.before);
+    PhotoReturn(); return PHOTO_DONE;
+}
+
+// Elements of a TArray of structs; the position of FArrayProperty::Inner differs between engine builds
+static Obj ArrayStruct(Obj prop, int& size) {
+    for (int off : {0, 8}) {
+        Obj in = at<Obj>(prop, g_ext + off);
+        if ((uintptr_t)in < 0x10000 || ((uintptr_t)in & 7) || !Readable(in, g_ext + 8) || at<uint32_t>(in, P_NAME) != at<uint32_t>(prop, P_NAME)) continue;
+        size = PropSize(in); return at<Obj>(in, g_ext);
+    }
+    return nullptr;
+}
+struct Rows {
+    uint8_t* data = nullptr; int num = 0, size = 0; Obj type = nullptr;
+    Rows(Obj prop, uint8_t* base) {
+        if (!prop || PropSize(prop) != 16) return;
+        type = ArrayStruct(prop, size); FArray& a = *(FArray*)(base + PropOff(prop));
+        if (type && size > 0 && a.data && a.num < 10000) { data = a.data; num = a.num; }
+    }
+    template <class T> T* field(int row, const char* name) { Obj p = FindProp(type, name, true); return p && PropSize(p) == (int)sizeof(T) ? (T*)(data + (size_t)row * size + PropOff(p)) : nullptr; }
+};
 // ------------------------------------------------------------------ Regular check (a few times per second)
 struct PollIn { bool odometer = false, live = false; std::vector<std::wstring> pending; };
 struct PollOut { bool ok = false; std::wstring current; std::vector<std::wstring> onMap; bool odometerActive = false, fresh = false; Snapshot snap; };
@@ -690,11 +818,18 @@ static void Diagnose(FILE* f) {
     bool ok = FindWorld(w, err);
     fprintf(f, "Module %p  objects %p  names %p  ProcessEvent %p  layout 0x%x\n", (void*)GetModuleHandleW(nullptr), (void*)g_objs, (void*)g_names, (void*)g_processEvent, (unsigned)g_ext);
     if (!ok) { fprintf(f, "ERROR: %s\n", err.c_str()); fflush(f); return; }
-    Obj pawn = PlayerPawn(w);
+    Obj pawn = PlayerPawn(w); g_track.step(0);
     fprintf(f, "Objects %d, game mode %s, garage %d, tuning DLC %d, language %s, player %s\n", NumObjs(), NameStr(NameOf(w.gameMode)).c_str(), w.garage != nullptr,
             HasTuningDlc(w), A(GameLanguage()).c_str(), pawn ? NameStr(NameOf(ClassOf(pawn))).c_str() : "-"); fflush(f);
     for (auto& s : FindSlots(w)) fprintf(f, "Parking area %d order %d id %s at %.0f %.0f %.0f yaw %.0f heavy %d taken %d\n", s.type, s.order, s.id.c_str(), s.pos.x, s.pos.y, s.pos.z, s.yaw, s.heavy, s.taken);
-    fflush(f);
+    for (auto& k : g_track.zones) {
+        bool busy = false, res = false; Obj in = nullptr, box = nullptr; FVector p; FRotator q; GetBool(k.o, "isProgress", busy); GetBool(k.o, "AutomationStationReserved", res); Get(k.o, "VehicleIn", in); Location(k.o, p); Rotation(k.o, q);
+        Get(k.o, "CarZoneBox", box); Call e(box, "GetScaledBoxExtent"); e.run(); FVector x = e.out<FVector>("ReturnValue"); Call s(k.o, "AutomationStartTask");
+        fprintf(f, "Photo studio at %.0f %.0f %.0f yaw %.0f box %.0f %.0f %.0f busy %d reserved %d vehicle %d start %s\n", p.x, p.y, p.z, q.yaw, x.x, x.y, x.z, busy, res, in != nullptr, s.ok ? "ok" : s.err.c_str());
+    }
+    Obj on = nullptr; Get(w.gameMode, "BPC_OnlineNegotiations", on);
+    if (Alive(on)) for (const char* n : {"OnlinePurchaseNegotiations", "OnlineSellingNegotiations"}) { Rows q(FindProp(ClassOf(on), n), on); fprintf(f, "%s: %d, layout %s\n", n, q.num, q.type ? "ok" : "unknown"); }
+    fprintf(f, "Economy %d\n", g_track.economy.alive()); fflush(f);
     std::vector<Info> infos; FindInfos(w, infos);
     fprintf(f, "Vehicles in total %d\n", (int)infos.size()); fflush(f);
     bool checked = false;

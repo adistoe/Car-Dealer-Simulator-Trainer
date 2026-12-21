@@ -27,6 +27,7 @@ static double g_valueChange;
 static std::map<std::wstring, std::wstring> g_result;
 static bool g_filling, g_busy, g_first = true;
 static int g_zone = -1;                                       // running teleport job: target area, otherwise -1
+static bool g_photo, g_shooting;                              // running photo job; a vehicle is in the studio right now
 static DWORD g_live, g_resultAt;                              // time of the last automatic update / last finished job
 static std::vector<int> g_zones;                              // areas in the order of the drop-down list
 
@@ -38,7 +39,7 @@ static std::vector<std::wstring> g_scoreIds;                  // vehicles for th
 static DWORD g_nextPoll;
 
 static const UINT WM_TRAINER_STOP = WM_APP + 0x3B0;
-enum { ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO };
+enum { ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_PHOTO, ID_TALK };
 enum { TM_STEP = 1, TM_AFTER, TM_POLL };
 static const int COLUMNS = 14;
 
@@ -206,7 +207,7 @@ static void ApplyLanguage() {
 // ---------------------------------------------------------------- Jobs
 static void Busy(bool b) {
     g_busy = b;
-    for (int id : {ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_CURRENT, ID_LANG}) EnableWindow(GetDlgItem(g_wnd, id), !b);
+    for (int id : {ID_PHOTO, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_CURRENT, ID_LANG}) EnableWindow(GetDlgItem(g_wnd, id), !b);
     EnableWindow(GetDlgItem(g_wnd, ID_CANCEL_JOB), b);
     ShowWindow(hBar, b ? SW_SHOW : SW_HIDE);
 }
@@ -238,7 +239,7 @@ static void Start(Target target) {
         if (a != IDOK) return;
         g_queue = q;
     }
-    g_zone = -1; g_opt = o; g_total = (int)g_queue.size(); g_changed = g_skipped = g_failed = 0; g_valueChange = 0; g_result.clear(); g_scoreIds.clear();
+    g_zone = -1; g_photo = false; g_opt = o; g_total = (int)g_queue.size(); g_changed = g_skipped = g_failed = 0; g_valueChange = 0; g_result.clear(); g_scoreIds.clear();
     Log("Start: %d vehicles, parts mode %d, wash %d body %d repair %d plates %d fuel %d mileage %d", g_total, o.parts, o.wash, o.body, o.repair, o.plates, o.fuel, o.mileage);
     SendMessageW(hBar, PBM_SETRANGE32, 0, g_total); SendMessageW(hBar, PBM_SETPOS, 0, 0);
     Busy(true); KillTimer(g_wnd, TM_AFTER); SetTimer(g_wnd, TM_STEP, 50, nullptr);
@@ -256,12 +257,32 @@ static void StartTeleport() {
     SendMessageW(hBar, PBM_SETRANGE32, 0, g_total); SendMessageW(hBar, PBM_SETPOS, 0, 0);
     Busy(true); KillTimer(g_wnd, TM_AFTER); SetTimer(g_wnd, TM_STEP, 50, nullptr);
 }
+static void StartPhotos() {
+    std::set<std::wstring> sel = Checked();
+    if (!Refresh(true)) return;
+    g_queue.clear();
+    for (auto& c : g_snap.cars) if (c.lock == game::L_FREE && sel.count(c.id)) g_queue.push_back(c.id);
+    if (g_queue.empty()) { Status(T(L"Tick at least one vehicle on the left.")); return; }
+    g_zone = -1; g_photo = true; g_shooting = false; g_total = (int)g_queue.size(); g_changed = g_skipped = g_failed = 0; g_result.clear(); g_scoreIds.clear();
+    Log("Photos: %d vehicles", g_total);
+    SendMessageW(hBar, PBM_SETRANGE32, 0, g_total); SendMessageW(hBar, PBM_SETPOS, 0, 0);
+    Busy(true); KillTimer(g_wnd, TM_AFTER); SetTimer(g_wnd, TM_STEP, 50, nullptr);
+}
+static std::wstring FirstProblem(const wchar_t* prefix) {
+    std::wstring p = T(prefix); for (auto& r : g_result) if (r.second.find(p) == 0) { std::wstring s = L" " + NameById(r.first) + L": " + r.second.substr(p.size()); return s.back() == L'.' ? s : s + L"."; }
+    return L"";
+}
 static void Finish(const wchar_t* head) {
+    if (g_photo && g_shooting) { g_queue.clear(); Status(T(L"Cancelled. The current pictures are finished first \u2026")); return; }
+    g_resultAt = GetTickCount() | 1;
     KillTimer(g_wnd, TM_STEP); g_queue.clear(); Busy(false);
     Refresh(true);
+    if (g_photo) {
+        Status(T(L"{0}: {1} vehicles photographed, {2} not.", {T(head), std::to_wstring(g_changed), std::to_wstring(g_failed)}) + FirstProblem(L"no photos: "));
+        g_photo = false; SetTimer(g_wnd, TM_AFTER, 3000, nullptr); return;
+    }
     if (g_zone >= 0) {
-        std::wstring why; for (auto& r : g_result) if (g_failed && r.second.find(T(L"not moved: ")) == 0) why = L" " + NameById(r.first) + L": " + r.second.substr(T(L"not moved: ").size()) + L".";
-        Status(T(L"{0}: {1} vehicles teleported, {2} not moved.", {T(head), std::to_wstring(g_changed), std::to_wstring(g_failed + g_skipped)}) + why);
+        Status(T(L"{0}: {1} vehicles teleported, {2} not moved.", {T(head), std::to_wstring(g_changed), std::to_wstring(g_failed + g_skipped)}) + FirstProblem(L"not moved: "));
         g_zone = -1; SetTimer(g_wnd, TM_AFTER, 3000, nullptr); return;
     }
     Status(T(L"{0}: {1} edited, {2} unchanged or locked, {3} with errors. Value change: {4}. The game updates the paint after a few seconds.",
@@ -280,11 +301,29 @@ static std::wstring ResultText(const game::Result& r) {
 }
 static void Step() {
     KillTimer(g_wnd, TM_STEP);
+    static std::wstring shot;                                 // vehicle in the photo studio
+    auto photoResult = [&](bool ok, const std::wstring& why) {
+        (ok ? g_changed : g_failed)++; g_shooting = false; g_result[shot] = ok ? T(L"photographed") : T(L"no photos: ") + why;
+        SendMessageW(hBar, PBM_SETPOS, g_total - g_queue.size(), 0); SetTimer(g_wnd, TM_STEP, 1200, nullptr);
+    };
+    if (g_photo && g_shooting) {
+        game::PhotoState st = game::PHOTO_FAILED; std::string err;
+        if (!RunOnMain([&] { st = game::PhotoStep(err); })) { SetTimer(g_wnd, TM_STEP, 1000, nullptr); return; }
+        if (st == game::PHOTO_BUSY) SetTimer(g_wnd, TM_STEP, 250, nullptr); else photoResult(st == game::PHOTO_DONE, T(game::W(err)));
+        return;
+    }
     if (g_queue.empty()) { Finish(L"Finished"); return; }
     std::wstring id = g_queue.front(), name = NameById(id); g_queue.pop_front();
     Status(T(L"Working on {0} ({1} of {2}) \u2026", {name, std::to_wstring(g_total - g_queue.size()), std::to_wstring(g_total)}));
     Log("%s [%s]", game::A(name).c_str(), game::A(id).c_str());
     game::Result r;
+    if (g_photo) {
+        shot = id;
+        if (!RunOnMain([&] { r = game::PhotoBegin(id); })) { g_failed++; Finish(L"Cancelled, the game is not responding"); return; }
+        if (r.kind == game::Result::DONE) { g_shooting = true; SetTimer(g_wnd, TM_STEP, 250, nullptr); }
+        else photoResult(false, T(game::W(r.kind == game::Result::LOCKED ? game::LockText(r.lock) : r.err)));
+        return;
+    }
     if (g_zone >= 0) {
         int zone = g_zone;
         if (!RunOnMain([&] { r = game::Teleport(id, zone); })) { g_failed++; Finish(L"Cancelled, the game is not responding"); return; }
@@ -368,9 +407,10 @@ static void CreateControls() {
     TCtl(L"STATIC", L"Parts:", SS_LEFT, 512, 422, 224, 18, 0);
     hParts = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 512, 442, 224, 200, ID_PARTS);
 
-    TCtl(L"BUTTON", L"Teleport", BS_GROUPBOX, 760, 398, 470, 100, 0);
+    TCtl(L"BUTTON", L"Teleport and photo studio", BS_GROUPBOX, 760, 398, 470, 100, 0);
     hZone = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 774, 422, 442, 240, ID_ZONE);
     TCtl(L"BUTTON", L"Teleport ticked", BS_PUSHBUTTON | WS_TABSTOP, 774, 456, 200, 30, ID_TELEPORT);
+    TCtl(L"BUTTON", L"Photograph ticked", BS_PUSHBUTTON | WS_TABSTOP, 984, 456, 232, 30, ID_PHOTO);
 
     TCtl(L"BUTTON", L"Repair ticked", BS_DEFPUSHBUTTON | WS_TABSTOP, 10, 508, 170, 34, ID_SEL);
     TCtl(L"BUTTON", L"Repair all", BS_PUSHBUTTON | WS_TABSTOP, 188, 508, 150, 34, ID_ALL);
@@ -441,6 +481,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         case ID_ALL: Start(ALL); break;
         case ID_CURRENT: Start(CURRENT); break;
         case ID_TELEPORT: StartTeleport(); break;
+        case ID_PHOTO: StartPhotos(); break;
         case ID_ZONE:
             if (HIWORD(wp) == CBN_SELCHANGE) { int i = (int)SendMessageW(hZone, CB_GETCURSEL, 0, 0); if (i >= 0 && i < (int)g_zones.size()) IniSet(L"TeleportTarget", std::to_wstring(g_zones[i])); }
             break;
@@ -456,6 +497,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         }
         return 0;
     case WM_TRAINER_STOP: {
+        if (g_shooting) RunOnMain([] { game::PhotoAbort(); }, 2000);
         RECT r; if (!IsIconic(h) && GetWindowRect(h, &r)) { g_api->winX = r.left; g_api->winY = r.top; }
         DestroyWindow(h); return 0;
     }
