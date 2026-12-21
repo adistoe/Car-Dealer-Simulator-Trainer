@@ -1,0 +1,56 @@
+Car Dealer Simulator - Vehicle Trainer (v0.2.0)
+===========================================
+
+How to start
+------------
+1. Put CDTrainer.exe, CDTrainerLoader.dll and CDTrainerCore.dll in the same folder.
+2. Start the game, load your save and save once manually.
+3. Start CDTrainer.exe. The window lists your own vehicles, the nearest ones first.
+
+Buttons
+-------
+- "Ticked to 100 %", "All to 100 %", "Current/last vehicle to 100 %": washes, repairs
+  and replaces plates according to the check boxes. "All" leaves out the tow truck and
+  the tow transporter; tick them if you want to include them.
+- "Parts": keep existing parts or install stock, sport or race parts. Replaced parts
+  are not returned to storage. Sport and race parts need the tuning DLC.
+- "Unlimited odometer rollback": while this is on, the wear needle of the odometer tool
+  stays at zero, so you can turn the mileage back as often as you like. It takes effect
+  as soon as you open the odometer tool on a vehicle.
+- Language: as in the game, English or German. Other game languages show English.
+
+Columns
+-------
+- Condition: everything this mod can fix. 100 % means nothing is left to do.
+- Game rating: the game's own score. It also counts mileage and photos, so it usually
+  stays below 100 %.
+- Value: the game's current vehicle value.
+
+Underground garage
+------------------
+Parts, fluids and plates are repaired while the vehicle is parked. The paint cannot be
+changed there. The mod remembers the vehicle and finishes it a few seconds after you
+drive it out. The trainer has to be running at that moment.
+
+Never touched
+-------------
+- Vehicles that are for sale
+- Vehicles you do not own and customer vehicles
+- Vehicles on the lift, in workshop zones or used by workers
+This is checked again right before every change. If the status cannot be read, the
+vehicle stays locked. The odometer option also ignores vehicles that are for sale.
+
+Updating without restarting the game
+------------------------------------
+Copy the new CDTrainerCore.dll over the old one and click "Reload" (or start
+CDTrainer.exe again). Only a new CDTrainerLoader.dll needs a game restart.
+
+Good to know
+------------
+- No files in the game folder are changed. Vehicle changes become part of your save the
+  next time the game saves.
+- An antivirus program may report the trainer because it attaches to the game.
+- Settings are stored in CDTrainer.ini.
+- If something does not work, click "Diagnostics" and send CDTrainer-Diagnostics.txt
+  and CDTrainer.log.
+- The source code is in the "source" folder (build.sh, MinGW-w64).
