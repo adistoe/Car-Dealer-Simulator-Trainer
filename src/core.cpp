@@ -27,6 +27,7 @@ static double g_valueChange;
 static std::map<std::wstring, std::wstring> g_result;
 static bool g_filling, g_busy, g_first = true;
 static int g_zone = -1;                                       // running teleport job: target area, otherwise -1
+static DWORD g_live, g_resultAt;                              // time of the last automatic update / last finished job
 static std::vector<int> g_zones;                              // areas in the order of the drop-down list
 
 static std::wstring g_lastId;                                 // vehicle the player sits in or sat in last
@@ -106,24 +107,29 @@ static std::wstring StateText(const game::Car& c) {
     if (c.garage) return T(L"garage \u2013 ready");
     return T(c.service ? L"service vehicle \u2013 only when ticked" : L"ready");
 }
+static void RowText(const game::Car& c, std::wstring (&cols)[COLUMNS]) {
+    std::wstring kit = !c.slots ? L"?" : c.race == c.slots ? L"Race" : c.sport == c.slots ? L"Sport" : T(!c.race && !c.sport ? L"stock" : L"mixed");
+    std::wstring t[COLUMNS] = {c.name, std::to_wstring(c.year), c.dist < 0 ? L"\u2013" : Num(c.dist) + L" m", Pct(c.condition), Pct(c.paint), Pct(c.body), Pct(c.parts), kit,
+                               T(c.plate ? L"new" : L"old"), Pct(c.fuel), Num(c.km), Num(c.value), Pct(c.rating), StateText(c)};
+    for (int k = 0; k < COLUMNS; k++) cols[k].swap(t[k]);
+}
+// Shows g_snap. Rows are reused and only changed cells are written, so nothing flickers.
 static void Fill(const std::set<std::wstring>& keep) {
     g_filling = true;
-    int top = ListView_GetTopIndex(hList);
-    SendMessageW(hList, WM_SETREDRAW, FALSE, 0);
-    ListView_DeleteAllItems(hList);
-    for (int i = 0; i < (int)g_snap.cars.size(); i++) {
-        const game::Car& c = g_snap.cars[i];
-        std::wstring kit = !c.slots ? L"?" : c.race == c.slots ? L"Race" : c.sport == c.slots ? L"Sport" : T(!c.race && !c.sport ? L"stock" : L"mixed");
-        std::wstring cols[COLUMNS] = {c.name, std::to_wstring(c.year), c.dist < 0 ? L"\u2013" : Num(c.dist) + L" m", Pct(c.condition), Pct(c.paint), Pct(c.body), Pct(c.parts), kit,
-                                      T(c.plate ? L"new" : L"old"), Pct(c.fuel), Num(c.km), Num(c.value), Pct(c.rating), StateText(c)};
-        LVITEMW it{}; it.mask = LVIF_TEXT; it.iItem = i; it.pszText = (wchar_t*)cols[0].c_str();
-        ListView_InsertItem(hList, &it);
-        for (int k = 1; k < COLUMNS; k++) ListView_SetItemText(hList, i, k, (wchar_t*)cols[k].c_str());
-        if (c.lock == game::L_FREE && keep.count(c.id)) ListView_SetCheckState(hList, i, TRUE);
+    int n = (int)g_snap.cars.size(), have = ListView_GetItemCount(hList);
+    while (have > n) ListView_DeleteItem(hList, --have);
+    for (int i = 0; i < n; i++) {
+        const game::Car& c = g_snap.cars[i]; std::wstring cols[COLUMNS]; RowText(c, cols);
+        if (i >= have) { LVITEMW it{}; it.mask = LVIF_TEXT; it.iItem = i; it.pszText = (wchar_t*)L""; ListView_InsertItem(hList, &it); }
+        for (int k = 0; k < COLUMNS; k++) {
+            wchar_t old[256] = L""; ListView_GetItemText(hList, i, k, old, 256);
+            if (cols[k] != old) ListView_SetItemText(hList, i, k, (wchar_t*)cols[k].c_str());
+        }
+        BOOL on = c.lock == game::L_FREE && keep.count(c.id);
+        if (!!ListView_GetCheckState(hList, i) != !!on) ListView_SetCheckState(hList, i, on);
+        LPARAM lock = c.lock != game::L_FREE; LVITEMW it{}; it.mask = LVIF_PARAM; it.iItem = i; ListView_GetItem(hList, &it);
+        if (it.lParam != lock) { it.lParam = lock; ListView_SetItem(hList, &it); ListView_RedrawItems(hList, i, i); }
     }
-    if (top > 0 && !g_snap.cars.empty()) { ListView_EnsureVisible(hList, (int)g_snap.cars.size() - 1, FALSE); ListView_EnsureVisible(hList, top, FALSE); }
-    SendMessageW(hList, WM_SETREDRAW, TRUE, 0);
-    InvalidateRect(hList, nullptr, TRUE);
     g_filling = false;
 }
 static std::wstring ZoneName(int z) {
@@ -131,22 +137,26 @@ static std::wstring ZoneName(int z) {
              : z == game::ZONE_TUNING ? L"Tuning garage parking" : L"My position (next to the driver's door)");
 }
 static void FillZones() {
+    if (SendMessageW(hZone, CB_GETDROPPEDSTATE, 0, 0)) return;
+    static std::vector<std::wstring> shown; std::vector<std::wstring> names;
     int sel = (int)SendMessageW(hZone, CB_GETCURSEL, 0, 0), keep = sel >= 0 && sel < (int)g_zones.size() ? g_zones[sel] : IniInt(L"TeleportTarget", 0);
-    g_zones = {game::ZONE_POSITION}; for (auto& a : g_snap.areas) g_zones.push_back(a.type);
-    SendMessageW(hZone, CB_RESETCONTENT, 0, 0); int now = 0;
-    for (size_t i = 0; i < g_zones.size(); i++) {
-        std::wstring n = ZoneName(g_zones[i]);
-        if (i) n += L" \u2013 " + T(L"{0} of {1} free", {std::to_wstring(g_snap.areas[i - 1].free), std::to_wstring(g_snap.areas[i - 1].total)});
-        SendMessageW(hZone, CB_ADDSTRING, 0, (LPARAM)n.c_str());
-        if (g_zones[i] == keep) now = (int)i;
+    std::vector<int> zones{game::ZONE_POSITION}; for (auto& a : g_snap.areas) zones.push_back(a.type);
+    for (size_t i = 0; i < zones.size(); i++) {
+        std::wstring n = ZoneName(zones[i]);
+        if (i) { auto& a = g_snap.areas[i - 1]; n += L" \u2013 " + (a.total ? T(L"{0} of {1} free", {std::to_wstring(a.free), std::to_wstring(a.total)}) : T(L"too far away")); }
+        names.push_back(n);
     }
+    if (names == shown && sel >= 0) return;
+    shown = names; g_zones = zones; int now = 0;
+    SendMessageW(hZone, CB_RESETCONTENT, 0, 0);
+    for (size_t i = 0; i < zones.size(); i++) { SendMessageW(hZone, CB_ADDSTRING, 0, (LPARAM)names[i].c_str()); if (zones[i] == keep) now = (int)i; }
     SendMessageW(hZone, CB_SETCURSEL, now, 0);
 }
 static bool Refresh(bool quiet = false) {
     std::set<std::wstring> keep = Checked();
     game::Snapshot s;
     if (!RunOnMain([&] { s = game::TakeSnapshot(); })) { Status(T(L"The game is not responding right now (loading?). Try again in a moment.")); return false; }
-    g_snap = s;
+    g_snap = s; g_live = GetTickCount();
     Fill(keep); FillZones(); ShowCurrent();
     if (!s.err.empty()) { Log("%s", s.err.c_str()); Status(T(game::W(s.err))); return false; }
     int free = 0, garage = 0;
@@ -154,6 +164,20 @@ static bool Refresh(bool quiet = false) {
     if (!quiet) Status(T(L"{0} own vehicles, {1} of them editable ({2} in the garage).", {std::to_wstring(g_snap.cars.size()), std::to_wstring(free), std::to_wstring(garage)}) +
                        (s.dlc ? L"" : T(L" Sport and race parts are not available without the tuning DLC.")));
     return true;
+}
+
+// New data from the running game. The order stays as it is while the mouse is over the list.
+static void LiveUpdate(game::Snapshot& s) {
+    if (!s.err.empty()) return;
+    std::set<std::wstring> keep = Checked();
+    if (g_resultAt && GetTickCount() - g_resultAt > 60000) { g_result.clear(); g_resultAt = 0; }
+    POINT p; RECT r; GetCursorPos(&p); GetWindowRect(hList, &r);
+    if (PtInRect(&r, p) && GetForegroundWindow() == g_wnd) {
+        std::map<std::wstring, int> at; for (size_t i = 0; i < g_snap.cars.size(); i++) at[g_snap.cars[i].id] = (int)i;
+        auto pos = [&](const game::Car& c) { auto f = at.find(c.id); return f == at.end() ? 1 << 30 : f->second; };
+        std::stable_sort(s.cars.begin(), s.cars.end(), [&](const game::Car& a, const game::Car& b) { return pos(a) < pos(b); });
+    }
+    g_snap = s; Fill(keep); FillZones(); ShowCurrent();
 }
 
 // ---------------------------------------------------------------- Language
@@ -167,6 +191,7 @@ static void ApplyLanguage() {
     for (auto& t : g_texts) SetWindowTextW(t.first, T(t.second).c_str());
     static const wchar_t* cols[COLUMNS] = {L"Vehicle", L"Year", L"Distance", L"Condition", L"Paint", L"Body", L"Technical", L"Parts", L"Plates", L"Fuel", L"km", L"Value", L"Game rating", L"Status"};
     for (int i = 0; i < COLUMNS; i++) { std::wstring t = T(cols[i]); LVCOLUMNW c{}; c.mask = LVCF_TEXT; c.pszText = (wchar_t*)t.c_str(); ListView_SetColumn(hList, i, &c); }
+    RedrawWindow(hList, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
     int p = (int)SendMessageW(hParts, CB_GETCURSEL, 0, 0);
     SendMessageW(hParts, CB_RESETCONTENT, 0, 0);
     for (const wchar_t* t : {L"Keep existing parts", L"Stock parts", L"Sport parts", L"Race parts"}) SendMessageW(hParts, CB_ADDSTRING, 0, (LPARAM)T(t).c_str());
@@ -285,8 +310,10 @@ static void Poll() {
     DWORD now = GetTickCount();
     if (g_busy || (int)(now - g_nextPoll) < 0) return;
     game::PollIn in; in.odometer = IsOn(hOdo); for (auto& p : g_pending) in.pending.push_back(p.first);
+    in.live = !IsIconic(g_wnd) && now - g_live > 2000;
     game::PollOut r;
     if (!RunOnMain([&] { r = game::Poll(in); }, 500) || !r.ok) { g_nextPoll = GetTickCount() + 5000; return; }   // main menu or loading: check less often
+    if (r.fresh) { g_live = GetTickCount(); LiveUpdate(r.snap); }
     bool sitting = !r.current.empty();
     if (sitting && r.current != g_lastId) {
         g_lastId = r.current; IniSet(L"LastVehicle", g_lastId);
@@ -329,7 +356,7 @@ static void CreateControls() {
     hList = Ctl(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SHOWSELALWAYS | LVS_SINGLESEL | WS_TABSTOP, 10, 10, 1220, 380, ID_LIST, WS_EX_CLIENTEDGE);
     ListView_SetExtendedListViewStyle(hList, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_DOUBLEBUFFER);
     static const int widths[COLUMNS] = {180, 58, 76, 72, 52, 74, 76, 62, 54, 52, 62, 72, 86, 244};
-    for (int i = 0; i < COLUMNS; i++) { LVCOLUMNW c{}; c.mask = LVCF_WIDTH; c.cx = widths[i]; ListView_InsertColumn(hList, i, &c); }
+    for (int i = 0; i < COLUMNS; i++) { LVCOLUMNW c{}; c.mask = LVCF_WIDTH | LVCF_TEXT; c.pszText = (wchar_t*)L" "; c.cx = widths[i]; ListView_InsertColumn(hList, i, &c); }
 
     TCtl(L"BUTTON", L"What should be done?", BS_GROUPBOX, 10, 398, 740, 100, 0);
     hWash = TCtl(L"BUTTON", L"Wash and polish", BS_AUTOCHECKBOX | WS_TABSTOP, 24, 420, 200, 20, ID_CHECK);
@@ -350,7 +377,6 @@ static void CreateControls() {
     TCtl(L"BUTTON", L"Repair current/last vehicle", BS_PUSHBUTTON | WS_TABSTOP, 346, 508, 264, 34, ID_CURRENT);
     TCtl(L"BUTTON", L"Cancel", BS_PUSHBUTTON | WS_TABSTOP | WS_DISABLED, 618, 508, 100, 34, ID_CANCEL_JOB);
     hBar = Ctl(PROGRESS_CLASSW, L"", 0, 726, 517, 166, 16, 0); ShowWindow(hBar, SW_HIDE);
-    TCtl(L"BUTTON", L"Refresh", BS_PUSHBUTTON | WS_TABSTOP, 900, 508, 110, 34, ID_REFRESH);
     TCtl(L"BUTTON", L"Diagnostics", BS_PUSHBUTTON | WS_TABSTOP, 1016, 508, 104, 34, ID_DIAG);
     TCtl(L"BUTTON", L"Reload", BS_PUSHBUTTON | WS_TABSTOP, 1126, 508, 104, 34, ID_RELOAD);
 

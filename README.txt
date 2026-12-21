@@ -5,7 +5,8 @@ How to start
 ------------
 1. Put CDTrainer.exe, CDTrainerLoader.dll and CDTrainerCore.dll in the same folder.
 2. Start the game, load your save and save once manually.
-3. Start CDTrainer.exe. The window lists your own vehicles, the nearest ones first.
+3. Start CDTrainer.exe. The window lists your own vehicles, the nearest ones first,
+   and keeps itself up to date.
 
 Buttons
 -------

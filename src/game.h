@@ -5,6 +5,7 @@
 #include "png.h"
 #include <algorithm>
 #include <cmath>
+#include <unordered_map>
 
 namespace game {
 using namespace ue;
@@ -274,25 +275,67 @@ static Obj PlayerPawn(const World& w) {
     return c.ok && Alive(pawn) ? pawn : nullptr;
 }
 
-static void CountAreas(const World& w, std::vector<Area>& out);
-static Snapshot TakeSnapshot() {
-    Snapshot r; World w;
-    if (!FindWorld(w, r.err)) return r;
-    r.dlc = HasTuningDlc(w);
-    FVector pos; Obj pawn = PlayerPawn(w); bool havePos = pawn && Location(pawn, pos);
-    std::vector<Info> infos;
-    if (!FindInfos(w, infos)) { r.err = "Vehicle list not readable"; return r; }
-    for (auto& i : infos) {
-        bool owned = false; GetBool(i.obj, "PlayerOwned", owned);
-        if (owned) r.cars.push_back(Describe(w, i, havePos ? &pos : nullptr));      // market offers are not listed at all
+// ------------------------------------------------------------------ Objects that are not reachable through the game mode
+// Parking spaces, the photo studio and the economy system are found by walking through the engine's object list.
+// The world is streamed, so this is repeated in small portions while the game is running.
+struct Tracker {
+    std::vector<Weak> slots, zones; Weak economy;
+    std::unordered_map<Obj, int> kinds; int next = 0; bool complete = false;
+    static void add(std::vector<Weak>& v, Obj o) { for (auto& x : v) if (x.o == o && x.alive()) return; Weak k; k.set(o); v.push_back(k); }
+    static void prune(std::vector<Weak>& v) { v.erase(std::remove_if(v.begin(), v.end(), [](const Weak& x) { return !x.alive(); }), v.end()); }
+    void step(ULONGLONG budgetUs) {                                          // 0 = the whole list at once
+        LARGE_INTEGER f, t0, t; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t0);
+        if (!budgetUs) next = 0;
+        if (!next) { kinds.clear(); prune(slots); prune(zones); }
+        int n = NumObjs();
+        for (; next < n; next++) {
+            if (budgetUs && !(next & 1023)) { QueryPerformanceCounter(&t); if ((ULONGLONG)(t.QuadPart - t0.QuadPart) * 1000000 / f.QuadPart > budgetUs) { next++; return; } }
+            uint8_t* it = ItemAt(next); if (!ItemAlive(it)) continue;
+            Obj o = *(Obj*)it, c = ClassOf(o);
+            if (!c || (at<uint32_t>(o, O_FLAGS) & 0x30)) continue;           // class default objects and templates
+            auto k = kinds.find(c);
+            int kind = k != kinds.end() ? k->second : (kinds[c] = IsAName(o, "BP_ParkingSlot_Automation_C") ? 1 : IsAName(o, "BP_PhotoZone_C") ? 2 : IsAName(o, "BP_EconomySystem_C") ? 3 : 0);
+            if (kind == 1) add(slots, o); else if (kind == 2) add(zones, o); else if (kind == 3) economy.set(o);
+        }
+        next = 0; complete = true;
     }
-    CountAreas(w, r.areas);
+    void ensure() { if (!complete) step(0); }
+};
+static Tracker g_track;
+
+static void CountAreas(const World& w, std::vector<Area>& out);
+static void SortCars(std::vector<Car>& cars) {
     auto rank = [](const Car& c) { return c.lock != L_FREE ? 3 : c.service ? 2 : c.garage ? 1 : 0; };
-    std::stable_sort(r.cars.begin(), r.cars.end(), [&](const Car& a, const Car& b) {
+    std::stable_sort(cars.begin(), cars.end(), [&](const Car& a, const Car& b) {
         if (rank(a) != rank(b)) return rank(a) < rank(b);
         double x = a.dist < 0 ? 1e18 : a.dist, y = b.dist < 0 ? 1e18 : b.dist; return x < y; });
-    return r;
 }
+// Reads all own vehicles. With a time budget only a part is done per call, so the game does not stutter; done tells when it is complete.
+struct Reader {
+    Snapshot snap; std::vector<std::pair<Weak, bool>> todo; size_t next = 0; bool running = false;
+    bool step(ULONGLONG budgetUs) {
+        World w; LARGE_INTEGER f, t0, t; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t0);
+        if (!FindWorld(w, snap.err)) { std::string e = snap.err; snap = Snapshot(); snap.err = e; running = false; return true; }
+        if (!running) {
+            snap = Snapshot(); todo.clear(); next = 0; running = true;
+            snap.dlc = HasTuningDlc(w);
+            std::vector<Info> infos;
+            if (!FindInfos(w, infos)) { snap.err = "Vehicle list not readable"; running = false; return true; }
+            for (auto& i : infos) {                                          // market offers are not listed at all
+                bool owned = false; GetBool(i.obj, "PlayerOwned", owned);
+                if (owned) { Weak k; k.set(i.obj); todo.push_back({k, i.garage}); }
+            }
+        }
+        FVector pos; Obj pawn = PlayerPawn(w); bool havePos = pawn && Location(pawn, pos);
+        for (; next < todo.size(); next++) {
+            QueryPerformanceCounter(&t);
+            if (budgetUs && (ULONGLONG)(t.QuadPart - t0.QuadPart) * 1000000 / f.QuadPart > budgetUs) return false;
+            if (todo[next].first.alive()) snap.cars.push_back(Describe(w, {todo[next].first.o, todo[next].second}, havePos ? &pos : nullptr));
+        }
+        CountAreas(w, snap.areas); SortCars(snap.cars); running = false; return true;
+    }
+};
+static Snapshot TakeSnapshot() { Reader r; r.step(0); return r.snap; }
 
 // ------------------------------------------------------------------ Changing vehicles
 struct Result {
@@ -467,13 +510,13 @@ static bool Rotation(Obj actor, FRotator& r) { Call c(actor, "K2_GetActorRotatio
 
 // All parking spaces of the company with their area. A space is taken if the game says so or a vehicle stands on it.
 static std::vector<Slot> FindSlots(const World& w, Obj ignore = nullptr) {
-    std::vector<Slot> r; Obj cs = nullptr;
-    if (!Get(w.gameMode, "CustomerSystem", cs) || !Alive(cs)) return r;
+    std::vector<Slot> r;
     std::vector<Info> infos; FindInfos(w, infos); std::vector<FVector> cars;
     for (auto& i : infos) { Obj v = nullptr; FVector p; if (!i.garage && Get(i.obj, "Vehicle", v) && Alive(v) && v != ignore && Location(v, p)) cars.push_back(p); }
-    MapView mv(FindProp(ClassOf(cs), "ParkingSlots"), cs);
-    for (auto& kv : mv.items) {
-        Slot s{}; s.obj = *(Obj*)kv.second; uint8_t zone = 0; bool hidden = false; FRotator rot; Obj on = nullptr, res = nullptr; FString id{}; int32_t prio = 0;
+    g_track.ensure();
+    for (auto& k : g_track.slots) {
+        if (!k.alive()) continue;
+        Slot s{}; s.obj = k.o; uint8_t zone = 0; bool hidden = false; FRotator rot; Obj on = nullptr, res = nullptr; FString id{}; int32_t prio = 0;
         if (!Alive(s.obj) || !Get(s.obj, "ZoneType", zone) || zone < ZONE_WAREHOUSE || zone > ZONE_TUNING) continue;
         if (IsAName(s.obj, "BP_ParkingSlot_Indoor_C") || IsAName(s.obj, "BP_VehicleService_ParkingSlot_C") || (GetBool(s.obj, "bHidden", hidden) && hidden)) continue;
         if (!Location(s.obj, s.pos) || !Rotation(s.obj, rot)) continue;
@@ -492,10 +535,10 @@ static std::vector<Slot> FindSlots(const World& w, Obj ignore = nullptr) {
     std::sort(r.begin(), r.end(), [](const Slot& a, const Slot& b) { return a.type != b.type ? a.type < b.type : a.order != b.order ? a.order < b.order : a.id < b.id; });
     return r;
 }
-static void CountAreas(const World& w, std::vector<Area>& out) {
+static void CountAreas(const World& w, std::vector<Area>& out) {            // areas without spaces are not loaded right now
+    for (int z : {ZONE_FRONT, ZONE_SIDE, ZONE_TUNING, ZONE_WAREHOUSE}) out.push_back({z});
     for (auto& s : FindSlots(w)) {
-        if (out.empty() || out.back().type != s.type) out.push_back({s.type});
-        out.back().total++; out.back().free += !s.taken;
+        for (auto& a : out) if (a.type == s.type) { a.total++; a.free += !s.taken; }
     }
 }
 
@@ -600,13 +643,18 @@ static Result Teleport(const std::wstring& id, int zone) {
 }
 
 // ------------------------------------------------------------------ Regular check (a few times per second)
-struct PollIn { bool odometer = false; std::vector<std::wstring> pending; };
-struct PollOut { bool ok = false; std::wstring current; std::vector<std::wstring> onMap; bool odometerActive = false; };
+struct PollIn { bool odometer = false, live = false; std::vector<std::wstring> pending; };
+struct PollOut { bool ok = false; std::wstring current; std::vector<std::wstring> onMap; bool odometerActive = false, fresh = false; Snapshot snap; };
+static Reader g_reader;
 
 static PollOut Poll(const PollIn& in) {
     PollOut r; World w; std::string err;
     if (!FindWorld(w, err)) return r;
     r.ok = true;
+    if (in.live) {                                           // keep the window up to date, at most a few milliseconds per check
+        g_track.step(2000);
+        if (g_reader.step(4000)) { r.fresh = true; r.snap = g_reader.snap; }
+    }
     Obj pawn = PlayerPawn(w);
     if (pawn && IsAName(pawn, "BP_VehicleBase_C")) {                         // the player is sitting in a vehicle
         Obj info = nullptr; if (Get(pawn, "VehicleInfoObject", info) && Alive(info)) r.current = CarId(info);
