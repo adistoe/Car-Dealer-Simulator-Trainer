@@ -39,6 +39,8 @@ Buttons
   - "Full speed at once": no speeding up or slowing down on foot.
   - "Reputation": multiplies reputation you gain. Losses are not multiplied.
   - "Walking speed" and "Jump height": also apply to sprinting and crouching.
+  - Reputation, walking speed and jump height: enter a number from 1 to 99 or use - and +.
+    1 is normal. Very high walking speeds are hard to control.
   - "Set balance": sets your money to the amount you enter, after a confirmation.
   Do not use the same option in another mod at the same time.
 - Language: as in the game, English or German. Other game languages show English.

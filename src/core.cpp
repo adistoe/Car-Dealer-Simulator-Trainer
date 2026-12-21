@@ -31,7 +31,8 @@ static bool g_photo, g_repair, g_shooting;                              // runni
 static std::deque<std::pair<std::wstring, DWORD>> g_photos;   // vehicles to photograph and the earliest time, because the game updates the paint late
 static int g_shots, g_noShots;
 static DWORD g_live, g_resultAt;                              // time of the last automatic update / last finished job
-static const double TIMES[] = {1, 1.5, 2, 3, 5, 10};           // multipliers of the extras
+static DWORD g_typed;                                         // last change of a number field
+static int g_times[3] = {1, 1, 1};                            // reputation, walking speed, jump height in use
 static double g_balance = -1;
 static const double FACTORS[] = {1, 1.5, 2, 3, 5, 10, 0};      // negotiation range, see game.h
 static std::vector<int> g_zones;                              // areas in the order of the drop-down list
@@ -44,7 +45,7 @@ static std::vector<std::wstring> g_scoreIds;                  // vehicles for th
 static DWORD g_nextPoll;
 
 static const UINT WM_TRAINER_STOP = WM_APP + 0x3B0;
-enum { ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY };
+enum { ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 3 };   // ID_STEP: minus and plus of each number field
 enum { TM_STEP = 1, TM_AFTER, TM_POLL };
 static const int COLUMNS = 14;
 
@@ -355,6 +356,7 @@ static void Step() {
 }
 
 // ---------------------------------------------------------------- Regular check: current vehicle, odometer, garage cars
+static int Times(HWND h) { wchar_t t[8] = L""; GetWindowTextW(h, t, 8); return std::min(std::max(_wtoi(t), 1), 99); }
 static void ShowBalance() {
     SetWindowTextW(hBalance, (T(L"Balance: ") + (g_balance < 0 ? std::wstring(L"\u2013") : Num(g_balance))).c_str());
 }
@@ -371,9 +373,9 @@ static void Poll() {
     if (g_busy || (int)(now - g_nextPoll) < 0) return;
     game::PollIn in; in.odometer = IsOn(hOdo); for (auto& p : g_pending) in.pending.push_back(p.first);
     int f = (int)SendMessageW(hTalk, CB_GETCURSEL, 0, 0); in.factor = f >= 0 && f < 7 ? FACTORS[f] : 1;
-    auto times = [](HWND h) { int i = (int)SendMessageW(h, CB_GETCURSEL, 0, 0); return i >= 0 && i < 6 ? TIMES[i] : 1.0; };
+    if (now - g_typed > 600) { HWND h[3] = {hRep, hSpeed, hJump}; for (int i = 0; i < 3; i++) g_times[i] = Times(h[i]); }        // not while a number is being typed
     in.extras.fuel = IsOn(hEndless); in.extras.wash = IsOn(hSoap); in.extras.accel = IsOn(hAccel);
-    in.extras.reputation = times(hRep); in.extras.speed = times(hSpeed); in.extras.jump = times(hJump);
+    in.extras.reputation = g_times[0]; in.extras.speed = g_times[1]; in.extras.jump = g_times[2];
     in.live = !IsIconic(g_wnd) && now - g_live > 2000;
     game::PollOut r;
     if (!RunOnMain([&] { r = game::Poll(in); }, 500) || !r.ok) { g_nextPoll = GetTickCount() + 5000; return; }   // main menu or loading: check less often
@@ -418,7 +420,7 @@ static void SaveSettings() {
     IniSet(L"Wash", std::to_wstring(IsOn(hWash))); IniSet(L"Body", std::to_wstring(IsOn(hBody))); IniSet(L"Repair", std::to_wstring(IsOn(hRepair)));
     IniSet(L"Plates", std::to_wstring(IsOn(hPlates))); IniSet(L"Fuel", std::to_wstring(IsOn(hFuel))); IniSet(L"Photos", std::to_wstring(IsOn(hPhoto))); IniSet(L"UnlimitedOdometer", std::to_wstring(IsOn(hOdo)));
     IniSet(L"EndlessFuel", std::to_wstring(IsOn(hEndless))); IniSet(L"StrongWash", std::to_wstring(IsOn(hSoap))); IniSet(L"InstantAcceleration", std::to_wstring(IsOn(hAccel)));
-    IniSet(L"Reputation", std::to_wstring(SendMessageW(hRep, CB_GETCURSEL, 0, 0))); IniSet(L"WalkSpeed", std::to_wstring(SendMessageW(hSpeed, CB_GETCURSEL, 0, 0))); IniSet(L"JumpHeight", std::to_wstring(SendMessageW(hJump, CB_GETCURSEL, 0, 0)));
+    IniSet(L"ReputationTimes", std::to_wstring(Times(hRep))); IniSet(L"WalkSpeedTimes", std::to_wstring(Times(hSpeed))); IniSet(L"JumpHeightTimes", std::to_wstring(Times(hJump)));
 }
 
 static void CreateControls() {
@@ -463,12 +465,15 @@ static void CreateControls() {
     hEndless = TCtl(L"BUTTON", L"Endless fuel (vehicle you are driving)", BS_AUTOCHECKBOX | WS_TABSTOP, 24, 632, 290, 20, ID_EXTRA);
     hSoap = TCtl(L"BUTTON", L"Stronger washing, waxing and polishing", BS_AUTOCHECKBOX | WS_TABSTOP, 330, 632, 310, 20, ID_EXTRA);
     hAccel = TCtl(L"BUTTON", L"Full speed at once (on foot)", BS_AUTOCHECKBOX | WS_TABSTOP, 656, 632, 240, 20, ID_EXTRA);
-    const struct { HWND* h; const wchar_t *text, *key; int x, w; } lists[] = {{&hRep, L"Reputation:", L"Reputation", 24, 80}, {&hSpeed, L"Walking speed:", L"WalkSpeed", 330, 100}, {&hJump, L"Jump height:", L"JumpHeight", 656, 90}};
+    const struct { HWND* h; const wchar_t *text, *key; int x, w; } lists[] = {{&hRep, L"Reputation:", L"ReputationTimes", 24, 80}, {&hSpeed, L"Walking speed:", L"WalkSpeedTimes", 330, 100}, {&hJump, L"Jump height:", L"JumpHeightTimes", 656, 90}};
     for (auto& l : lists) {
         TCtl(L"STATIC", l.text, SS_LEFT, l.x, 666, l.w, 20, 0);
-        *l.h = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, l.x + l.w + 4, 662, 100, 200, ID_EXTRA);
-        for (const wchar_t* t : {L"\u00D7 1", L"\u00D7 1.5", L"\u00D7 2", L"\u00D7 3", L"\u00D7 5", L"\u00D7 10"}) SendMessageW(*l.h, CB_ADDSTRING, 0, (LPARAM)t);
-        SendMessageW(*l.h, CB_SETCURSEL, std::min(std::max(IniInt(l.key, 0), 0), 5), 0);
+        int i = (int)(&l - lists), x = l.x + l.w + 4;
+        TCtl(L"STATIC", L"\u00D7", SS_LEFT, x, 666, 12, 20, 0);
+        Ctl(L"BUTTON", L"\u2212", BS_PUSHBUTTON | WS_TABSTOP, x + 14, 661, 28, 26, ID_STEP + i * 2);
+        *l.h = Ctl(L"EDIT", L"", ES_NUMBER | ES_CENTER | WS_TABSTOP, x + 44, 662, 44, 24, ID_TIMES + i, WS_EX_CLIENTEDGE); SendMessageW(*l.h, EM_SETLIMITTEXT, 2, 0);
+        Ctl(L"BUTTON", L"+", BS_PUSHBUTTON | WS_TABSTOP, x + 90, 661, 28, 26, ID_STEP + i * 2 + 1);
+        SetWindowTextW(*l.h, std::to_wstring(std::min(std::max(IniInt(l.key, 1), 1), 99)).c_str());
     }
     hBalance = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 920, 634, 296, 20, 0);
     hMoney = Ctl(L"EDIT", L"", ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL | WS_TABSTOP, 920, 662, 130, 24, ID_MONEY, WS_EX_CLIENTEDGE); SendMessageW(hMoney, EM_SETLIMITTEXT, 9, 0);
@@ -538,6 +543,18 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         case ID_CANCEL_JOB: Finish(L"Cancelled"); break;
         case ID_CHECK: case ID_ODO: SaveSettings(); break;
         case ID_EXTRA: if (HIWORD(wp) == BN_CLICKED || HIWORD(wp) == CBN_SELCHANGE) SaveSettings(); break;
+        case ID_TIMES: case ID_TIMES + 1: case ID_TIMES + 2:
+            g_typed = GetTickCount();
+            if (HIWORD(wp) == EN_KILLFOCUS) {                 // an empty field or 0 becomes 1
+                HWND e = (HWND)lp; wchar_t t[8] = L""; GetWindowTextW(e, t, 8); std::wstring v = std::to_wstring(Times(e)); if (v != t) SetWindowTextW(e, v.c_str());
+                SaveSettings();
+            }
+            break;
+        case ID_STEP: case ID_STEP + 1: case ID_STEP + 2: case ID_STEP + 3: case ID_STEP + 4: case ID_STEP + 5: {
+            int k = LOWORD(wp) - ID_STEP; HWND e = GetDlgItem(h, ID_TIMES + k / 2);
+            SetWindowTextW(e, std::to_wstring(std::min(std::max(Times(e) + (k % 2 ? 1 : -1), 1), 99)).c_str()); SaveSettings();
+            break;
+        }
         case ID_SETMONEY: ChangeBalance(); break;
         case IDOK: if (GetFocus() == hMoney) ChangeBalance(); break;
         case ID_LANG:
@@ -550,6 +567,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         }
         return 0;
     case WM_TRAINER_STOP: {
+        SaveSettings();
         if (g_shooting) RunOnMain([] { game::PhotoAbort(); }, 2000);
         RunOnMain([] { game::ExtrasOff(); }, 2000);
         RECT r; if (!IsIconic(h) && GetWindowRect(h, &r)) { g_api->winX = r.left; g_api->winY = r.top; }
