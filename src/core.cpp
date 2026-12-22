@@ -41,7 +41,7 @@ static wchar_t g_logPath[MAX_PATH + 32], g_iniPath[MAX_PATH + 32];
 static game::Snapshot g_snap;
 static std::vector<int> g_rows;                               // vehicle of each table row; the search hides the others
 static std::set<std::wstring> g_hiddenTicks;                  // ticked vehicles that the search hides
-static HWND hSearch, hRange, hRangeLabel, hSaleHint, hFixed, hLeasing, hOnline, hWarranty, hSalePark, hSalePhotos, hPrice, hBuying, hSelling;
+static HWND hSearch, hRange, hRangeLabel, hSaleHint, hFixed, hLeasing, hOnline, hWarranty, hSalePark, hSalePhotos, hPrice, hLimit, hLimitLabel, hLimitUnit, hBuying, hSelling;
 // Vehicles for sale can be ticked too, but only for changing or removing their ads; everything else still leaves them alone.
 static bool Tickable(const game::Car& c) { return c.lock == game::L_FREE || c.lock == game::L_FOR_SALE; }
 static std::deque<std::wstring> g_queue;
@@ -324,6 +324,14 @@ static void TickAll(bool on) {
     Fill(keep); Status(T(L"{0} vehicles ticked.", {std::to_wstring(keep.size())}));
 }
 
+// Ticks all vehicles in the list whose condition is below the limit
+static void TickWorn() {
+    wchar_t t[8] = L""; GetWindowTextW(hLimit, t, 8); int limit = *t ? std::min(std::max(_wtoi(t), 1), 100) : 100;
+    SetWindowTextW(hLimit, std::to_wstring(limit).c_str()); IniSet(L"ConditionLimit", std::to_wstring(limit));
+    std::set<std::wstring> keep = g_hiddenTicks; size_t before = keep.size();
+    for (int i : g_rows) { auto& c = g_snap.cars[i]; if (c.lock == game::L_FREE && !c.service && c.condition < limit / 100.0 - 1e-9) keep.insert(c.id); }
+    Fill(keep); Status(T(L"{0} vehicles with a condition below {1} % ticked.", {std::to_wstring(keep.size() - before), std::to_wstring(limit)}));
+}
 // Ctrl+click ticks or unticks a row, Shift+click does the same for everything between the last click and this row.
 static std::wstring g_anchor; static bool g_anchorOn = true;
 static LRESULT CALLBACK ListProc(HWND h, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR) {
@@ -765,10 +773,13 @@ static int Arrange(int cw, int tableH, bool apply) {
     y += S(74);
     // Vehicle table
     {
-        Card c{{M, y, cw - M, y + S(50) + tableH}, S(50), {}};
-        Put(hListTitle, x0, y + S(14), S(130), S(24)); { int sw = std::min(S(260), iw / 3); Put(hCount, x0 + S(134), y + S(17), iw - S(134) - sw - S(60), S(20)); Put(hSearch, cw - x0 - sw - S(38), y + S(13), sw, S(24)); Put(GetDlgItem(g_content, ID_CLEAR), cw - x0 - S(32), y + S(10), S(32), S(30)); }
-        Put(hList, M + 1, y + S(50), cw - 2 * M - 2, std::max(tableH - S(6), S(40)));
-        cards.push_back(c); y += S(50) + tableH + S(14);
+        bool wide = iw >= S(1180); int th = wide ? S(50) : S(88);
+        Card c{{M, y, cw - M, y + th + tableH}, th, {}};
+        Put(hListTitle, x0, y + S(14), S(130), S(24)); { int sw = std::min(S(260), iw / 3); Put(hCount, x0 + S(134), y + S(17), iw - S(134) - sw - S(60) - (wide ? S(326) : 0), S(20));
+          int lx = wide ? cw - x0 - sw - S(38) - S(310) : x0, ly = wide ? y : y + S(38);
+          Put(GetDlgItem(g_content, ID_WORN), lx, ly + S(10), S(176), S(30)); Put(hLimitLabel, lx + S(184), ly + S(17), S(42), S(20)); Put(hLimit, lx + S(228), ly + S(13), S(40), S(24)); Put(hLimitUnit, lx + S(272), ly + S(17), S(16), S(20)); Put(hSearch, cw - x0 - sw - S(38), y + S(13), sw, S(24)); Put(GetDlgItem(g_content, ID_CLEAR), cw - x0 - S(32), y + S(10), S(32), S(30)); }
+        Put(hList, M + 1, y + th, cw - 2 * M - 2, std::max(tableH - S(6), S(40)));
+        cards.push_back(c); y += th + tableH + S(14);
     }
     // Sections
     auto section = [&](int k, auto&& body) {
@@ -875,7 +886,7 @@ static void Layout() {
         SetScrollInfo(g_content, SB_VERT, &si, TRUE);
     }
     RECT cr; GetClientRect(g_content, &cr);
-    g_dwp = BeginDeferWindowPos(140);
+    g_dwp = BeginDeferWindowPos(150);
     Arrange(cr.right, tableH, true);
     if (g_dwp) EndDeferWindowPos(g_dwp);
     g_dwp = nullptr;
@@ -1019,6 +1030,9 @@ static void CreateControls() {
     hCount = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, 0); g_muted.insert(hCount);
     hSearch = Ctl(L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP, ID_SEARCH, -1, WS_EX_CLIENTEDGE); SendMessageW(hSearch, EM_SETLIMITTEXT, 60, 0);
     Ctl(L"BUTTON", L"\u00D7", BS_OWNERDRAW | WS_TABSTOP, ID_CLEAR);
+    TCtl(L"BUTTON", L"Tick unrepaired", BS_OWNERDRAW | WS_TABSTOP, ID_WORN);
+    hLimitLabel = TCtl(L"STATIC", L"below", SS_RIGHT, 0); hLimitUnit = Ctl(L"STATIC", L"%", SS_LEFT, 0);
+    hLimit = Ctl(L"EDIT", std::to_wstring(std::min(std::max(IniInt(L"ConditionLimit", 100), 1), 100)).c_str(), ES_NUMBER | ES_CENTER | WS_TABSTOP, ID_LIMIT, -1, WS_EX_CLIENTEDGE); SendMessageW(hLimit, EM_SETLIMITTEXT, 3, 0);
     hList = Ctl(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SHOWSELALWAYS | LVS_SINGLESEL | WS_TABSTOP, ID_LIST);
     pSetWindowSubclass(hList, ListProc, 3, 0);
     if (pSetWindowTheme) pSetWindowTheme(hList, L"Explorer", nullptr);
@@ -1209,6 +1223,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         case ID_EDITAD: StartSale(SALE_EDIT); break;
         case ID_OFFSALE: StartSale(SALE_REMOVE); break;
         case ID_LOADAD: LoadAd(); break;
+        case ID_WORN: if (!g_busy) TickWorn(); break;
         case ID_PRICE: if (HIWORD(wp) == EN_KILLFOCUS) { wchar_t t[16] = L""; GetWindowTextW(hPrice, t, 16); IniSet(L"SalePrice", t); } break;
         case ID_SALEOPT: SaveSettings(); break;
         case ID_RANGE:                                        // moving an open list would disturb it: arrange the window once it is closed
@@ -1250,7 +1265,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         case ID_MONEY: if (HIWORD(wp) == EN_KILLFOCUS) { wchar_t t[32] = L""; GetWindowTextW(hMoney, t, 32); IniSet(L"Amount", t); } break;
         case ID_SETMONEY: ChangeBalance(); break;
         case ID_DEAL ... ID_DEAL + 3 * game::DEALS - 1: { int k = id - ID_DEAL; ChangeDeal(k / 3, k % 3 == 0 ? -1 : k % 3 == 1 ? 1 : 0); break; }
-        case IDOK: if (GetFocus() == hMoney) ChangeBalance(); break;
+        case IDOK: if (GetFocus() == hLimit) { if (!g_busy) TickWorn(); } else if (GetFocus() == hMoney) ChangeBalance(); break;
         case ID_LANG:
             if (HIWORD(wp) == CBN_SELCHANGE) {
                 int s = (int)SendMessageW(hLang, CB_GETCURSEL, 0, 0);

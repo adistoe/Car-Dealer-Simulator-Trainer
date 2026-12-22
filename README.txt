@@ -30,7 +30,8 @@ vehicles; the check box in the table header ticks only the ones found.
 Ticking vehicles
 ----------------
 Ctrl+click ticks or unticks a row. Shift+click does the same for all rows between the last
-click and this one.
+click and this one. "Tick unrepaired" ticks all vehicles in the list whose condition is
+below the percentage next to it; 100 means everything that is not perfect.
 Vehicles for sale (blue) can be ticked too, but only for changing or removing their ads. The
 check box in the header ticks them only if the list shows nothing else to tick.
 
