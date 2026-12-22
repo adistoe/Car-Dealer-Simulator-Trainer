@@ -32,7 +32,7 @@ struct Car {
 };
 // Parking areas at the company; the values are those of the game's E_AutomationZoneType.
 enum { ZONE_POSITION = 0, ZONE_WAREHOUSE = 7, ZONE_SIDE = 8, ZONE_FRONT = 9, ZONE_TUNING = 10,
-       PLACE_GARAGE = 11, PLACE_LOADING = 12, PLACE_TRANSPORTER = 100, PLACE_TOWTRUCK, PLACE_TUNING, PLACE_OTHER };   // below 100 also from E_AutomationZoneType: 0 photos, 1 paint, 2 wash, 3 body, 4 lift, 5 air, 6 fuel
+       PLACE_GARAGE = 11, PLACE_LOADING = 12, PLACE_TRANSPORTER = 100, PLACE_TOWTRUCK, PLACE_TUNING, PLACE_SHOWROOM, PLACE_OTHER };   // below 100 also from E_AutomationZoneType: 0 photos, 1 paint, 2 wash, 3 body, 4 lift, 5 air, 6 fuel
 struct Area { int type, total = 0, free = 0; };
 struct Snapshot { std::string err; std::vector<Car> cars; std::vector<Area> areas; bool dlc = false; };
 
@@ -614,10 +614,24 @@ static void FindPlaces(const World& w, Snapshot& s) {
     for (int z : {ZONE_FRONT, ZONE_SIDE, ZONE_TUNING, ZONE_WAREHOUSE}) s.areas.push_back({z});
     std::unordered_map<Obj, std::pair<int, std::string>> at;                 // vehicle or vehicle data -> place
     auto near_ = [](Obj place, Obj veh) { FVector a, b; return Alive(veh) && Location(place, a) && Location(veh, b) && std::hypot(a.x - b.x, a.y - b.y) < 2000; };
-    for (auto& x : FindSlots(w)) {
+    // Space numbers: the number in the game's own ID where every space of the area has one (front parking),
+    // otherwise the order in which the game's robot fills the area.
+    auto numbered = [](const std::string& id) { size_t u = id.rfind('_'); std::string n = u == std::string::npos ? "" : id.substr(u + 1); return !n.empty() && n.size() < 4 && n.find_first_not_of("0123456789") == std::string::npos ? n : std::string(); };
+    std::vector<Slot> slots = FindSlots(w); std::map<int, bool> ids; std::map<int, int> count;
+    for (auto& x : slots) ids[x.type] = (ids.count(x.type) ? ids[x.type] : true) && !numbered(x.id).empty();
+    for (auto& x : slots) {
         for (auto& a : s.areas) if (a.type == x.type) { a.total++; a.free += !x.taken; }
-        if (x.car) { size_t u = x.id.rfind('_'); std::string n = u == std::string::npos ? "" : x.id.substr(u + 1); at[x.car] = {x.type, !n.empty() && n.find_first_not_of("0123456789") == std::string::npos ? n : ""}; }
+        int nr = ++count[x.type];
+        if (x.car) at[x.car] = {x.type, ids[x.type] ? numbered(x.id) : std::to_string(nr)};
     }
+    {                                                                        // showroom: the turntables in the dealership
+        std::vector<std::pair<std::string, Obj>> room;
+        for (auto& k : g_track.slots) if (k.alive() && IsAName(k.o, "BP_ParkingSlot_Indoor_C")) { FString id{}; Get(k.o, "ParkingID", id); room.push_back({A(Str(id)), k.o}); }
+        std::sort(room.begin(), room.end());
+        bool own = !room.empty(); for (auto& r : room) own = own && !numbered(r.first).empty();
+        for (size_t i = 0; i < room.size(); i++) { Obj v = nullptr; if (Get(room[i].second, "ParkingSlotVehicle", v) && v) at[v] = {PLACE_SHOWROOM, own ? numbered(room[i].first) : std::to_string(i + 1)}; }
+    }
+    Truck truck = FindTruck(w);
     std::vector<Weak> all = g_track.places; all.insert(all.end(), g_track.zones.begin(), g_track.zones.end());
     for (auto& k : all) {                                                    // workshops, lifts and loading spaces
         if (!k.alive()) continue;
@@ -626,19 +640,23 @@ static void FindPlaces(const World& w, Snapshot& s) {
         if (IsAName(o, "BP_VehicleTowSlot_C")) {
             bool locked = false; if (!Get(o, "ParkingSlotVehicle", v) || !v || !GetBool(o, "HasLockedVehicle", locked) || !locked) continue;
             Call p(o, "GetParentActor"); p.run(); Obj on = p.out<Obj>("ReturnValue");
-            at[v] = {p.ok && Alive(on) && (IsAName(on, "BP_TowTruckBig_C") || IsAName(on, "BP_TowDollyBig_C")) ? PLACE_TRANSPORTER : PLACE_TOWTRUCK, ""}; continue;
+            bool big = p.ok && Alive(on) && (IsAName(on, "BP_TowTruckBig_C") || IsAName(on, "BP_TowDollyBig_C"));
+            size_t nr = std::find(truck.all.begin(), truck.all.end(), o) - truck.all.begin();
+            at[v] = {big ? PLACE_TRANSPORTER : PLACE_TOWTRUCK, big && nr < truck.all.size() ? std::to_string(nr + 1) : ""}; continue;
         }
         int type = IsAName(o, "BP_TuningZone_C") ? PLACE_TUNING : PLACE_OTHER;
         if (type == PLACE_OTHER) { Call z(o, "GetZoneType"); z.run(); uint8_t t = z.out<uint8_t>("ZoneType"); if (z.ok && t <= PLACE_LOADING) type = t; else if (IsAName(o, "BP_InteractableZone_C")) continue; }
         for (const char* n : {"ParkingSlotVehicle", "VehicleIn", "VehicleInZone", "VehicleInAdditionalZone", "VehicleBaseRef", "AnimatedVehicle"})
             if (Get(o, n, v) && v && !at.count(v) && near_(o, v)) at[v] = {type, ""};
     }
+    std::map<std::wstring, int> stored;                                      // position in the garage list of the game
+    { FArray order{}; if (w.garage && Get(w.garage, "CarOrder", order) && order.data && order.num > 0 && order.num < 10000) for (int i = 0; i < order.num; i++) stored[Str(((FString*)order.data)[i])] = i + 1; }
     for (auto& c : s.cars) {
         auto f = at.find(c.info); if (f == at.end() && c.veh) f = at.find(c.veh);
-        if (c.garage) c.place = PLACE_GARAGE; else if (f != at.end()) { c.place = f->second.first; c.spot = f->second.second; }
+        if (c.garage) { c.place = PLACE_GARAGE; auto g = stored.find(c.id); if (g != stored.end()) c.spot = std::to_string(g->second); } else if (f != at.end()) { c.place = f->second.first; c.spot = f->second.second; }
         c.info = c.veh = nullptr;
     }
-    Truck t = FindTruck(w);
+    Truck& t = truck;
     int32_t limit = 0;
     if (w.garage && Get(w.garage, "StorageLimit", limit) && limit > 0) { MapView g(FindProp(ClassOf(w.garage), "StoredCars"), w.garage); if (g.ok) s.areas.push_back({PLACE_GARAGE, limit, std::max(0, limit - (int)g.items.size())}); }
     if (t.truck) { Area a{PLACE_TRANSPORTER}; if (t.connected) for (Obj x : t.slots) { a.total++; a.free += !SlotFull(x); } s.areas.push_back(a); }
