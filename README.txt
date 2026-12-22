@@ -112,6 +112,9 @@ Never touched
 This is checked again right before every change. If the status cannot be read, the
 vehicle stays locked. The odometer option also ignores vehicles that are for sale.
 
+"Reset all" switches every option off, so that the game runs as without the mod. What was
+already changed in the save (vehicles, balance, contracts) stays.
+
 Closing the window
 ------------------
 Closing the window ends the mod: extras are switched off and offers run normally again.

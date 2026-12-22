@@ -68,7 +68,7 @@ static std::vector<game::TimedOffer> g_deals;
 static const wchar_t* DEAL_NAMES[game::DEALS] = {L"Dealer contract", L"B2B contract", L"Car fleet", L"Junkyard fleet", L"Pawn shop requests"};
 
 static const UINT WM_TRAINER_STOP = WM_APP + 0x3B0;
-enum { ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 3, ID_HOLD = ID_STEP + 6, ID_DEAL, ID_COLOR = ID_DEAL + 3 * game::DEALS, ID_PAINT, ID_TICKALL, ID_SCOPE, ID_SECTION = ID_SCOPE + 3 };   // ID_STEP: minus and plus of each number field; ID_DEAL: less, more and new for each offer
+enum { ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 3, ID_HOLD = ID_STEP + 6, ID_DEAL, ID_COLOR = ID_DEAL + 3 * game::DEALS, ID_PAINT, ID_TICKALL, ID_SCOPE, ID_SECTION = ID_SCOPE + 3, ID_RESET = ID_SECTION + 4 };   // ID_STEP: minus and plus of each number field; ID_DEAL: less, more and new for each offer
 enum { TM_STEP = 1, TM_AFTER, TM_POLL };
 static const int COLUMNS = 19;
 
@@ -330,7 +330,7 @@ static void ApplyLanguage() {
 // ---------------------------------------------------------------- Jobs
 static void Busy(bool b) {
     g_busy = b;
-    for (int id : {(int)ID_DIAG, (int)ID_RELOAD, (int)ID_SEL, (int)ID_TELEPORT, (int)ID_ZONE, (int)ID_LANG, (int)ID_PAINT, (int)ID_COLOR, ID_SCOPE + 0, ID_SCOPE + 1, ID_SCOPE + 2}) EnableWindow(GetDlgItem(g_content, id), !b);
+    for (int id : {(int)ID_RESET, (int)ID_DIAG, (int)ID_RELOAD, (int)ID_SEL, (int)ID_TELEPORT, (int)ID_ZONE, (int)ID_LANG, (int)ID_PAINT, (int)ID_COLOR, ID_SCOPE + 0, ID_SCOPE + 1, ID_SCOPE + 2}) EnableWindow(GetDlgItem(g_content, id), !b);
     EnableWindow(hTick, !b);
     ShowWindow(hCancel, b ? SW_SHOW : SW_HIDE); ShowWindow(hBar, b ? SW_SHOW : SW_HIDE);
     Layout();
@@ -596,12 +596,13 @@ static int Arrange(int cw, int tableH, bool apply) {
     const int M = S(16), P = S(20), x0 = M + P, iw = std::max(cw - 2 * x0, S(600)), top = apply ? -g_scroll : 0;
     int y = top;
     // Title bar
-    Put(hTitle, M + S(2), y + S(12), S(420), S(32)); Put(hSub, M + S(3), y + S(44), S(420), S(18));
+    Put(hTitle, M + S(2), y + S(12), S(240), S(32)); Put(hSub, M + S(3), y + S(44), S(240), S(18));
     int bx = cw - M;
     bx -= S(116); Put(GetDlgItem(g_content, ID_RELOAD), bx, y + S(20), S(116), S(34));
     bx -= S(124); Put(GetDlgItem(g_content, ID_DIAG), bx, y + S(20), S(116), S(34));
+    bx -= S(154); Put(GetDlgItem(g_content, ID_RESET), bx, y + S(20), S(146), S(34));
     bx -= S(180); Put(hLang, bx, y + S(24), S(172), S(300));
-    bx -= S(96); Put(hLangLabel, bx, y + S(28), S(90), S(20));
+    { int lw = cw < S(1010) ? 0 : S(90); bx -= lw + S(6); Put(hLangLabel, bx, y + S(28), lw, S(20)); }   // no room for the label in a narrow window
     y += S(74);
     // Vehicle table
     {
@@ -835,6 +836,7 @@ static void CreateControls() {
     hSub = Ctl(L"STATIC", (std::wstring(L"Car Dealer Simulator \u00B7 ") + VERSION).c_str(), SS_LEFT | SS_NOPREFIX, 0); g_onBg.insert(hSub); g_muted.insert(hSub);
     hLangLabel = TCtl(L"STATIC", L"Language:", SS_RIGHT, 0); g_onBg.insert(hLangLabel);
     hLang = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_LANG);
+    g_onBg.insert(TCtl(L"BUTTON", L"Reset all", BS_OWNERDRAW | WS_TABSTOP, ID_RESET));
     g_onBg.insert(TCtl(L"BUTTON", L"Diagnostics", BS_OWNERDRAW | WS_TABSTOP, ID_DIAG));
     g_onBg.insert(TCtl(L"BUTTON", L"Reload", BS_OWNERDRAW | WS_TABSTOP, ID_RELOAD));
 
@@ -933,6 +935,21 @@ static void CreateControls() {
     Layout();
 }
 
+// Switches every option off, so that the game behaves as without the mod. What was already changed in the save stays.
+static void ResetAll() {
+    g_busy = true;
+    int a = MessageBoxW(g_wnd, T(L"Switch off all options, so that the game runs as without the mod?\n\nVehicles that were already repaired, painted or moved, the balance and changed contracts stay as they are.").c_str(), T(L"Reset all").c_str(), MB_OKCANCEL | MB_ICONQUESTION);
+    g_busy = false; if (a != IDOK) return;
+    for (HWND h : {hOdo, hEndless, hSoap, hAccel, hHold, hTablet, hPhoto, hKm}) SendMessageW(h, BM_SETCHECK, BST_UNCHECKED, 0);
+    for (HWND h : {hWash, hBody, hRepair, hPlates, hFuel}) SendMessageW(h, BM_SETCHECK, BST_CHECKED, 0);
+    for (HWND h : {hRep, hSpeed, hJump}) SetWindowTextW(h, L"1");
+    for (int& t : g_times) t = 1;
+    g_typed = 0;
+    SendMessageW(hTalk, CB_SETCURSEL, 0, 0); IniSet(L"Negotiation", L"0"); SendMessageW(hParts, CB_SETCURSEL, 0, 0); IniSet(L"Parts", L"0");
+    SaveSettings();
+    bool ok = RunOnMain([] { game::ExtrasOff(); }); Log("All options reset%s", ok ? "" : " (game not responding)");
+    Status(T(ok ? L"All options are off. The game runs as without the mod." : L"All options are off. The game is not responding right now and takes this over later."));
+}
 static void SaveColumns() {
     std::wstring s; for (int i = 0; i < COLUMNS; i++) s += (i ? L"," : L"") + std::to_wstring(ListView_GetColumnWidth(hList, i));
     IniSet(L"ColumnWidths", s);
@@ -993,6 +1010,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     case WM_COMMAND: {
         int id = LOWORD(wp);
         switch (id) {
+        case ID_RESET: if (!g_busy) ResetAll(); break;
         case ID_DIAG: RunDiagnostics(); break;
         case ID_RELOAD: Status(T(L"Reloading mod \u2026")); g_api->RequestReload(); break;
         case ID_SEL: StartRepair(); break;
