@@ -47,6 +47,7 @@ static std::map<std::wstring, std::wstring> g_result;
 static bool g_filling, g_busy, g_first = true;
 static int g_zone = -1;                                       // running teleport job: target area, otherwise -1
 static int g_color = -1;                                      // running paint job: color, otherwise -1
+static bool g_closing;                                          // close the window as soon as the photo studio is done
 static bool g_photo, g_repair, g_shooting;                              // running photo job; a vehicle is in the studio right now
 static std::deque<std::pair<std::wstring, DWORD>> g_photos;   // vehicles to photograph and the earliest time, because the game updates the paint late
 static int g_shots, g_noShots;
@@ -935,6 +936,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     }
     case WM_DRAWITEM: DrawButton((DRAWITEMSTRUCT*)lp); return TRUE;
     case WM_TIMER:
+        if (g_closing && !g_shooting) { g_closing = false; PostMessageW(h, WM_CLOSE, 0, 0); return 0; }
         if (wp == TM_STEP) Step();
         else if (wp == TM_POLL) { if (!g_first) Poll(); }
         else if (wp == TM_AFTER) {
@@ -1019,6 +1021,10 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         RedrawHeads();
         return 0;
     }
+    // Closing the window ends the mod; the loader stays in the game, and starting CDTrainer.exe again loads the mod anew.
+    case WM_CLOSE:
+        if (g_shooting) { g_closing = true; Finish(L"Cancelled"); return 0; }   // the vehicle returns from the studio first, see WM_TIMER
+        Log("Window closed"); [[fallthrough]];
     case WM_TRAINER_STOP: {
         SaveSettings(); SaveColumns();
         if (g_shooting) RunOnMain([] { game::PhotoAbort(); }, 2000);
@@ -1034,7 +1040,6 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         }
         return 0;
     }
-    case WM_CLOSE: ShowWindow(h, SW_MINIMIZE); return 0;      // starting CDTrainer.exe again brings it back
     case WM_DESTROY: for (int t : {TM_STEP, TM_AFTER, TM_POLL}) KillTimer(h, t); PostQuitMessage(0); return 0;
     }
     return DefWindowProcW(h, m, wp, lp);

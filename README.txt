@@ -109,6 +109,13 @@ Never touched
 This is checked again right before every change. If the status cannot be read, the
 vehicle stays locked. The odometer option also ignores vehicles that are for sale.
 
+Closing the window
+------------------
+Closing the window ends the mod: extras are switched off and offers run normally again.
+Start CDTrainer.exe to open it again with the same settings. To keep the extras running,
+minimize the window instead. If the photo studio is busy, the window closes when the
+current pictures are done and the vehicle is back.
+
 Updating without restarting the game
 ------------------------------------
 Copy the new CDTrainerCore.dll over the old one and click "Reload" (or start
