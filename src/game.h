@@ -141,7 +141,7 @@ static std::wstring GameLanguage() {
 // Parking spaces, the photo studio and the economy system are found by walking through the engine's object list.
 // The world is streamed, so this is repeated in small portions while the game is running.
 struct Tracker {
-    std::vector<Weak> slots, zones, places, truckZones; Weak economy, deals[5], robots, transport, dealership, warranty;   // places: all other places a vehicle can stand on
+    std::vector<Weak> slots, zones, places, truckZones, computers; Weak economy, deals[5], robots, transport, dealership, warranty;   // places: all other places a vehicle can stand on
                                                                              // deals: wholesaler, car fleets, junkyard, pawn shop, wholesaler delivery
     std::unordered_map<Obj, int> kinds; int next = 0; bool complete = false;
     static void add(std::vector<Weak>& v, Obj o) { for (auto& x : v) if (x.o == o && x.alive()) return; Weak k; k.set(o); v.push_back(k); }
@@ -149,7 +149,7 @@ struct Tracker {
     void step(ULONGLONG budgetUs) {                                          // 0 = the whole list at once
         LARGE_INTEGER f, t0, t; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t0);
         if (!budgetUs) next = 0;
-        if (!next) { kinds.clear(); prune(slots); prune(zones); prune(places); prune(truckZones); }
+        if (!next) { kinds.clear(); prune(slots); prune(zones); prune(places); prune(truckZones); prune(computers); }
         int n = NumObjs();
         for (; next < n; next++) {
             if (budgetUs && !(next & 1023)) { QueryPerformanceCounter(&t); if ((ULONGLONG)(t.QuadPart - t0.QuadPart) * 1000000 / f.QuadPart > budgetUs) { next++; return; } }
@@ -158,9 +158,9 @@ struct Tracker {
             if (!c || (at<uint32_t>(o, O_FLAGS) & 0x30)) continue;           // class default objects and templates
             auto k = kinds.find(c);
             int kind = k != kinds.end() ? k->second : (kinds[c] = IsAName(o, "BP_ParkingSlot_Automation_C") ? 1 : IsAName(o, "BP_PhotoZone_C") ? 2 : IsAName(o, "BP_EconomySystem_C") ? 3 : IsAName(o, "BPS_Wholesale_Subsystem_C") ? 4 : IsAName(o, "BPS_Autofleet_Subsystem_C") ? 5 :
-                IsAName(o, "BP_JunkAppSubsystem_C") ? 6 : IsAName(o, "BPS_PawnShop_Subsystem_C") ? 7 : IsAName(o, "BPS_WholesalerDelivery_Subsystem_C") ? 8 : IsAName(o, "BP_AutomationRoboticManager_C") ? 9 : IsAName(o, "BP_TransporterVehicleManager_C") ? 10 : IsAName(o, "BP_TransporterZone_C") ? 12 : IsAName(o, "BP_DealerShipSubsystem_C") ? 13 : IsAName(o, "BPS_Warranty_Subsystem_C") ? 14 :
+                IsAName(o, "BP_JunkAppSubsystem_C") ? 6 : IsAName(o, "BPS_PawnShop_Subsystem_C") ? 7 : IsAName(o, "BPS_WholesalerDelivery_Subsystem_C") ? 8 : IsAName(o, "BP_AutomationRoboticManager_C") ? 9 : IsAName(o, "BP_TransporterVehicleManager_C") ? 10 : IsAName(o, "BP_TransporterZone_C") ? 12 : IsAName(o, "BP_DealerShipSubsystem_C") ? 13 : IsAName(o, "BPS_Warranty_Subsystem_C") ? 14 : IsAName(o, "BP_OfficeComputer_C") ? 15 :
                 IsAName(o, "BP_ParkingSlot_Base_C") || IsAName(o, "BP_InteractableZone_C") || IsAName(o, "BP_PaintZone_C") || IsAName(o, "BP_VehicleRepairLift_C") || IsAName(o, "BP_TuningZone_C") || IsAName(o, "BP_UndergroundGarage_C") ? 11 : 0);
-            if (kind == 1) add(slots, o); else if (kind == 2) add(zones, o); else if (kind == 3) economy.set(o); else if (kind == 9) robots.set(o); else if (kind == 10) transport.set(o); else if (kind == 11) add(places, o); else if (kind == 12) add(truckZones, o); else if (kind == 13) dealership.set(o); else if (kind == 14) warranty.set(o); else if (kind > 3) deals[kind - 4].set(o);
+            if (kind == 1) add(slots, o); else if (kind == 2) add(zones, o); else if (kind == 3) economy.set(o); else if (kind == 9) robots.set(o); else if (kind == 10) transport.set(o); else if (kind == 11) add(places, o); else if (kind == 12) add(truckZones, o); else if (kind == 13) dealership.set(o); else if (kind == 14) warranty.set(o); else if (kind == 15) add(computers, o); else if (kind > 3) deals[kind - 4].set(o);
         }
         next = 0; complete = true;
     }
@@ -1476,17 +1476,20 @@ static Result PutUpForSale(const std::wstring& id, const SaleOptions& o, SaleNee
     r.kind = Result::DONE; return r;
 }
 
-// ------------------------------------------------------------------ Apps of the office computer on the tablet
-// The tablet can show additional apps, which the game itself uses for its DLC. For the two computer apps that the tablet
-// lacks, the mod hands it such an entry each time it is opened; the game then creates the icon and opens the app itself.
-static const struct { const wchar_t *path, *name, *title, *plain; wchar_t icon; float color[4]; } TABLET_APPS[] = {
-    {L"/Game/CarDealerSim/UI/InGame/CarShop/WBP_CarShopApplicationWidget", L"WBP_CarShopApplicationWidget_C", L"TOOLTIP_CARSHOP", L"Car Shop", 0xF1B9, {0.1384f, 0.2831f, 0.0343f, 1}},
-    {L"/Game/CarDealerSim/UI/InGame/UpgradeApp/WBP_UpgradeApplicationWidget", L"WBP_UpgradeApplicationWidget_C", L"UPGRADES_TITLE", L"Upgrades", 0xF35B, {0.0168f, 0.0319f, 0.3231f, 1}}};
+// ------------------------------------------------------------------ The same apps on the tablet and the office computer
+// Both can show additional apps, which the game itself uses for its DLC. For the apps that one of them lacks, the mod hands
+// it such an entry each time it is opened; the game then creates the icon and opens the app itself. Map, camera and
+// emergency refuel are actions of the player rather than apps, so they stay on the tablet.
+static const struct { const wchar_t *path, *name, *title, *plain; wchar_t icon; float color[4]; const wchar_t *image, *imageName; } EXTRA_APPS[] = {
+    {L"/Game/CarDealerSim/UI/InGame/CarShop/WBP_CarShopApplicationWidget", L"WBP_CarShopApplicationWidget_C", L"TOOLTIP_CARSHOP", L"Car Shop", 0xF1B9, {0.1384f, 0.2831f, 0.0343f, 1}, nullptr, nullptr},
+    {L"/Game/CarDealerSim/UI/InGame/UpgradeApp/WBP_UpgradeApplicationWidget", L"WBP_UpgradeApplicationWidget_C", L"UPGRADES_TITLE", L"Upgrades", 0xF35B, {0.0168f, 0.0319f, 0.3231f, 1}, nullptr, nullptr},
+    {L"/Game/CarDealerSim/UI/InGame/AutomationApp/WBP_AutomationApp", L"WBP_AutomationApp_C", L"AUTOMATIONAPP_UI_TITLE", L"Automation", 0, {0.0448f, 0.0448f, 0.0448f, 1}, L"/Game/CarDealerSim/Mechanics/Workers/UI/Textures/DIAL_Automation_icn", L"DIAL_Automation_icn"}};
+enum { APP_CARS, APP_UPGRADES, APP_AUTOMATION };
 struct FText { uint64_t v[2]; };
 static FString Wide(const wchar_t* s) { int n = (int)wcslen(s) + 1; return {s, n, n}; }
 
-static void AddTabletApp(const World& w, Obj icons, int k) {
-    auto& a = TABLET_APPS[k]; auto fail = [&](const std::string& e) { Log("tablet: %ls not added: %s", a.plain, e.c_str()); };
+static void AddApp(const World& w, Obj icons, int k) {
+    auto& a = EXTRA_APPS[k]; auto fail = [&](const std::string& e) { Log("apps: %ls not added: %s", a.plain, e.c_str()); };
     FName path{}, name{}, table{};
     if (!MakeName(w, A(a.path), path) || !MakeName(w, A(a.name), name) || !MakeName(w, "/Game/CarDealerSim/Core/LOCKIT_KEYS.LOCKIT_KEYS", table)) return fail("names");
     MapView have(FindProp(ClassOf(icons), "DlcApplications"), icons); if (!have.ok || PropSize(have.valProp) != 40) return fail("app list not readable");
@@ -1494,21 +1497,34 @@ static void AddTabletApp(const World& w, Obj icons, int k) {
     Obj cls = FindClass("DLCComputerApplicationSupportDataAsset"); if (!cls || !w.gameplay || !w.textLib) return fail("class not found");
     Call mk(w.gameplay, "SpawnObject"); mk.in("ObjectClass", cls).in("Outer", icons).run(); Obj d = mk.out<Obj>("ReturnValue"); if (!mk.ok || !Alive(d)) return fail(mk.err);
     // Texts are moved over as they are; the reference the game counted for the result now belongs to the entry.
-    char16_t sign[2] = {(char16_t)a.icon, 0};
-    Call ic(w.textLib, "Conv_StringToText"); ic.in("InString", FString{(const wchar_t*)sign, 2, 2}).run(); FText icon = ic.out<FText>("ReturnValue"); if (!ic.ok) return fail(ic.err);
+    wchar_t sign[2] = {a.icon, 0};
+    Call ic(w.textLib, "Conv_StringToText"); ic.in("InString", FString{sign, a.icon ? 2 : 1, 2}).run(); FText icon = ic.out<FText>("ReturnValue"); if (!ic.ok) return fail(ic.err);
     Call ti(w.textLib, "TextFromStringTable"); ti.in("TableId", table).in("Key", Wide(a.title)).run(); FText title = ti.out<FText>("ReturnValue");
     if (!ti.ok) { Call p(w.textLib, "Conv_StringToText"); p.in("InString", Wide(a.plain)).run(); title = p.out<FText>("ReturnValue"); if (!p.ok) return fail(p.err); }
     struct SoftClass { int32_t weak[2]; FName path, name; FString sub; } app{{-1, 0}, path, name, {}};
+    if (a.image) { FName ip{}, in_{}; if (!MakeName(w, A(a.image), ip) || !MakeName(w, A(a.imageName), in_) || !Set(d, "IconTexture", SoftClass{{-1, 0}, ip, in_, {}})) return fail("icon"); }
     struct Color { float v[4]; } color; memcpy(&color, a.color, sizeof(color));
-    if (!Set(d, "ApplicationWidget", app) || !Set(d, "IconText", icon) || !Set(d, "ApplicationName", title) || !Set(d, "BackgroundColor", color) || !Set(d, "IconSize", 62.0f) || !SetBool(d, "bDisplayOnTablet", true)) return fail("entry has a different layout");
+    if (!Set(d, "ApplicationWidget", app) || !Set(d, "IconText", icon) || !Set(d, "ApplicationName", title) || !Set(d, "BackgroundColor", color) || !Set(d, "IconSize", 62.0f) || !SetBool(d, "bDisplayOnTablet", true) || !SetBool(d, "bDisplayOnComputer", true)) return fail("entry has a different layout");
     Call add(icons, "AddDlcAppIcon"); add.in("DLCApplication", d).run(); if (!add.ok) return fail(add.err);
-    Log("tablet: %ls added", a.plain);
+    Log("apps: %ls added", a.plain);
 }
 static void TabletTick(const World& w, Obj pawn, bool on) {
     static Weak done; Obj tab = nullptr, icons = nullptr;
     if (!on || !pawn || !Get(pawn, "TabletWidget", tab) || !Alive(tab) || (done.o == tab && done.alive())) return;
     if (!Get(tab, "WBP_TabletIcons", icons) || !Alive(icons)) return;
-    done.set(tab); for (int k = 0; k < 2; k++) AddTabletApp(w, icons, k);
+    done.set(tab); for (int k : {APP_CARS, APP_UPGRADES}) AddApp(w, icons, k);
+}
+// The computer keeps its desktop, but removes the additional icons each time it is opened.
+static void ComputerTick(const World& w, bool on) {
+    bool robots = false; if (!on || !g_track.economy.alive() || !GetBool(g_track.economy.o, "HasAutomationRobtics", robots) || !robots) return;
+    for (auto& k : g_track.computers) {
+        Obj desk = nullptr, icons = nullptr; if (!k.alive() || !Get(k.o, "WidgetInstance", desk) || !Alive(desk)) continue;
+        static Weak failed; if (failed.o == desk && failed.alive()) continue;   // did not work once: do not try again and again
+        Call v(desk, "IsInViewport"); v.run(); if (!v.outBool("ReturnValue") || !v.ok) continue;
+        if (!Get(desk, "WBP_TaskbarWidget", icons) || !Alive(icons)) continue;
+        AddApp(w, icons, APP_AUTOMATION);
+        MapView now(FindProp(ClassOf(icons), "DlcApplications"), icons); if (now.items.empty()) failed.set(desk);
+    }
 }
 
 // ------------------------------------------------------------------ Regular check (a few times per second)
@@ -1526,7 +1542,7 @@ static PollOut Poll(const PollIn& in) {
         if (g_reader.step(4000)) { r.fresh = true; r.snap = g_reader.snap; }
     }
     Obj pawn = PlayerPawn(w);
-    TabletTick(w, pawn, in.tablet); ReleaseAreaTick();
+    TabletTick(w, pawn, in.tablet); ComputerTick(w, in.tablet); ReleaseAreaTick();
     ExtrasTick(w, pawn, in.extras, r.money); DealTick(w, in.hold, r.deals);
     if (pawn && IsAName(pawn, "BP_VehicleBase_C")) {                         // the player is sitting in a vehicle
         Obj info = nullptr; if (Get(pawn, "VehicleInfoObject", info) && Alive(info)) r.current = CarId(info);

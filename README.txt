@@ -89,8 +89,10 @@ Buttons
   - "New" fetches the next one right away. Not possible while a delivery or a reward is
     pending or a pawn shop request is accepted.
   - "Hold the time": open offers do not run out while this is on and the mod is running.
-- "All computer apps on the tablet" (on by default): adds the two apps the tablet
-  lacks compared to the office computer. Their icons appear when you open the tablet.
+- "Computer and tablet both have all apps" (on by default): the tablet gets the Used Cars and
+  Upgrades apps, the office computer the Automation app (once you own the robots). The icons
+  appear when you open the device. Map, camera and emergency refuel stay on the tablet; they
+  need you to be on foot or in a vehicle.
 - "Extras" (all off by default, and put back to normal when switched off or when the mod
   is unloaded):
   - "Endless fuel": keeps the tank of the vehicle you are driving full.
