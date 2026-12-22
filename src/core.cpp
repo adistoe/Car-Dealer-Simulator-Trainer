@@ -26,9 +26,9 @@ static HBRUSH g_bgBrush, g_cardBrush;
 static HFONT g_fontBold, g_fontSec, g_fontTitle;
 static HWND g_content, g_bar, hTitle, hSub, hLangLabel, hListTitle, hCount, hCancel, hScope[3], hSec[5], hScopeLabel, hHeadRepair, hHeadTele, hHeadPaint,
             hPartsLabel, hZoneLabel, hColorLabel, hColorNote, hTalkLabel, hTalkHint, hExtraHint, hDealName[game::DEALS], hTimesLabel[3], hTimesX[3];
-static std::vector<HWND> g_secCtl[4];                         // controls of each section, hidden while it is folded
+static std::vector<HWND> g_secCtl[5];                         // controls of each section, hidden while it is folded
 static std::set<HWND> g_onBg, g_muted;                        // texts on the window background / in grey
-static bool g_open[4] = {true, true, true, true};
+static bool g_open[5] = {true, true, true, true, true};
 static int g_scope, g_scroll, g_contentH;                     // which vehicles the actions use: ticked, all, current/last
 struct Card { RECT r; int head; std::vector<int> lines; };    // white area; head: height of its title row; lines: dividers
 static std::vector<Card> g_cards;
@@ -51,6 +51,8 @@ static bool g_filling, g_busy, g_first = true;
 static int g_zone = -1;                                       // running teleport job: target area, otherwise -1
 static int g_color = -1;                                      // running paint job: color, otherwise -1
 static bool g_closing;                                          // close the window as soon as the photo studio is done
+static bool g_sale, g_saleShot, g_saleParked, g_saleStop;      // running sales job; what was already done for the current vehicle
+static std::wstring g_saleId; static game::SaleOptions g_saleOpt; static DWORD g_saleSince;
 static bool g_areaReady;                                        // the destination of a teleport is loaded
 static bool g_photo, g_repair, g_shooting;                              // running photo job; a vehicle is in the studio right now
 static std::deque<std::pair<std::wstring, DWORD>> g_photos;   // vehicles to photograph and the earliest time, because the game updates the paint late
@@ -165,6 +167,7 @@ static std::wstring PlaceName(const game::Car& c) {           // empty if the ve
 }
 static std::wstring StateText(const game::Car& c) {
     if (c.lock == game::L_IN_USE && c.place >= 0) return T(L"in use");
+    if (c.lock == game::L_FOR_SALE && c.offer > 0) return T(L"FOR SALE: {0} $", {Num(c.offer)});
     if (c.lock != game::L_FREE) return T(game::W(game::LockText(c.lock)));
     auto res = g_result.find(c.id);
     if (res != g_result.end()) return res->second;
@@ -334,6 +337,10 @@ static void ApplyLanguage() {
     p = (int)SendMessageW(hColor, CB_GETCURSEL, 0, 0); SendMessageW(hColor, CB_RESETCONTENT, 0, 0);
     for (int i = 0; i < game::COLOR_CHOICES; i++) SendMessageW(hColor, CB_ADDSTRING, 0, (LPARAM)T(game::COLORS[i].name).c_str());
     SendMessageW(hColor, CB_SETCURSEL, p < 0 ? std::min(std::max(IniInt(L"Color", 0), 0), game::COLOR_CHOICES - 1) : p, 0);
+    p = (int)SendMessageW(hRange, CB_GETCURSEL, 0, 0); SendMessageW(hRange, CB_RESETCONTENT, 0, 0);
+    for (const wchar_t* t : {L"Blue range (great interest)", L"Green range (good interest)", L"Yellow range (moderate interest)", L"Red range (little interest)"}) SendMessageW(hRange, CB_ADDSTRING, 0, (LPARAM)T(t).c_str());
+    SendMessageW(hRange, CB_SETCURSEL, p < 0 ? std::min(std::max(IniInt(L"SaleRange", 1), 0), 3) : p, 0);
+    SendMessageW(hSearch, 0x1501 /* EM_SETCUEBANNER */, TRUE, (LPARAM)T(L"Search \u2026").c_str());
     SendMessageW(hLang, CB_RESETCONTENT, 0, 0);
     SendMessageW(hLang, CB_ADDSTRING, 0, (LPARAM)T(L"As in game").c_str());
     for (auto& l : LANGS) SendMessageW(hLang, CB_ADDSTRING, 0, (LPARAM)l.name);
@@ -351,7 +358,7 @@ static void ApplyLanguage() {
 // ---------------------------------------------------------------- Jobs
 static void Busy(bool b) {
     g_busy = b;
-    for (int id : {(int)ID_RESET, (int)ID_DIAG, (int)ID_RELOAD, (int)ID_SEL, (int)ID_TELEPORT, (int)ID_ZONE, (int)ID_LANG, (int)ID_PAINT, (int)ID_COLOR, ID_SCOPE + 0, ID_SCOPE + 1, ID_SCOPE + 2}) EnableWindow(GetDlgItem(g_content, id), !b);
+    for (int id : {(int)ID_SALE, (int)ID_RANGE, (int)ID_RESET, (int)ID_DIAG, (int)ID_RELOAD, (int)ID_SEL, (int)ID_TELEPORT, (int)ID_ZONE, (int)ID_LANG, (int)ID_PAINT, (int)ID_COLOR, ID_SCOPE + 0, ID_SCOPE + 1, ID_SCOPE + 2}) EnableWindow(GetDlgItem(g_content, id), !b);
     EnableWindow(hTick, !b);
     ShowWindow(hCancel, b ? SW_SHOW : SW_HIDE); ShowWindow(hBar, b ? SW_SHOW : SW_HIDE);
     Layout();
@@ -399,7 +406,7 @@ static void StartRepair() {
         if (o.mileage) t += T(L"\nThe mileage is set to 0.");
         if (photo) t += T(L"\nPhotos take about 10 seconds per vehicle and replace the old ones.");
         return t; })) return;
-    g_zone = g_color = -1; g_photo = photo; g_repair = repair; g_shooting = false; g_shots = g_noShots = 0; g_opt = o;
+    g_zone = g_color = -1; g_sale = false; g_photo = photo; g_repair = repair; g_shooting = false; g_shots = g_noShots = 0; g_opt = o;
     Log("Start: %d vehicles, photos %d, parts mode %d, wash %d body %d repair %d plates %d fuel %d mileage %d", (int)g_queue.size(), photo, o.parts, o.wash, o.body, o.repair, o.plates, o.fuel, o.mileage);
     Begin((int)g_queue.size() * (1 + photo));
 }
@@ -407,15 +414,23 @@ static void StartTeleport() {
     int i = (int)SendMessageW(hZone, CB_GETCURSEL, 0, 0), zone = i >= 0 && i < (int)g_zones.size() ? g_zones[i] : 0;
     if (!Collect([&](size_t n) { return T(L"Teleport {0} vehicles to \u00AB{1}\u00BB?", {std::to_wstring(n), ZoneName(zone)}); })) return;
     if (zone == game::ZONE_POSITION && g_queue.size() > 1) { g_queue.clear(); Status(T(L"Only one vehicle fits at your position. Tick just one.")); return; }
-    g_zone = zone; g_color = -1; g_photo = g_repair = g_areaReady = false;
+    g_zone = zone; g_color = -1; g_photo = g_repair = g_sale = g_areaReady = false;
     Log("Teleport: %d vehicles to area %d", (int)g_queue.size(), zone);
     Begin((int)g_queue.size());
 }
 static void StartPaint() {
     int color = (int)SendMessageW(hColor, CB_GETCURSEL, 0, 0); if (color < 0) return;
     if (!Collect([&](size_t n) { return T(L"Paint {0} vehicles {1}?", {std::to_wstring(n), T(game::COLORS[color].name)}); })) return;
-    g_color = color; g_zone = -1; g_photo = g_repair = false;
+    g_color = color; g_zone = -1; g_photo = g_repair = g_sale = false;
     Log("Paint: %d vehicles, color %d", (int)g_queue.size(), color);
+    Begin((int)g_queue.size());
+}
+static void StartSale() {
+    int range = (int)SendMessageW(hRange, CB_GETCURSEL, 0, 0); if (range < 0) return;
+    if (!Collect([&](size_t n) { return T(L"Put {0} vehicles up for sale?", {std::to_wstring(n)}); })) return;
+    g_saleOpt.range = range; g_saleOpt.fixed = IsOn(hFixed); g_saleOpt.leasing = IsOn(hLeasing); g_saleOpt.online = IsOn(hOnline); g_saleOpt.warranty = IsOn(hWarranty);
+    g_zone = g_color = -1; g_photo = g_repair = g_shooting = g_saleStop = g_areaReady = false; g_sale = true; g_saleId.clear();
+    Log("Sale: %d vehicles, range %d", (int)g_queue.size(), range);
     Begin((int)g_queue.size());
 }
 static std::wstring FirstProblem(const wchar_t* prefix) {
@@ -423,13 +438,18 @@ static std::wstring FirstProblem(const wchar_t* prefix) {
     return L"";
 }
 static void Finish(const wchar_t* head) {
-    if (g_photo && g_shooting) { g_queue.clear(); g_photos.clear(); Status(T(L"Cancelled. The current pictures are finished first \u2026")); return; }
+    if (g_shooting) { g_saleStop = true; g_queue.clear(); g_photos.clear(); Status(T(L"Cancelled. The current pictures are finished first \u2026")); return; }
     g_resultAt = GetTickCount() | 1;
-    if (g_zone >= 0) RunOnMain([] { game::ReleaseAreaLater(); }, 2000);
+    if (g_zone >= 0 || g_sale) RunOnMain([] { game::ReleaseAreaLater(); }, 2000);
     KillTimer(g_wnd, TM_STEP); g_queue.clear(); Busy(false);
     Refresh(true);
     std::wstring shots = g_photo ? L" " + T(L"Photos: {0} vehicles, {1} not.", {std::to_wstring(g_shots), std::to_wstring(g_noShots)}) + (g_noShots ? FirstProblem(L"no photos: ") : L"") : L"";
     bool repaired = g_repair; g_photo = false; g_photos.clear();
+    if (g_sale) {
+        g_sale = false; g_saleId.clear();
+        Status(T(L"{0}: {1} vehicles put up for sale, {2} not.", {T(head), std::to_wstring(g_changed), std::to_wstring(g_failed)}) + FirstProblem(L"not for sale: "));
+        SetTimer(g_wnd, TM_AFTER, 3000, nullptr); return;
+    }
     if (g_color >= 0) {
         Status(T(L"{0}: {1} vehicles painted {2}, {3} already had this color, {4} not possible.", {T(head), std::to_wstring(g_changed), T(game::COLORS[g_color].name), std::to_wstring(g_skipped), std::to_wstring(g_failed)}) + FirstProblem(L"not painted: "));
         g_color = -1; SetTimer(g_wnd, TM_AFTER, 3000, nullptr); return;
@@ -453,8 +473,59 @@ static std::wstring ResultText(const game::Result& r) {
     if (r.noParts) s += L", " + T(L"parts not possible for this model");
     return s;
 }
+// One vehicle after another: park it on a sales space, take photos, post the ad - each only if needed and allowed.
+static void SaleStep() {
+    const wchar_t* gone = L"Cancelled, the game is not responding";
+    auto next = [](int ms) { SetTimer(g_wnd, TM_STEP, ms, nullptr); };
+    auto done = [&](bool ok, const std::wstring& text) {
+        (ok ? g_changed : g_failed)++; if (!ok) g_result[g_saleId] = T(L"not for sale: ") + text; else g_result.erase(g_saleId);
+        g_saleId.clear(); SendMessageW(hBar, PBM_SETPOS, g_changed + g_failed, 0); next(300);
+    };
+    if (g_shooting) {
+        game::PhotoState st = game::PHOTO_FAILED; std::string err;
+        if (!RunOnMain([&] { st = game::PhotoStep(err); })) { next(1000); return; }
+        if (st == game::PHOTO_BUSY) { next(250); return; }
+        g_shooting = false; g_saleSince = GetTickCount(); if (st == game::PHOTO_FAILED) { done(false, T(game::W(err))); return; }
+    }
+    if (g_saleStop) { Finish(L"Cancelled"); return; }
+    if (g_saleId.empty()) {
+        if (g_queue.empty()) { Finish(L"Finished"); return; }
+        g_saleId = g_queue.front(); g_queue.pop_front(); g_saleShot = g_saleParked = false; g_saleSince = GetTickCount();
+        Log("%s [%s]", game::A(NameById(g_saleId)).c_str(), game::A(g_saleId).c_str());
+        Status(T(L"Working on {0} ({1} of {2}) \u2026", {NameById(g_saleId), std::to_wstring(g_total - g_queue.size()), std::to_wstring(g_total)}));
+    }
+    std::wstring id = g_saleId; game::Result r; game::SaleNeed need = game::SALE_OK; double price = 0; std::string err;
+    if (!RunOnMain([&] { r = game::PutUpForSale(id, g_saleOpt, need, price); })) { g_failed++; Finish(gone); return; }
+    if (r.kind == game::Result::DONE) { done(true, L""); return; }
+    std::wstring why = T(game::W(r.kind == game::Result::LOCKED ? game::LockText(r.lock) : r.err));
+    if (need == game::SALE_PARKING) {
+        if (g_saleParked || g_saleShot) {                     // just put there: the space needs a moment to notice it
+            if (GetTickCount() - g_saleSince < 12000) next(500); else done(false, T(L"The game does not accept the parking position"));
+            return;
+        }
+        if (!IsOn(hSalePark)) { done(false, why); return; }
+        if (!g_areaReady) {
+            game::AreaState st = game::AREA_FAILED;
+            if (!RunOnMain([&] { st = game::PrepareArea(game::ZONE_FRONT, err); })) { g_failed++; Finish(gone); return; }
+            if (st == game::AREA_WAIT) { next(250); return; }
+            if (st == game::AREA_FAILED) { done(false, T(game::W(err))); return; }
+            g_areaReady = true;
+        }
+        if (!RunOnMain([&] { r = game::Teleport(id, game::ZONE_FRONT); })) { g_failed++; Finish(gone); return; }
+        if (r.kind != game::Result::DONE) { done(false, T(game::W(r.kind == game::Result::LOCKED ? game::LockText(r.lock) : r.err))); return; }
+        g_saleParked = true; g_saleSince = GetTickCount(); next(1500); return;
+    }
+    if (need == game::SALE_PHOTOS && IsOn(hSalePhotos) && !g_saleShot) {
+        g_saleShot = true; Status(T(L"Photographing {0} \u2026", {NameById(id)}));
+        if (!RunOnMain([&] { r = game::PhotoBegin(id); })) { g_failed++; Finish(gone); return; }
+        if (r.kind != game::Result::DONE) { done(false, T(game::W(r.kind == game::Result::LOCKED ? game::LockText(r.lock) : r.err))); return; }
+        g_shooting = true; next(250); return;
+    }
+    done(false, why);
+}
 static void Step() {
     KillTimer(g_wnd, TM_STEP);
+    if (g_sale) { SaleStep(); return; }
     static std::wstring shot;                                 // vehicle being photographed
     auto photoResult = [&](bool ok, const std::wstring& why) {
         (ok ? g_shots : g_noShots)++; g_shooting = false;
@@ -608,7 +679,9 @@ static void SaveSettings() {
     IniSet(L"Wash", std::to_wstring(IsOn(hWash))); IniSet(L"Body", std::to_wstring(IsOn(hBody))); IniSet(L"Repair", std::to_wstring(IsOn(hRepair)));
     IniSet(L"Plates", std::to_wstring(IsOn(hPlates))); IniSet(L"Fuel", std::to_wstring(IsOn(hFuel))); IniSet(L"Photos", std::to_wstring(IsOn(hPhoto))); IniSet(L"Mileage", std::to_wstring(IsOn(hKm))); IniSet(L"UnlimitedOdometer", std::to_wstring(IsOn(hOdo)));
     IniSet(L"EndlessFuel", std::to_wstring(IsOn(hEndless))); IniSet(L"StrongWash", std::to_wstring(IsOn(hSoap))); IniSet(L"InstantAcceleration", std::to_wstring(IsOn(hAccel)));
-    IniSet(L"HoldOffers", std::to_wstring(IsOn(hHold))); IniSet(L"TabletApps", std::to_wstring(IsOn(hTablet))); IniSet(L"ReputationTimes", std::to_wstring(Times(hRep))); IniSet(L"WalkSpeedTimes", std::to_wstring(Times(hSpeed))); IniSet(L"JumpHeightTimes", std::to_wstring(Times(hJump)));
+    IniSet(L"HoldOffers", std::to_wstring(IsOn(hHold))); IniSet(L"TabletApps", std::to_wstring(IsOn(hTablet)));
+    IniSet(L"SaleFixed", std::to_wstring(IsOn(hFixed))); IniSet(L"SaleLeasing", std::to_wstring(IsOn(hLeasing))); IniSet(L"SaleOnline", std::to_wstring(IsOn(hOnline))); IniSet(L"SaleWarranty", std::to_wstring(IsOn(hWarranty)));
+    IniSet(L"SaleParking", std::to_wstring(IsOn(hSalePark))); IniSet(L"SalePhotos", std::to_wstring(IsOn(hSalePhotos))); IniSet(L"ReputationTimes", std::to_wstring(Times(hRep))); IniSet(L"WalkSpeedTimes", std::to_wstring(Times(hSpeed))); IniSet(L"JumpHeightTimes", std::to_wstring(Times(hJump)));
 }
 
 // ---------------------------------------------------------------- Layout and look
@@ -671,6 +744,14 @@ static int Arrange(int cw, int tableH, bool apply) {
         Put(GetDlgItem(g_content, ID_PAINT), xc, by, std::min(S(210), B), S(38));
         return by + S(38) + S(22) - b;
     });
+    section(4, [&](int b, Card&) {
+        int ry = b + S(14);
+        Put(hSaleHint, x0, ry, iw, S(20)); ry += S(32);
+        Put(hRangeLabel, x0, ry + S(8), S(76), S(20)); Put(hRange, x0 + S(80), ry + S(4), S(300), S(300)); Put(GetDlgItem(g_content, ID_SALE), x0 + S(400), ry - S(2), S(230), S(36)); ry += S(46);
+        HWND opt[6] = {hFixed, hLeasing, hOnline, hWarranty, hSalePark, hSalePhotos}; int n = std::max(1, std::min(4, iw / S(330))), colW = iw / n;
+        for (int i = 0; i < 6; i++) Put(opt[i], x0 + (i % n) * colW, ry + (i / n) * S(28), colW - S(12), S(24));
+        return ry + (6 + n - 1) / n * S(28) + S(14) - b;
+    });
     section(1, [&](int b, Card&) {
         int ry = b + S(18);
         Put(hTalkLabel, x0, ry + S(5), S(130), S(20)); Put(hTalk, x0 + S(134), ry, S(280), S(300));
@@ -732,7 +813,7 @@ static void Layout() {
         SetScrollInfo(g_content, SB_VERT, &si, TRUE);
     }
     RECT cr; GetClientRect(g_content, &cr);
-    g_dwp = BeginDeferWindowPos(120);
+    g_dwp = BeginDeferWindowPos(140);
     Arrange(cr.right, tableH, true);
     if (g_dwp) EndDeferWindowPos(g_dwp);
     g_dwp = nullptr;
@@ -794,10 +875,12 @@ static LRESULT CALLBACK PanelProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(h, m, wp, lp);
 }
 
-static const wchar_t* const SECTIONS[4] = {L"Edit vehicles", L"Trading and balance", L"Contracts and offers", L"Player and extras"};
+static std::wstring ScopeText(int i);
+static const wchar_t* const SECTIONS[5] = {L"Edit vehicles", L"Trading and balance", L"Contracts and offers", L"Player and extras", L"Put up for sale"};
 static std::wstring SectionSummary(int k) {
     if (k == 0) { size_t n = Checked().size(); return n ? T(L"{0} ticked", {std::to_wstring(n)}) : L""; }
     if (k == 1) { int f = (int)SendMessageW(hTalk, CB_GETCURSEL, 0, 0); if (f <= 0) return L""; wchar_t t[128] = L""; SendMessageW(hTalk, CB_GETLBTEXT, f, (LPARAM)t); return T(L"Negotiations:") + L" " + t; }
+    if (k == 4) return ScopeText(g_scope);
     if (k == 2) return IsOn(hHold) ? T(L"time is held") : L"";
     int n = IsOn(hTablet) + IsOn(hEndless) + IsOn(hSoap) + IsOn(hAccel) + IsOn(hOdo) + (g_times[0] > 1) + (g_times[1] > 1) + (g_times[2] > 1);
     return n ? T(L"{0} active", {std::to_wstring(n)}) : L"";
@@ -812,7 +895,7 @@ static void DrawButton(DRAWITEMSTRUCT* d) {
     int id = (int)d->CtlID; HDC dc = d->hDC; RECT r = d->rcItem;
     bool down = d->itemState & ODS_SELECTED, off = d->itemState & ODS_DISABLED, hot = !off && g_hot == d->hwndItem;
     FillRect(dc, &r, g_onBg.count(d->hwndItem) ? g_bgBrush : g_cardBrush); SetBkMode(dc, TRANSPARENT);
-    if (id >= ID_SECTION && id < ID_SECTION + 4) {
+    if (id >= ID_SECTION && id < ID_SECTION + 5) {
         int k = id - ID_SECTION; RECT a = r;
         if (hot || down) {
             HBRUSH b = CreateSolidBrush(down ? C_DOWN : C_HOT); HGDIOBJ ob = SelectObject(dc, b), op = SelectObject(dc, GetStockObject(NULL_PEN));
@@ -832,7 +915,7 @@ static void DrawButton(DRAWITEMSTRUCT* d) {
         SelectObject(dc, g_font); SetTextColor(dc, C_MUTED); a.left += sz.cx + S(24); a.right -= S(20);
         std::wstring s = SectionSummary(k); DrawTextW(dc, s.c_str(), -1, &a, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
     } else {                                                  // rounded buttons: blue for the main actions and the chosen vehicles, white for the rest
-        bool scope = id >= ID_SCOPE && id < ID_SCOPE + 3, on = scope ? g_scope == id - ID_SCOPE : id == ID_SEL || id == ID_TELEPORT || id == ID_PAINT;
+        bool scope = id >= ID_SCOPE && id < ID_SCOPE + 3, on = scope ? g_scope == id - ID_SCOPE : id == ID_SEL || id == ID_TELEPORT || id == ID_PAINT || id == ID_SALE;
         COLORREF fill = off ? (on ? RGB(214, 218, 223) : C_BG) : on ? (down ? C_ACCENT_DOWN : hot ? C_ACCENT_HOT : C_ACCENT) : (down ? C_DOWN : hot ? C_HOT : C_CARD);
         HPEN pen = CreatePen(PS_SOLID, 1, on ? fill : off ? C_LINE : hot ? RGB(140, 170, 205) : RGB(200, 205, 212)); HBRUSH br = CreateSolidBrush(fill);
         HGDIOBJ op = SelectObject(dc, pen), ob = SelectObject(dc, br);
@@ -888,7 +971,7 @@ static void CreateControls() {
     RECT hr; GetClientRect(head, &hr);
     hTick = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | BS_3STATE, S(6), std::max(0, (int)(hr.bottom - S(13)) / 2), S(13), S(13), head, (HMENU)(INT_PTR)ID_TICKALL, g_self, nullptr);
     pSetWindowSubclass(head, HeaderProc, 1, 0);
-    for (int k = 0; k < 4; k++) hSec[k] = Ctl(L"BUTTON", L"", BS_OWNERDRAW | WS_TABSTOP, ID_SECTION + k);
+    for (int k = 0; k < 5; k++) hSec[k] = Ctl(L"BUTTON", L"", BS_OWNERDRAW | WS_TABSTOP, ID_SECTION + k);
 
     // 0: edit vehicles
     hScopeLabel = TCtl(L"STATIC", L"Apply to:", SS_LEFT, 0, 0);
@@ -933,7 +1016,19 @@ static void CreateControls() {
 
     // 3: player and extras
     hExtraHint = Muted(L"If another mod has the same option, switch it off there.", 3);
-    hTablet = TCtl(L"BUTTON", L"Used cars and upgrades on the tablet", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
+    // 4: put up for sale (shown below the first section)
+    hSaleHint = Muted(L"For the vehicles chosen under \u00ABApply to\u00BB, like the ad on the office computer. The price is the highest one within the color range.", 4);
+    hRangeLabel = TCtl(L"STATIC", L"Price:", SS_LEFT, 0, 4);
+    hRange = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_RANGE, 4);
+    hFixed = TCtl(L"BUTTON", L"Non-negotiable", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 4);
+    hLeasing = TCtl(L"BUTTON", L"Allow leasing (from level 12)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 4);
+    hOnline = TCtl(L"BUTTON", L"Available for online sale (from level 10)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 4);
+    hWarranty = TCtl(L"BUTTON", L"Offer warranty (not for new vehicles)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 4);
+    hSalePark = TCtl(L"BUTTON", L"Move to the front parking if needed", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 4);
+    hSalePhotos = TCtl(L"BUTTON", L"Take photos if there are none", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 4);
+    Pill(L"Put up for sale", ID_SALE, 4);
+
+    hTablet = TCtl(L"BUTTON", L"All computer apps on the tablet", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
     hEndless = TCtl(L"BUTTON", L"Endless fuel (vehicle you are driving)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
     hSoap = TCtl(L"BUTTON", L"Stronger washing, waxing and polishing", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
     hAccel = TCtl(L"BUTTON", L"Full speed at once (on foot)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
@@ -956,8 +1051,8 @@ static void CreateControls() {
     std::wstring by = IniStr(L"SortBy"); for (int i = 0; i < COLUMNS; i++) if (by == TITLES[i]) g_sort = i;
     g_sortDown = IniInt(L"SortDown", 0) != 0;
     g_scope = std::min(std::max(IniInt(L"Scope", 0), 0), 2);
-    for (int k = 0; k < 4; k++) g_open[k] = IniInt((L"Open" + std::to_wstring(k)).c_str(), k == 0) != 0;
-    const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hPhoto, L"Photos", 0}, {hKm, L"Mileage", 0}, {hOdo, L"UnlimitedOdometer", 0}, {hEndless, L"EndlessFuel", 0}, {hSoap, L"StrongWash", 0}, {hAccel, L"InstantAcceleration", 0}, {hHold, L"HoldOffers", 0}, {hTablet, L"TabletApps", 1}};
+    for (int k = 0; k < 5; k++) g_open[k] = IniInt((L"Open" + std::to_wstring(k)).c_str(), k == 0 || k == 4) != 0;
+    const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hPhoto, L"Photos", 0}, {hKm, L"Mileage", 0}, {hOdo, L"UnlimitedOdometer", 0}, {hEndless, L"EndlessFuel", 0}, {hSoap, L"StrongWash", 0}, {hAccel, L"InstantAcceleration", 0}, {hHold, L"HoldOffers", 0}, {hTablet, L"TabletApps", 1}, {hFixed, L"SaleFixed", 0}, {hLeasing, L"SaleLeasing", 0}, {hOnline, L"SaleOnline", 0}, {hWarranty, L"SaleWarranty", 0}, {hSalePark, L"SaleParking", 1}, {hSalePhotos, L"SalePhotos", 1}};
     for (auto& b : boxes) SendMessageW(b.h, BM_SETCHECK, IniInt(b.key, b.def) ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(hLang, CB_ADDSTRING, 0, (LPARAM)L"");
     std::wstring lang = IniStr(L"Language"); int sel = 0;
@@ -1045,10 +1140,16 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         case ID_DIAG: RunDiagnostics(); break;
         case ID_RELOAD: Status(T(L"Reloading mod \u2026")); g_api->RequestReload(); break;
         case ID_SEL: StartRepair(); break;
+        case ID_SALE: StartSale(); break;
+        case ID_SALEOPT: SaveSettings(); break;
+        case ID_RANGE: if (HIWORD(wp) == CBN_SELCHANGE) IniSet(L"SaleRange", std::to_wstring(SendMessageW(hRange, CB_GETCURSEL, 0, 0))); break;
+        case ID_SEARCH: if (HIWORD(wp) == EN_CHANGE) Fill(Checked()); break;
+        case ID_CLEAR: SetWindowTextW(hSearch, L""); SetFocus(hSearch); break;
+        case IDCANCEL: if (GetFocus() == hSearch) SetWindowTextW(hSearch, L""); break;
         case ID_TELEPORT: StartTeleport(); break;
         case ID_PAINT: StartPaint(); break;
         case ID_SCOPE: case ID_SCOPE + 1: case ID_SCOPE + 2: g_scope = id - ID_SCOPE; IniSet(L"Scope", std::to_wstring(g_scope)); break;
-        case ID_SECTION: case ID_SECTION + 1: case ID_SECTION + 2: case ID_SECTION + 3: {
+        case ID_SECTION: case ID_SECTION + 1: case ID_SECTION + 2: case ID_SECTION + 3: case ID_SECTION + 4: {
             int k = id - ID_SECTION; g_open[k] = !g_open[k]; IniSet((L"Open" + std::to_wstring(k)).c_str(), std::to_wstring(g_open[k])); Layout(); break;
         }
         case ID_TICKALL: if (!g_busy) TickAll(SendMessageW(hTick, BM_GETCHECK, 0, 0) != BST_CHECKED); break;

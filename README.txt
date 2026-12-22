@@ -62,6 +62,14 @@ Buttons
   The special colors Lunar Silver, Royal Gold and Celestial Diamond need a condition of
   at least 95 %; the game's repair and tuning workshops refuse vehicles painted in them.
   Existing photos keep the old color.
+- "Put up for sale": posts the same ad as the office computer, for the vehicles chosen under
+  "Apply to". The mod uses all photos of the vehicle and sets the highest price at which the
+  game's bar still shows the chosen color (blue, green, yellow or red). Leasing needs
+  reputation level 12, online sale level 10 and warranty the level the game asks for; an
+  option that is not available yet is left out. New vehicles from the authorized dealer
+  always get the game's fixed price and no warranty.
+  Vehicles have to stand on a sales space (front parking or showroom) and need photos; the
+  two last options take care of that. To change or remove an ad, use the Used Cars app.
 - "Take photos": after all repairs, puts the vehicles into the photo studio one after
   another, lets the studio take its pictures with the settings you last confirmed there,
   and puts each vehicle back. The new pictures replace the old ones. Stay near the studio

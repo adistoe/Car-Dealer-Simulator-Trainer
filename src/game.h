@@ -29,6 +29,7 @@ struct Car {
     int photos = -1;                                          // pictures on the office computer; -1: not known yet
     std::string spot;                                         // number of the parking space, if it has one
     uint8_t *info = nullptr, *veh = nullptr;                  // only valid while the list is being read
+    double offer = 0;                                         // price in the sales ad
     double rating = 0, condition = 0, paint = 0, body = 0, parts = 0, km = 0, value = 0, fuel = 0, dist = -1;
 };
 // Parking areas at the company; the values are those of the game's E_AutomationZoneType.
@@ -140,7 +141,7 @@ static std::wstring GameLanguage() {
 // Parking spaces, the photo studio and the economy system are found by walking through the engine's object list.
 // The world is streamed, so this is repeated in small portions while the game is running.
 struct Tracker {
-    std::vector<Weak> slots, zones, places, truckZones; Weak economy, deals[5], robots, transport;   // places: all other places a vehicle can stand on
+    std::vector<Weak> slots, zones, places, truckZones; Weak economy, deals[5], robots, transport, dealership, warranty;   // places: all other places a vehicle can stand on
                                                                              // deals: wholesaler, car fleets, junkyard, pawn shop, wholesaler delivery
     std::unordered_map<Obj, int> kinds; int next = 0; bool complete = false;
     static void add(std::vector<Weak>& v, Obj o) { for (auto& x : v) if (x.o == o && x.alive()) return; Weak k; k.set(o); v.push_back(k); }
@@ -157,9 +158,9 @@ struct Tracker {
             if (!c || (at<uint32_t>(o, O_FLAGS) & 0x30)) continue;           // class default objects and templates
             auto k = kinds.find(c);
             int kind = k != kinds.end() ? k->second : (kinds[c] = IsAName(o, "BP_ParkingSlot_Automation_C") ? 1 : IsAName(o, "BP_PhotoZone_C") ? 2 : IsAName(o, "BP_EconomySystem_C") ? 3 : IsAName(o, "BPS_Wholesale_Subsystem_C") ? 4 : IsAName(o, "BPS_Autofleet_Subsystem_C") ? 5 :
-                IsAName(o, "BP_JunkAppSubsystem_C") ? 6 : IsAName(o, "BPS_PawnShop_Subsystem_C") ? 7 : IsAName(o, "BPS_WholesalerDelivery_Subsystem_C") ? 8 : IsAName(o, "BP_AutomationRoboticManager_C") ? 9 : IsAName(o, "BP_TransporterVehicleManager_C") ? 10 : IsAName(o, "BP_TransporterZone_C") ? 12 :
+                IsAName(o, "BP_JunkAppSubsystem_C") ? 6 : IsAName(o, "BPS_PawnShop_Subsystem_C") ? 7 : IsAName(o, "BPS_WholesalerDelivery_Subsystem_C") ? 8 : IsAName(o, "BP_AutomationRoboticManager_C") ? 9 : IsAName(o, "BP_TransporterVehicleManager_C") ? 10 : IsAName(o, "BP_TransporterZone_C") ? 12 : IsAName(o, "BP_DealerShipSubsystem_C") ? 13 : IsAName(o, "BPS_Warranty_Subsystem_C") ? 14 :
                 IsAName(o, "BP_ParkingSlot_Base_C") || IsAName(o, "BP_InteractableZone_C") || IsAName(o, "BP_PaintZone_C") || IsAName(o, "BP_VehicleRepairLift_C") || IsAName(o, "BP_TuningZone_C") || IsAName(o, "BP_UndergroundGarage_C") ? 11 : 0);
-            if (kind == 1) add(slots, o); else if (kind == 2) add(zones, o); else if (kind == 3) economy.set(o); else if (kind == 9) robots.set(o); else if (kind == 10) transport.set(o); else if (kind == 11) add(places, o); else if (kind == 12) add(truckZones, o); else if (kind > 3) deals[kind - 4].set(o);
+            if (kind == 1) add(slots, o); else if (kind == 2) add(zones, o); else if (kind == 3) economy.set(o); else if (kind == 9) robots.set(o); else if (kind == 10) transport.set(o); else if (kind == 11) add(places, o); else if (kind == 12) add(truckZones, o); else if (kind == 13) dealership.set(o); else if (kind == 14) warranty.set(o); else if (kind > 3) deals[kind - 4].set(o);
         }
         next = 0; complete = true;
     }
@@ -318,6 +319,7 @@ static bool IsServiceVehicle(const std::wstring& id, Obj veh) {
 static Car Describe(const World& w, const Info& i, const FVector* player) {
     Obj info = i.obj, veh = nullptr; Car c;
     c.id = CarId(info); c.name = CarName(w, info, c.id); c.lock = LockReason(i); c.garage = i.garage;
+    if (Obj ad = nullptr; Get(info, "VehicleOffer", ad) && Alive(ad)) Get(ad, "OfferPrice", c.offer);
     Get(info, "Vehicle", veh);
     c.service = IsServiceVehicle(c.id, veh); c.info = info; c.veh = i.garage || !Alive(veh) ? nullptr : veh;
     Get(info, "ProductionYear", c.year); Get(info, "CurrentMileage", c.km);
@@ -1389,6 +1391,89 @@ static bool ChangeDeal(int k, int what, std::string& err) {
     }
     if (!DealEnd(k, o, end) || end <= now + DAY) { if (k != DEAL_PAWN) MoveDeal(k, o, before, now); err = "The game did not create a new offer"; return false; }
     g_deals.end[k] = end; Log("offer %d: new, %.2f days left", k, (double)(end - now) / DAY); return true;
+}
+
+// ------------------------------------------------------------------ Putting vehicles up for sale
+// Does the same as "Post your advertisement" on the computer, with the same conditions: photos, properly parked on a sales
+// space, not needed for a quest. New vehicles from the authorized dealer have a fixed price and no warranty option.
+enum PriceRange { RANGE_BLUE, RANGE_GREEN, RANGE_YELLOW, RANGE_RED, RANGES };
+static const double RANGE_MIN[RANGES] = {0.6, 0.4, 0.25, 0.01};              // where the bar in the ad changes its color; at 0 nobody is interested
+struct SaleOptions { int range = RANGE_GREEN; bool fixed = false, leasing = false, online = false, warranty = false; };
+enum SaleNeed { SALE_OK, SALE_PARKING, SALE_PHOTOS };
+
+static Obj SalesSpace(const World& w, Obj veh) {                             // the space a vehicle is properly parked on, if it can be sold there
+    Obj cs = nullptr; if (!Get(w.gameMode, "CustomerSystem", cs) || !Alive(cs)) return nullptr;
+    MapView m(FindProp(ClassOf(cs), "ParkingSlots"), cs); if (!m.ok || PropSize(m.valProp) != 8) return nullptr;
+    for (auto& i : m.items) { Obj slot = *(Obj*)i.second, on = nullptr; bool ok = false; if (Alive(slot) && Get(slot, "ParkingSlotVehicle", on) && on == veh && GetBool(slot, "ProperlyParked", ok) && ok) return slot; }
+    return nullptr;
+}
+static std::wstring PhotoPath(const World& w, const std::wstring& file) {   // the photo folder of the save that is being played, like the game's ad form
+    Call c(w.gameMode, "ChangePhotoPathToCurrentSaveFile"); c.in("OldPath", FString{file.c_str(), (int)file.size() + 1, (int)file.size() + 1}).run(); FString n = c.out<FString>("NewPath");
+    Call d(w.system, "GetProjectSavedDirectory"); d.run(); FString dir = d.out<FString>("ReturnValue"); if (!c.ok || !d.ok) return L"";
+    std::wstring p = Str(n), low = p; for (auto& x : low) x = (wchar_t)towlower(x);
+    size_t at_ = low.find(L"saved"); return at_ == std::wstring::npos ? p : Str(dir) + p.substr(at_ + 5);
+}
+static Result PutUpForSale(const std::wstring& id, const SaleOptions& o, SaleNeed& need, double& price) {
+    Result r; World w; Info inf{}; r.kind = Result::FAILED; need = SALE_OK; price = 0;
+    if (!FindWorld(w, r.err)) return r;
+    if (!FindInfo(w, id, inf)) { r.err = "Vehicle no longer exists"; return r; }
+    r.lock = LockReason(inf);
+    if (r.lock != L_FREE) { r.kind = Result::LOCKED; return r; }
+    auto fail = [&](const std::string& e) { r.err = e; Log("  sale: %s", e.c_str()); return r; };
+    g_track.ensure();
+    Obj info = inf.obj, veh = nullptr, eco = g_track.economy.alive() ? g_track.economy.o : nullptr, deal = g_track.dealership.alive() ? g_track.dealership.o : nullptr;
+    if (!inf.garage) Get(info, "Vehicle", veh);
+    if (IsServiceVehicle(id, veh)) return fail("The tow vehicles cannot be sold here");
+    if (veh && veh == PlayerPawn(w)) return fail("You are sitting in this vehicle");
+    bool can = false; FArray no{}; if (!eco || !deal || !w.system || !GetBool(info, "CanCreateOffer", can) || !Get(eco, "CarsExcludedFromSelling", no)) return fail("The sales data is not readable");
+    if (!can || !PresetBool(info, "CanBeSold")) return fail("The game does not allow selling this vehicle");
+    for (int i = 0; no.data && i < no.num; i++) if (Str(((FString*)no.data)[i]) == id) return fail("This vehicle is needed for a quest");
+    Obj slot = veh ? SalesSpace(w, veh) : nullptr; if (!slot) { need = SALE_PARKING; r.err = "It is not on a sales space (front parking or showroom)"; return r; }
+    // Photos of the vehicle; the first one becomes the main picture
+    std::vector<std::wstring> paths; std::vector<Obj> pictures; std::set<uint64_t> views; bool studio = false; FArray all{};
+    if (!Get(eco, "PhotoInfos", all)) return fail("The sales data is not readable");
+    for (int i = 0; all.data && i < all.num; i++) {
+        Obj p = ((Obj*)all.data)[i], tex = nullptr; FString car{}, file{}; FArray tags{}; bool st = false;
+        if (!Alive(p) || !Get(p, "CarIndex", car) || Str(car) != id || !Get(p, "FilePath", file) || !Get(p, "Texture", tex) || !Get(p, "CapturedTags", tags)) continue;
+        std::wstring path = PhotoPath(w, Str(file)); if (path.empty()) return fail("The sales data is not readable");
+        paths.push_back(path); pictures.push_back(tex); GetBool(p, "MadeByPhotoStudio", st); studio |= st;
+        for (int k = 0; tags.data && k < tags.num; k++) views.insert(((uint64_t*)tags.data)[k]);
+    }
+    if (paths.empty()) { need = SALE_PHOTOS; r.err = "It has no photos"; return r; }
+    // What the game offers for this vehicle and reputation level
+    Call sp(deal, "Is Vehicle Special"); sp.in("NewParam1", info).in("CheckOnlyVisuals", false).run(); bool special = sp.outBool("NewParam"), dealer = false; if (!sp.ok) return fail(sp.err);
+    GetBool(info, "IsSpecialVehicle", dealer);
+    Call lv(eco, "GetReputationLevel"); lv.run(); int level = lv.out<int32_t>("ReputationLevel"); if (!lv.ok) return fail(lv.err);
+    bool guarantee = false; if (o.warranty && !dealer && g_track.warranty.alive()) { Call h(g_track.warranty.o, "HasEnoughLevel"); h.run(); guarantee = h.outBool("Unlock"); }
+    bool leasing = o.leasing && level >= 12, online = o.online && level >= 10, fixed = special || o.fixed;
+    // The price range depends on the photos in the ad and on the warranty, so the game has to know them first
+    int32_t oldViews = 0; bool oldStudio = false, oldWarranty = false; 
+    if (!Get(info, "CapturedPointsInOffer", oldViews) || !GetBool(info, "PhotoMadeByPhotoStudio", oldStudio) || !GetBool(info, "IsOnWarranty", oldWarranty)) return fail("The sales data is not readable");
+    Set(info, "CapturedPointsInOffer", (int32_t)views.size()); SetBool(info, "PhotoMadeByPhotoStudio", studio); SetBool(info, "IsOnWarranty", guarantee);
+    auto undo = [&](const std::string& e) { Set(info, "CapturedPointsInOffer", oldViews); SetBool(info, "PhotoMadeByPhotoStudio", oldStudio); SetBool(info, "IsOnWarranty", oldWarranty); return fail(e); };
+    double value = VehicleValue(info); if (value < 1) return undo("The game reports no value for this vehicle");
+    if (special) price = std::round(1.4 * value);                            // the price the game sets for new vehicles
+    else {
+        std::string err;
+        auto interest = [&](double p) {
+            if (fixed) return std::min(1.0, std::max(0.0, (1.3 - p / value) / 0.5));
+            Call c(info, "OfferCompetitiveness"); c.in("OfferPrice", p).run(); double v = c.out<double>("FinalValue"); if (!c.ok) err = c.err; return v;
+        };
+        double goal = RANGE_MIN[std::min(std::max(o.range, 0), RANGES - 1)] + 1e-6; int64_t lo = 1, hi = (int64_t)(value * 3) + 1;
+        if (interest(1) < goal || !err.empty()) return undo(err.empty() ? "This price range cannot be reached" : err);
+        while (hi - lo > 1) { int64_t mid = (lo + hi) / 2; (interest((double)mid) >= goal ? lo : hi) = mid; }
+        if (!err.empty()) return undo(err);
+        price = (double)lo;
+    }
+    std::vector<FString> list; for (auto& p : paths) list.push_back({p.c_str(), (int)p.size() + 1, (int)p.size() + 1});
+    Call c(w.gameMode, "CreatePlayerVehicleOffer");
+    c.in("VehicleInfoObject", info).in("Price", price).in("PlayerPhotos", FArray{(uint8_t*)list.data(), (int)list.size(), (int)list.size()}).in("Textures", FArray{(uint8_t*)pictures.data(), (int)pictures.size(), (int)pictures.size()})
+        .in("ParkingSlot", slot).in("Negotiable", !fixed).in("AllowLeasing", leasing).in("CanSellOnline", online).in("IsOnWarranty", guarantee).run();
+    Obj ad = nullptr; if (!c.ok) return undo(c.err);
+    if (!Get(info, "VehicleOffer", ad) || !Alive(ad)) return undo("The game did not create the ad");
+    if (special) SetBool(info, "IsSetAsNewVehicle", true);
+    Log("  for sale: %.0f (value %.0f), %d photos with %d views, new %d fixed %d leasing %d online %d warranty %d, level %d", price, value, (int)paths.size(), (int)views.size(), special, fixed, leasing, online, guarantee, level);
+    r.kind = Result::DONE; return r;
 }
 
 // ------------------------------------------------------------------ Apps of the office computer on the tablet
