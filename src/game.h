@@ -140,7 +140,7 @@ static std::wstring GameLanguage() {
 // Parking spaces, the photo studio and the economy system are found by walking through the engine's object list.
 // The world is streamed, so this is repeated in small portions while the game is running.
 struct Tracker {
-    std::vector<Weak> slots, zones, places; Weak economy, deals[5], robots, transport;   // places: all other places a vehicle can stand on
+    std::vector<Weak> slots, zones, places, truckZones; Weak economy, deals[5], robots, transport;   // places: all other places a vehicle can stand on
                                                                              // deals: wholesaler, car fleets, junkyard, pawn shop, wholesaler delivery
     std::unordered_map<Obj, int> kinds; int next = 0; bool complete = false;
     static void add(std::vector<Weak>& v, Obj o) { for (auto& x : v) if (x.o == o && x.alive()) return; Weak k; k.set(o); v.push_back(k); }
@@ -148,7 +148,7 @@ struct Tracker {
     void step(ULONGLONG budgetUs) {                                          // 0 = the whole list at once
         LARGE_INTEGER f, t0, t; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t0);
         if (!budgetUs) next = 0;
-        if (!next) { kinds.clear(); prune(slots); prune(zones); prune(places); }
+        if (!next) { kinds.clear(); prune(slots); prune(zones); prune(places); prune(truckZones); }
         int n = NumObjs();
         for (; next < n; next++) {
             if (budgetUs && !(next & 1023)) { QueryPerformanceCounter(&t); if ((ULONGLONG)(t.QuadPart - t0.QuadPart) * 1000000 / f.QuadPart > budgetUs) { next++; return; } }
@@ -157,9 +157,9 @@ struct Tracker {
             if (!c || (at<uint32_t>(o, O_FLAGS) & 0x30)) continue;           // class default objects and templates
             auto k = kinds.find(c);
             int kind = k != kinds.end() ? k->second : (kinds[c] = IsAName(o, "BP_ParkingSlot_Automation_C") ? 1 : IsAName(o, "BP_PhotoZone_C") ? 2 : IsAName(o, "BP_EconomySystem_C") ? 3 : IsAName(o, "BPS_Wholesale_Subsystem_C") ? 4 : IsAName(o, "BPS_Autofleet_Subsystem_C") ? 5 :
-                IsAName(o, "BP_JunkAppSubsystem_C") ? 6 : IsAName(o, "BPS_PawnShop_Subsystem_C") ? 7 : IsAName(o, "BPS_WholesalerDelivery_Subsystem_C") ? 8 : IsAName(o, "BP_AutomationRoboticManager_C") ? 9 : IsAName(o, "BP_TransporterVehicleManager_C") ? 10 :
+                IsAName(o, "BP_JunkAppSubsystem_C") ? 6 : IsAName(o, "BPS_PawnShop_Subsystem_C") ? 7 : IsAName(o, "BPS_WholesalerDelivery_Subsystem_C") ? 8 : IsAName(o, "BP_AutomationRoboticManager_C") ? 9 : IsAName(o, "BP_TransporterVehicleManager_C") ? 10 : IsAName(o, "BP_TransporterZone_C") ? 12 :
                 IsAName(o, "BP_ParkingSlot_Base_C") || IsAName(o, "BP_InteractableZone_C") || IsAName(o, "BP_PaintZone_C") || IsAName(o, "BP_VehicleRepairLift_C") || IsAName(o, "BP_TuningZone_C") || IsAName(o, "BP_UndergroundGarage_C") ? 11 : 0);
-            if (kind == 1) add(slots, o); else if (kind == 2) add(zones, o); else if (kind == 3) economy.set(o); else if (kind == 9) robots.set(o); else if (kind == 10) transport.set(o); else if (kind == 11) add(places, o); else if (kind > 3) deals[kind - 4].set(o);
+            if (kind == 1) add(slots, o); else if (kind == 2) add(zones, o); else if (kind == 3) economy.set(o); else if (kind == 9) robots.set(o); else if (kind == 10) transport.set(o); else if (kind == 11) add(places, o); else if (kind == 12) add(truckZones, o); else if (kind > 3) deals[kind - 4].set(o);
         }
         next = 0; complete = true;
     }
@@ -742,6 +742,11 @@ static Result Repaint(const std::wstring& id, int color) {
     Log("  paint: %d -> %d%s", now, color, inf.garage ? " (garage)" : ""); r.kind = Result::DONE; return r;
 }
 
+static Obj FindClass(const char* name) {
+    static std::map<std::string, Weak> cache; auto f = cache.find(name); if (f != cache.end() && f->second.alive()) return f->second.o;
+    for (int i = 0, n = NumObjs(); i < n; i++) { uint8_t* it = ItemAt(i); if (!ItemAlive(it)) continue; Obj o = *(Obj*)it; if (NameIs(NameOf(o), name) && ClassOf(o) && NameIs(NameOf(ClassOf(o)), "Class")) { cache[name].set(o); return o; } }
+    return nullptr;
+}
 static Result Teleport(const std::wstring& id, int zone) {
     Result r; World w; Info inf{}; r.kind = Result::FAILED;
     if (!FindWorld(w, r.err)) return r;
@@ -1281,8 +1286,43 @@ static bool ChangeDeal(int k, int what, std::string& err) {
     g_deals.end[k] = end; Log("offer %d: new, %.2f days left", k, (double)(end - now) / DAY); return true;
 }
 
+// ------------------------------------------------------------------ Apps of the office computer on the tablet
+// The tablet can show additional apps, which the game itself uses for its DLC. For the two computer apps that the tablet
+// lacks, the mod hands it such an entry each time it is opened; the game then creates the icon and opens the app itself.
+static const struct { const wchar_t *path, *name, *title, *plain; wchar_t icon; float color[4]; } TABLET_APPS[] = {
+    {L"/Game/CarDealerSim/UI/InGame/CarShop/WBP_CarShopApplicationWidget", L"WBP_CarShopApplicationWidget_C", L"TOOLTIP_CARSHOP", L"Car Shop", 0xF1B9, {0.1384f, 0.2831f, 0.0343f, 1}},
+    {L"/Game/CarDealerSim/UI/InGame/UpgradeApp/WBP_UpgradeApplicationWidget", L"WBP_UpgradeApplicationWidget_C", L"UPGRADES_TITLE", L"Upgrades", 0xF35B, {0.0168f, 0.0319f, 0.3231f, 1}}};
+struct FText { uint64_t v[2]; };
+static FString Wide(const wchar_t* s) { int n = (int)wcslen(s) + 1; return {s, n, n}; }
+
+static void AddTabletApp(const World& w, Obj icons, int k) {
+    auto& a = TABLET_APPS[k]; auto fail = [&](const std::string& e) { Log("tablet: %ls not added: %s", a.plain, e.c_str()); };
+    FName path{}, name{}, table{};
+    if (!MakeName(w, A(a.path), path) || !MakeName(w, A(a.name), name) || !MakeName(w, "/Game/CarDealerSim/Core/LOCKIT_KEYS.LOCKIT_KEYS", table)) return fail("names");
+    MapView have(FindProp(ClassOf(icons), "DlcApplications"), icons); if (!have.ok || PropSize(have.valProp) != 40) return fail("app list not readable");
+    for (auto& i : have.items) if (((FName*)(i.second + 16))->id == name.id) return;                       // already there, for example after "Reload"
+    Obj cls = FindClass("DLCComputerApplicationSupportDataAsset"); if (!cls || !w.gameplay || !w.textLib) return fail("class not found");
+    Call mk(w.gameplay, "SpawnObject"); mk.in("ObjectClass", cls).in("Outer", icons).run(); Obj d = mk.out<Obj>("ReturnValue"); if (!mk.ok || !Alive(d)) return fail(mk.err);
+    // Texts are moved over as they are; the reference the game counted for the result now belongs to the entry.
+    char16_t sign[2] = {(char16_t)a.icon, 0};
+    Call ic(w.textLib, "Conv_StringToText"); ic.in("InString", FString{(const wchar_t*)sign, 2, 2}).run(); FText icon = ic.out<FText>("ReturnValue"); if (!ic.ok) return fail(ic.err);
+    Call ti(w.textLib, "TextFromStringTable"); ti.in("TableId", table).in("Key", Wide(a.title)).run(); FText title = ti.out<FText>("ReturnValue");
+    if (!ti.ok) { Call p(w.textLib, "Conv_StringToText"); p.in("InString", Wide(a.plain)).run(); title = p.out<FText>("ReturnValue"); if (!p.ok) return fail(p.err); }
+    struct SoftClass { int32_t weak[2]; FName path, name; FString sub; } app{{-1, 0}, path, name, {}};
+    struct Color { float v[4]; } color; memcpy(&color, a.color, sizeof(color));
+    if (!Set(d, "ApplicationWidget", app) || !Set(d, "IconText", icon) || !Set(d, "ApplicationName", title) || !Set(d, "BackgroundColor", color) || !Set(d, "IconSize", 62.0f) || !SetBool(d, "bDisplayOnTablet", true)) return fail("entry has a different layout");
+    Call add(icons, "AddDlcAppIcon"); add.in("DLCApplication", d).run(); if (!add.ok) return fail(add.err);
+    Log("tablet: %ls added", a.plain);
+}
+static void TabletTick(const World& w, Obj pawn, bool on) {
+    static Weak done; Obj tab = nullptr, icons = nullptr;
+    if (!on || !pawn || !Get(pawn, "TabletWidget", tab) || !Alive(tab) || (done.o == tab && done.alive())) return;
+    if (!Get(tab, "WBP_TabletIcons", icons) || !Alive(icons)) return;
+    done.set(tab); for (int k = 0; k < 2; k++) AddTabletApp(w, icons, k);
+}
+
 // ------------------------------------------------------------------ Regular check (a few times per second)
-struct PollIn { bool odometer = false, live = false, hold = false; double factor = 1; Extras extras; std::vector<std::wstring> pending; };
+struct PollIn { bool tablet = false, odometer = false, live = false, hold = false; double factor = 1; Extras extras; std::vector<std::wstring> pending; };
 struct PollOut { bool ok = false; std::wstring current; std::vector<std::wstring> onMap; bool odometerActive = false, fresh = false; Snapshot snap; NegotiationOut talk; double money = -1; std::vector<TimedOffer> deals; };
 static Reader g_reader;
 
@@ -1296,6 +1336,7 @@ static PollOut Poll(const PollIn& in) {
         if (g_reader.step(4000)) { r.fresh = true; r.snap = g_reader.snap; }
     }
     Obj pawn = PlayerPawn(w);
+    TabletTick(w, pawn, in.tablet);
     ExtrasTick(w, pawn, in.extras, r.money); DealTick(w, in.hold, r.deals);
     if (pawn && IsAName(pawn, "BP_VehicleBase_C")) {                         // the player is sitting in a vehicle
         Obj info = nullptr; if (Get(pawn, "VehicleInfoObject", info) && Alive(info)) r.current = CarId(info);

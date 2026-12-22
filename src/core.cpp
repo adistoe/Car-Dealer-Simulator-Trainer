@@ -15,7 +15,7 @@ static const wchar_t* VERSION = L"v0.17.0";
 static LoaderApi* g_api;
 static HINSTANCE g_self;
 static HWND g_wnd, hList, hStatus, hBar, hParts, hLang, hZone, hTalk, hColor, hTick;
-static HWND hWash, hBody, hRepair, hPlates, hFuel, hKm, hOdo, hPhoto, hEndless, hSoap, hAccel, hRep, hSpeed, hJump, hMoney, hBalance, hHold, hDeal[game::DEALS];
+static HWND hWash, hBody, hRepair, hPlates, hFuel, hKm, hOdo, hPhoto, hEndless, hSoap, hAccel, hRep, hSpeed, hJump, hMoney, hBalance, hHold, hTablet, hDeal[game::DEALS];
 static HFONT g_font;
 // Look: Windows 11 colors; sizes in pixels at 100 % display scaling, see S()
 static int g_dpi = 96;
@@ -528,7 +528,7 @@ static void SaveSettings();
 static void Poll() {
     DWORD now = GetTickCount();
     if (g_busy || (int)(now - g_nextPoll) < 0) return;
-    game::PollIn in; in.odometer = IsOn(hOdo); for (auto& p : g_pending) in.pending.push_back(p.first);
+    game::PollIn in; in.odometer = IsOn(hOdo); in.tablet = IsOn(hTablet); for (auto& p : g_pending) in.pending.push_back(p.first);
     int f = (int)SendMessageW(hTalk, CB_GETCURSEL, 0, 0); in.factor = f >= 0 && f < 7 ? FACTORS[f] : 1;
     if (now - g_typed > 600) { HWND h[3] = {hRep, hSpeed, hJump}; for (int i = 0; i < 3; i++) g_times[i] = Times(h[i]); if (g_typed) { g_typed = 0; SaveSettings(); } }        // not while a number is being typed
     in.extras.fuel = IsOn(hEndless); in.extras.wash = IsOn(hSoap); in.extras.accel = IsOn(hAccel);
@@ -579,7 +579,7 @@ static void SaveSettings() {
     IniSet(L"Wash", std::to_wstring(IsOn(hWash))); IniSet(L"Body", std::to_wstring(IsOn(hBody))); IniSet(L"Repair", std::to_wstring(IsOn(hRepair)));
     IniSet(L"Plates", std::to_wstring(IsOn(hPlates))); IniSet(L"Fuel", std::to_wstring(IsOn(hFuel))); IniSet(L"Photos", std::to_wstring(IsOn(hPhoto))); IniSet(L"Mileage", std::to_wstring(IsOn(hKm))); IniSet(L"UnlimitedOdometer", std::to_wstring(IsOn(hOdo)));
     IniSet(L"EndlessFuel", std::to_wstring(IsOn(hEndless))); IniSet(L"StrongWash", std::to_wstring(IsOn(hSoap))); IniSet(L"InstantAcceleration", std::to_wstring(IsOn(hAccel)));
-    IniSet(L"HoldOffers", std::to_wstring(IsOn(hHold))); IniSet(L"ReputationTimes", std::to_wstring(Times(hRep))); IniSet(L"WalkSpeedTimes", std::to_wstring(Times(hSpeed))); IniSet(L"JumpHeightTimes", std::to_wstring(Times(hJump)));
+    IniSet(L"HoldOffers", std::to_wstring(IsOn(hHold))); IniSet(L"TabletApps", std::to_wstring(IsOn(hTablet))); IniSet(L"ReputationTimes", std::to_wstring(Times(hRep))); IniSet(L"WalkSpeedTimes", std::to_wstring(Times(hSpeed))); IniSet(L"JumpHeightTimes", std::to_wstring(Times(hJump)));
 }
 
 // ---------------------------------------------------------------- Layout and look
@@ -662,9 +662,9 @@ static int Arrange(int cw, int tableH, bool apply) {
     section(3, [&](int b, Card&) {
         int ry = b + S(14);
         Put(hExtraHint, x0, ry, iw, S(20)); ry += S(30);
-        HWND ex[4] = {hEndless, hSoap, hAccel, hOdo}; int n = std::max(1, std::min(4, iw / S(360))), colW = iw / n;
-        for (int i = 0; i < 4; i++) Put(ex[i], x0 + (i % n) * colW, ry + (i / n) * S(30), colW - S(12), S(24));
-        ry += (4 + n - 1) / n * S(30) + S(10);
+        HWND ex[5] = {hTablet, hEndless, hSoap, hAccel, hOdo}; int n = std::max(1, std::min(4, iw / S(360))), colW = iw / n;
+        for (int i = 0; i < 5; i++) Put(ex[i], x0 + (i % n) * colW, ry + (i / n) * S(30), colW - S(12), S(24));
+        ry += (5 + n - 1) / n * S(30) + S(10);
         int m = std::max(1, std::min(3, iw / S(310))), w3 = iw / m;
         for (int i = 0; i < 3; i++) {
             int x = x0 + (i % m) * w3, yy = ry + (i / m) * S(42);
@@ -769,7 +769,7 @@ static std::wstring SectionSummary(int k) {
     if (k == 0) { size_t n = Checked().size(); return n ? T(L"{0} ticked", {std::to_wstring(n)}) : L""; }
     if (k == 1) { int f = (int)SendMessageW(hTalk, CB_GETCURSEL, 0, 0); if (f <= 0) return L""; wchar_t t[128] = L""; SendMessageW(hTalk, CB_GETLBTEXT, f, (LPARAM)t); return T(L"Negotiations:") + L" " + t; }
     if (k == 2) return IsOn(hHold) ? T(L"time is held") : L"";
-    int n = IsOn(hEndless) + IsOn(hSoap) + IsOn(hAccel) + IsOn(hOdo) + (g_times[0] > 1) + (g_times[1] > 1) + (g_times[2] > 1);
+    int n = IsOn(hTablet) + IsOn(hEndless) + IsOn(hSoap) + IsOn(hAccel) + IsOn(hOdo) + (g_times[0] > 1) + (g_times[1] > 1) + (g_times[2] > 1);
     return n ? T(L"{0} active", {std::to_wstring(n)}) : L"";
 }
 static std::wstring ScopeText(int i) {
@@ -900,6 +900,7 @@ static void CreateControls() {
 
     // 3: player and extras
     hExtraHint = Muted(L"If another mod has the same option, switch it off there.", 3);
+    hTablet = TCtl(L"BUTTON", L"Used cars and upgrades on the tablet", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
     hEndless = TCtl(L"BUTTON", L"Endless fuel (vehicle you are driving)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
     hSoap = TCtl(L"BUTTON", L"Stronger washing, waxing and polishing", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
     hAccel = TCtl(L"BUTTON", L"Full speed at once (on foot)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
@@ -923,7 +924,7 @@ static void CreateControls() {
     g_sortDown = IniInt(L"SortDown", 0) != 0;
     g_scope = std::min(std::max(IniInt(L"Scope", 0), 0), 2);
     for (int k = 0; k < 4; k++) g_open[k] = IniInt((L"Open" + std::to_wstring(k)).c_str(), k == 0) != 0;
-    const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hPhoto, L"Photos", 0}, {hKm, L"Mileage", 0}, {hOdo, L"UnlimitedOdometer", 0}, {hEndless, L"EndlessFuel", 0}, {hSoap, L"StrongWash", 0}, {hAccel, L"InstantAcceleration", 0}, {hHold, L"HoldOffers", 0}};
+    const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hPhoto, L"Photos", 0}, {hKm, L"Mileage", 0}, {hOdo, L"UnlimitedOdometer", 0}, {hEndless, L"EndlessFuel", 0}, {hSoap, L"StrongWash", 0}, {hAccel, L"InstantAcceleration", 0}, {hHold, L"HoldOffers", 0}, {hTablet, L"TabletApps", 1}};
     for (auto& b : boxes) SendMessageW(b.h, BM_SETCHECK, IniInt(b.key, b.def) ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(hLang, CB_ADDSTRING, 0, (LPARAM)L"");
     std::wstring lang = IniStr(L"Language"); int sel = 0;
