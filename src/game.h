@@ -488,7 +488,7 @@ static Result Improve(const std::wstring& id, const Options& o) {
                     FName pid{0, 0};
                     if (!MakeName(w, want, pid)) { errs.push_back("Unknown part: " + want); Log("  ERROR unknown part: %s", want.c_str()); continue; }
                     // ServiceInstallation books the replacement into the vehicle value, exactly like a repair in the game.
-                    bool replaced = !p.installed || p.durability < 0.999 || _stricmp(p.id.c_str(), want.c_str());
+                    bool replaced = !p.installed || p.durability < 1 - 1e-9 || _stricmp(p.id.c_str(), want.c_str());
                     if (!run(std::move(Call(info, "InstallPartInSlot").in("PartName", p.slotName).in("PartId", pid).in("Installed", true)
                             .in("Durability", 1.0).in("ServiceInstallation", replaced).in("AssignInitialPartID", false)))) break;
                 }
@@ -522,7 +522,7 @@ static Result Improve(const std::wstring& id, const Options& o) {
     }
     // --- Bodywork first, then wash and polish
     double v = 0;
-    bool rusty = o.body && Get(info, "CurrentRustValue", v) && v < 0.999, dirty = o.wash && Get(info, "CurrentDirtValue", v) && v < 0.999;
+    bool rusty = o.body && Get(info, "CurrentRustValue", v) && v < 1 - 1e-9, dirty = o.wash && Get(info, "CurrentDirtValue", v) && v < 1 - 1e-9;
     if (inf.garage && (rusty || dirty)) {
         if (CleanGarageMasks(w, id, dirty, rusty)) {                         // same values the game sets for a new vehicle
             changed = true;
