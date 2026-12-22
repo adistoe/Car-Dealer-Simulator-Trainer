@@ -30,7 +30,7 @@ static const LangTable GERMAN = {
     {L"All options are off. The game runs as without the mod.", L"Alle Optionen sind aus. Das Spiel l\u00E4uft wie ohne Mod."}, {L"All options are off. The game is not responding right now and takes this over later.", L"Alle Optionen sind aus. Das Spiel antwortet gerade nicht und \u00FCbernimmt das sp\u00E4ter."},
     {L"Transporter place behind the office", L"Transporterplatz B\u00FCro"}, {L"Transporter place at the wholesaler", L"Transporterplatz Wholesaler"},
     {L"far away, is loaded first", L"weit weg, wird zuerst geladen"}, {L"free", L"frei"}, {L"occupied", L"besetzt"}, {L"Loading the destination \u2026", L"Zielgebiet wird geladen \u2026"},
-    {L"Used cars and upgrades on the tablet", L"Gebrauchtwagen und Upgrades auf dem Tablet"}, {L"This place was not found", L"Dieser Platz wurde nicht gefunden"},
+    {L"All computer apps on the tablet", L"Alle PC-Apps auch auf dem Tablet"},
     {L"Another vehicle is in the way", L"Ein anderes Fahrzeug steht im Weg"}, {L"The game did not load this area in time", L"Das Spiel hat dieses Gebiet nicht rechtzeitig geladen"},
     {L"Negotiations:", L"Verhandlungen:"}, {L"Range \u00D7 {0}", L"Spielraum \u00D7 {0}"}, {L"Every price is accepted", L"Jeder Preis wird akzeptiert"},
     {L"Applies to buying and selling, also online. The customer agrees within the chosen range.", L"Gilt f\u00FCr Kauf und Verkauf, auch online. Innerhalb des Spielraums sagt der Kunde zu."},
