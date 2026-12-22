@@ -63,6 +63,17 @@ Keep `CDTrainer.ini`; it holds your settings and the window position.
 `CDTrainer.exe` to open it again. To keep the extras running, minimize the window instead. If the photo
 studio is busy, the window closes when the current pictures are done and the vehicle is back.
 
+## Antivirus warnings
+
+Your antivirus program may report the trainer, even if nothing is wrong with it. The reason is how it
+works: `CDTrainer.exe` loads a DLL into the running game, which is needed to change the game while it
+runs, but malware uses the same technique. The files are also not signed and hardly known.
+
+- The trainer attaches only to `CarDealerSimulator-Win64-Shipping.exe` and contains no network code.
+- The complete source code is in this repository. If you do not trust a download, build it yourself.
+- Download it only from the releases of this repository.
+- If the file was blocked, allow only the trainer's folder. Do not switch your antivirus off.
+
 ## Manual
 
 ### Vehicle table
