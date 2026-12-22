@@ -11,7 +11,7 @@ static const LangTable GERMAN = {
     {L"Car Dealer Simulator \u2013 Vehicle Trainer", L"Car Dealer Simulator \u2013 Fahrzeug-Trainer"},
     {L"Vehicle", L"Fahrzeug"}, {L"Year", L"Baujahr"}, {L"Distance", L"Entfernung"}, {L"Condition", L"Zustand"}, {L"Paint", L"Lack"},
     {L"Body", L"Karosserie"}, {L"Technical", L"Technik"}, {L"Parts", L"Teile"}, {L"Plates", L"Kennz."}, {L"km", L"km"}, {L"Value", L"Wert"},
-    {L"Game rating", L"Spielwertung"}, {L"Status", L"Status"},
+    {L"Game rating", L"Spielwertung"}, {L"Photos", L"Fotos"}, {L"Status", L"Status"},
     {L"What should be done?", L"Was soll gemacht werden?"}, {L"Wash and polish", L"Waschen und polieren"}, {L"Bodywork and rust", L"Karosserie und Rost"},
     {L"Repair (parts, exhaust, fluids, tires)", L"Reparieren (Teile, Auspuff, Fl\u00FCssigkeiten, Reifen)"},
     {L"Extras (switch the same option off in other mods)", L"Extras (dieselbe Option in anderen Mods ausschalten)"}, {L"Endless fuel (vehicle you are driving)", L"Unbegrenzter Kraftstoff (beim Fahren)"},

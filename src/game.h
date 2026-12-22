@@ -26,6 +26,7 @@ struct Car {
     Lock lock = L_UNKNOWN;
     bool garage = false, service = false, plate = false;      // service = tow truck / transporter
     int year = 0, race = 0, sport = 0, slots = 0, place = -1; // place: where it is parked, see PLACE_*
+    int photos = -1;                                          // pictures on the office computer; -1: not known yet
     std::string spot;                                         // number of the parking space, if it has one
     uint8_t *info = nullptr, *veh = nullptr;                  // only valid while the list is being read
     double rating = 0, condition = 0, paint = 0, body = 0, parts = 0, km = 0, value = 0, fuel = 0, dist = -1;
@@ -355,6 +356,14 @@ static Obj PlayerPawn(const World& w) {
 
 
 static void FindPlaces(const World& w, Snapshot& s);
+// Counts the pictures of every vehicle in one pass through the game's list.
+static void CountPhotos(Snapshot& s) {
+    Obj eco = g_track.economy.alive() ? g_track.economy.o : nullptr, p = eco ? FindProp(ClassOf(eco), "PhotoInfos") : nullptr;
+    if (!p || PropSize(p) != 16) return;
+    FArray& a = *(FArray*)(eco + PropOff(p)); Obj* d = (Obj*)a.data; std::map<std::wstring, int> n;
+    for (int i = 0; d && i < a.num; i++) { FString id{}; if (Alive(d[i]) && Get(d[i], "CarIndex", id)) n[Str(id)]++; }
+    for (auto& c : s.cars) { auto f = n.find(c.id); c.photos = f == n.end() ? 0 : f->second; }
+}
 static void SortCars(std::vector<Car>& cars) {
     auto rank = [](const Car& c) { return c.lock != L_FREE ? 3 : c.service ? 2 : c.garage ? 1 : 0; };
     std::stable_sort(cars.begin(), cars.end(), [&](const Car& a, const Car& b) {
@@ -383,7 +392,7 @@ struct Reader {
             if (budgetUs && (ULONGLONG)(t.QuadPart - t0.QuadPart) * 1000000 / f.QuadPart > budgetUs) return false;
             if (todo[next].first.alive()) snap.cars.push_back(Describe(w, {todo[next].first.o, todo[next].second}, havePos ? &pos : nullptr));
         }
-        FindPlaces(w, snap); SortCars(snap.cars); running = false; return true;
+        FindPlaces(w, snap); CountPhotos(snap); SortCars(snap.cars); running = false; return true;
     }
 };
 static Snapshot TakeSnapshot() { Reader r; r.step(0); return r.snap; }
