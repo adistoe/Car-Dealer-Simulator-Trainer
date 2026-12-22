@@ -21,7 +21,7 @@ static HFONT g_font;
 static int g_dpi = 96;
 static int S(int v) { return MulDiv(v, g_dpi, 96); }
 static const COLORREF C_BG = RGB(243, 244, 246), C_CARD = RGB(255, 255, 255), C_LINE = RGB(223, 226, 231), C_TEXT = RGB(31, 35, 40),
-                      C_MUTED = RGB(98, 106, 116), C_ACCENT = RGB(0, 103, 192), C_ACCENT_DOWN = RGB(0, 78, 148), C_ROW = RGB(248, 249, 251);
+                      C_MUTED = RGB(98, 106, 116), C_ACCENT = RGB(0, 103, 192), C_ACCENT_DOWN = RGB(0, 78, 148), C_ACCENT_HOT = RGB(26, 124, 212), C_HOT = RGB(236, 243, 251), C_DOWN = RGB(217, 230, 244), C_ROW = RGB(248, 249, 251);
 static HBRUSH g_bgBrush, g_cardBrush;
 static HFONT g_fontBold, g_fontSec, g_fontTitle;
 static HWND g_content, g_bar, hTitle, hSub, hLangLabel, hListTitle, hCount, hCancel, hScope[3], hSec[4], hScopeLabel, hHeadRepair, hHeadTele, hHeadPaint,
@@ -96,9 +96,22 @@ static void LoadPending() {
 
 // ---------------------------------------------------------------- Window helpers
 static void Status(const std::wstring& s) { SetWindowTextW(hStatus, s.c_str()); }
+static HWND g_hot;                                            // button under the mouse
+static LRESULT CALLBACK ButtonProc(HWND h, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR) {
+    if (m == WM_MOUSEMOVE && g_hot != h) {
+        g_hot = h; InvalidateRect(h, nullptr, FALSE);
+        TRACKMOUSEEVENT t{}; t.cbSize = sizeof(t); t.dwFlags = TME_LEAVE; t.hwndTrack = h; TrackMouseEvent(&t);
+    }
+    if (m == WM_MOUSELEAVE) { if (g_hot == h) g_hot = nullptr; InvalidateRect(h, nullptr, FALSE); }
+    if (m == WM_ERASEBKGND) return 1;
+    if (m == WM_LBUTTONDBLCLK) m = WM_LBUTTONDOWN;            // fast clicks on + and - all count
+    if (m == WM_NCDESTROY) pRemoveWindowSubclass(h, ButtonProc, id);
+    return pDefSubclassProc(h, m, wp, lp);
+}
 static HWND Ctl(const wchar_t* cls, const wchar_t* text, DWORD st, int id, int sec = -1, DWORD ex = 0, HWND parent = nullptr) {
     HWND c = CreateWindowExW(ex, cls, text, WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | st, 0, 0, 10, 10, parent ? parent : g_content, (HMENU)(INT_PTR)id, g_self, nullptr);
     SendMessageW(c, WM_SETFONT, (WPARAM)g_font, TRUE);
+    if ((st & BS_TYPEMASK) == BS_OWNERDRAW && !wcscmp(cls, L"BUTTON")) pSetWindowSubclass(c, ButtonProc, 2, 0);
     if (sec >= 0) g_secCtl[sec].push_back(c);
     return c;
 }
@@ -767,10 +780,14 @@ static std::wstring ScopeText(int i) {
 }
 static void DrawButton(DRAWITEMSTRUCT* d) {
     int id = (int)d->CtlID; HDC dc = d->hDC; RECT r = d->rcItem;
-    bool down = d->itemState & ODS_SELECTED, off = d->itemState & ODS_DISABLED;
-    FillRect(dc, &r, g_cardBrush); SetBkMode(dc, TRANSPARENT);
+    bool down = d->itemState & ODS_SELECTED, off = d->itemState & ODS_DISABLED, hot = !off && g_hot == d->hwndItem;
+    FillRect(dc, &r, g_onBg.count(d->hwndItem) ? g_bgBrush : g_cardBrush); SetBkMode(dc, TRANSPARENT);
     if (id >= ID_SECTION && id < ID_SECTION + 4) {
         int k = id - ID_SECTION; RECT a = r;
+        if (hot || down) {
+            HBRUSH b = CreateSolidBrush(down ? C_DOWN : C_HOT); HGDIOBJ ob = SelectObject(dc, b), op = SelectObject(dc, GetStockObject(NULL_PEN));
+            RoundRect(dc, r.left + S(4), r.top + S(4), r.right - S(4) + 1, r.bottom - S(4) + 1, S(10), S(10)); SelectObject(dc, ob); SelectObject(dc, op); DeleteObject(b);
+        }
         {                                                     // arrow: down when open, right when folded
             int cx = r.left + S(26), cy = (r.top + r.bottom) / 2, d = S(5);
             POINT q[3];
@@ -784,16 +801,16 @@ static void DrawButton(DRAWITEMSTRUCT* d) {
         SIZE sz; GetTextExtentPoint32W(dc, t.c_str(), (int)t.size(), &sz);
         SelectObject(dc, g_font); SetTextColor(dc, C_MUTED); a.left += sz.cx + S(24); a.right -= S(20);
         std::wstring s = SectionSummary(k); DrawTextW(dc, s.c_str(), -1, &a, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
-    } else {                                                  // rounded buttons: the main actions and the choice which vehicles
-        bool scope = id >= ID_SCOPE && id < ID_SCOPE + 3, on = !scope || g_scope == id - ID_SCOPE;
-        COLORREF fill = off ? RGB(214, 218, 223) : on ? (down ? C_ACCENT_DOWN : C_ACCENT) : (down ? RGB(229, 233, 238) : C_CARD);
-        HPEN pen = CreatePen(PS_SOLID, 1, on || off ? fill : RGB(200, 205, 212)); HBRUSH br = CreateSolidBrush(fill);
+    } else {                                                  // rounded buttons: blue for the main actions and the chosen vehicles, white for the rest
+        bool scope = id >= ID_SCOPE && id < ID_SCOPE + 3, on = scope ? g_scope == id - ID_SCOPE : id == ID_SEL || id == ID_TELEPORT || id == ID_PAINT;
+        COLORREF fill = off ? (on ? RGB(214, 218, 223) : C_BG) : on ? (down ? C_ACCENT_DOWN : hot ? C_ACCENT_HOT : C_ACCENT) : (down ? C_DOWN : hot ? C_HOT : C_CARD);
+        HPEN pen = CreatePen(PS_SOLID, 1, on ? fill : off ? C_LINE : hot ? RGB(140, 170, 205) : RGB(200, 205, 212)); HBRUSH br = CreateSolidBrush(fill);
         HGDIOBJ op = SelectObject(dc, pen), ob = SelectObject(dc, br);
         RoundRect(dc, r.left, r.top, r.right, r.bottom, S(12), S(12));
         SelectObject(dc, op); SelectObject(dc, ob); DeleteObject(pen); DeleteObject(br);
-        SelectObject(dc, on ? g_fontBold : g_font); SetTextColor(dc, on || off ? RGB(255, 255, 255) : C_TEXT);
+        SelectObject(dc, on ? g_fontBold : g_font); SetTextColor(dc, on ? RGB(255, 255, 255) : off ? RGB(160, 165, 172) : C_TEXT);
         std::wstring t; if (scope) t = ScopeText(id - ID_SCOPE); else { wchar_t b[128] = L""; GetWindowTextW(d->hwndItem, b, 128); t = b; }
-        RECT a = r; InflateRect(&a, -S(12), 0);
+        RECT a = r; InflateRect(&a, -S(r.right - r.left < S(60) ? 2 : 10), 0);
         DrawTextW(dc, t.c_str(), -1, &a, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
     }
     if ((d->itemState & ODS_FOCUS) && !(d->itemState & ODS_NOFOCUSRECT)) { RECT f = r; InflateRect(&f, -S(4), -S(4)); DrawFocusRect(dc, &f); }
@@ -818,8 +835,8 @@ static void CreateControls() {
     hSub = Ctl(L"STATIC", (std::wstring(L"Car Dealer Simulator \u00B7 ") + VERSION).c_str(), SS_LEFT | SS_NOPREFIX, 0); g_onBg.insert(hSub); g_muted.insert(hSub);
     hLangLabel = TCtl(L"STATIC", L"Language:", SS_RIGHT, 0); g_onBg.insert(hLangLabel);
     hLang = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_LANG);
-    TCtl(L"BUTTON", L"Diagnostics", BS_PUSHBUTTON | WS_TABSTOP, ID_DIAG);
-    TCtl(L"BUTTON", L"Reload", BS_PUSHBUTTON | WS_TABSTOP, ID_RELOAD);
+    g_onBg.insert(TCtl(L"BUTTON", L"Diagnostics", BS_OWNERDRAW | WS_TABSTOP, ID_DIAG));
+    g_onBg.insert(TCtl(L"BUTTON", L"Reload", BS_OWNERDRAW | WS_TABSTOP, ID_RELOAD));
 
     // Vehicle table
     hListTitle = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 0); g_texts.push_back({hListTitle, L"Vehicles"}); SendMessageW(hListTitle, WM_SETFONT, (WPARAM)g_fontSec, TRUE);
@@ -868,15 +885,15 @@ static void CreateControls() {
     hBalance = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 0, 1);
     hMoney = Ctl(L"EDIT", L"", ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL | WS_TABSTOP, ID_MONEY, 1, WS_EX_CLIENTEDGE); SendMessageW(hMoney, EM_SETLIMITTEXT, 9, 0);
     SetWindowTextW(hMoney, IniStr(L"Amount").c_str());
-    TCtl(L"BUTTON", L"Set balance", BS_PUSHBUTTON | WS_TABSTOP, ID_SETMONEY, 1);
+    TCtl(L"BUTTON", L"Set balance", BS_OWNERDRAW | WS_TABSTOP, ID_SETMONEY, 1);
 
     // 2: contracts and offers
     for (int k = 0; k < game::DEALS; k++) {
         hDealName[k] = TCtl(L"STATIC", DEAL_NAMES[k], SS_LEFT, 0, 2);
         hDeal[k] = Ctl(L"STATIC", L"\u2013", SS_LEFT | SS_NOPREFIX, 0, 2);
-        TCtl(L"BUTTON", L"\u22121 day", BS_PUSHBUTTON | WS_TABSTOP, ID_DEAL + 3 * k, 2);
-        TCtl(L"BUTTON", L"+1 day", BS_PUSHBUTTON | WS_TABSTOP, ID_DEAL + 3 * k + 1, 2);
-        TCtl(L"BUTTON", L"New", BS_PUSHBUTTON | WS_TABSTOP, ID_DEAL + 3 * k + 2, 2);
+        TCtl(L"BUTTON", L"\u22121 day", BS_OWNERDRAW | WS_TABSTOP, ID_DEAL + 3 * k, 2);
+        TCtl(L"BUTTON", L"+1 day", BS_OWNERDRAW | WS_TABSTOP, ID_DEAL + 3 * k + 1, 2);
+        TCtl(L"BUTTON", L"New", BS_OWNERDRAW | WS_TABSTOP, ID_DEAL + 3 * k + 2, 2);
     }
     hHold = TCtl(L"BUTTON", L"Hold the time (open offers do not run out)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_HOLD, 2);
 
@@ -890,16 +907,16 @@ static void CreateControls() {
     for (int i = 0; i < 3; i++) {
         hTimesLabel[i] = TCtl(L"STATIC", lists[i].text, SS_LEFT, 0, 3);
         hTimesX[i] = Ctl(L"STATIC", L"\u00D7", SS_LEFT, 0, 3); g_muted.insert(hTimesX[i]);
-        Ctl(L"BUTTON", L"\u2212", BS_PUSHBUTTON | WS_TABSTOP, ID_STEP + i * 2, 3);
+        Ctl(L"BUTTON", L"\u2212", BS_OWNERDRAW | WS_TABSTOP, ID_STEP + i * 2, 3);
         *lists[i].h = Ctl(L"EDIT", L"", ES_NUMBER | ES_CENTER | WS_TABSTOP, ID_TIMES + i, 3, WS_EX_CLIENTEDGE); SendMessageW(*lists[i].h, EM_SETLIMITTEXT, 2, 0);
-        Ctl(L"BUTTON", L"+", BS_PUSHBUTTON | WS_TABSTOP, ID_STEP + i * 2 + 1, 3);
+        Ctl(L"BUTTON", L"+", BS_OWNERDRAW | WS_TABSTOP, ID_STEP + i * 2 + 1, 3);
         SetWindowTextW(*lists[i].h, std::to_wstring(std::min(std::max(IniInt(lists[i].key, 1), 1), 99)).c_str());
     }
 
     // Status bar
     hStatus = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, 0, -1, 0, g_bar);
     hBar = Ctl(PROGRESS_CLASSW, L"", 0, 0, -1, 0, g_bar); ShowWindow(hBar, SW_HIDE);
-    hCancel = Ctl(L"BUTTON", L"", BS_PUSHBUTTON | WS_TABSTOP, ID_CANCEL_JOB, -1, 0, g_bar); g_texts.push_back({hCancel, L"Cancel"}); ShowWindow(hCancel, SW_HIDE);
+    hCancel = Ctl(L"BUTTON", L"", BS_OWNERDRAW | WS_TABSTOP, ID_CANCEL_JOB, -1, 0, g_bar); g_texts.push_back({hCancel, L"Cancel"}); ShowWindow(hCancel, SW_HIDE);
 
     std::wstring by = IniStr(L"SortBy"); for (int i = 0; i < COLUMNS; i++) if (by == TITLES[i]) g_sort = i;
     g_sortDown = IniInt(L"SortDown", 0) != 0;
