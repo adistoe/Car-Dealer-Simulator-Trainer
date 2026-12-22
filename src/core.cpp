@@ -41,7 +41,7 @@ static wchar_t g_logPath[MAX_PATH + 32], g_iniPath[MAX_PATH + 32];
 static game::Snapshot g_snap;
 static std::vector<int> g_rows;                               // vehicle of each table row; the search hides the others
 static std::set<std::wstring> g_hiddenTicks;                  // ticked vehicles that the search hides
-static HWND hSearch, hRange, hRangeLabel, hSaleHint, hFixed, hLeasing, hOnline, hWarranty, hSalePark, hSalePhotos;
+static HWND hSearch, hRange, hRangeLabel, hSaleHint, hFixed, hLeasing, hOnline, hWarranty, hSalePark, hSalePhotos, hBuying, hSelling;
 static std::deque<std::wstring> g_queue;
 static game::Options g_opt;
 static int g_total, g_changed, g_skipped, g_failed;
@@ -629,7 +629,7 @@ static void Poll() {
     DWORD now = GetTickCount();
     if (g_busy || (int)(now - g_nextPoll) < 0) return;
     game::PollIn in; in.odometer = IsOn(hOdo); in.tablet = IsOn(hTablet); for (auto& p : g_pending) in.pending.push_back(p.first);
-    int f = (int)SendMessageW(hTalk, CB_GETCURSEL, 0, 0); in.factor = f >= 0 && f < 7 ? FACTORS[f] : 1;
+    int f = (int)SendMessageW(hTalk, CB_GETCURSEL, 0, 0); in.factor = f >= 0 && f < 7 ? FACTORS[f] : 1; in.buying = IsOn(hBuying); in.selling = IsOn(hSelling);
     if (now - g_typed > 600) { HWND h[3] = {hRep, hSpeed, hJump}; for (int i = 0; i < 3; i++) g_times[i] = Times(h[i]); if (g_typed) { g_typed = 0; SaveSettings(); } }        // not while a number is being typed
     in.extras.fuel = IsOn(hEndless); in.extras.wash = IsOn(hSoap); in.extras.accel = IsOn(hAccel);
     in.extras.reputation = g_times[0]; in.extras.speed = g_times[1]; in.extras.jump = g_times[2];
@@ -680,6 +680,7 @@ static void SaveSettings() {
     IniSet(L"Plates", std::to_wstring(IsOn(hPlates))); IniSet(L"Fuel", std::to_wstring(IsOn(hFuel))); IniSet(L"Photos", std::to_wstring(IsOn(hPhoto))); IniSet(L"Mileage", std::to_wstring(IsOn(hKm))); IniSet(L"UnlimitedOdometer", std::to_wstring(IsOn(hOdo)));
     IniSet(L"EndlessFuel", std::to_wstring(IsOn(hEndless))); IniSet(L"StrongWash", std::to_wstring(IsOn(hSoap))); IniSet(L"InstantAcceleration", std::to_wstring(IsOn(hAccel)));
     IniSet(L"HoldOffers", std::to_wstring(IsOn(hHold))); IniSet(L"TabletApps", std::to_wstring(IsOn(hTablet)));
+    IniSet(L"NegotiateBuying", std::to_wstring(IsOn(hBuying))); IniSet(L"NegotiateSelling", std::to_wstring(IsOn(hSelling)));
     IniSet(L"SaleFixed", std::to_wstring(IsOn(hFixed))); IniSet(L"SaleLeasing", std::to_wstring(IsOn(hLeasing))); IniSet(L"SaleOnline", std::to_wstring(IsOn(hOnline))); IniSet(L"SaleWarranty", std::to_wstring(IsOn(hWarranty)));
     IniSet(L"SaleParking", std::to_wstring(IsOn(hSalePark))); IniSet(L"SalePhotos", std::to_wstring(IsOn(hSalePhotos))); IniSet(L"ReputationTimes", std::to_wstring(Times(hRep))); IniSet(L"WalkSpeedTimes", std::to_wstring(Times(hSpeed))); IniSet(L"JumpHeightTimes", std::to_wstring(Times(hJump)));
 }
@@ -755,7 +756,8 @@ static int Arrange(int cw, int tableH, bool apply) {
     section(1, [&](int b, Card&) {
         int ry = b + S(18);
         Put(hTalkLabel, x0, ry + S(5), S(130), S(20)); Put(hTalk, x0 + S(134), ry, S(280), S(300));
-        if (iw > S(760)) Put(hTalkHint, x0 + S(430), ry + S(5), iw - S(430), S(20)); else Hide(hTalkHint);
+        Put(hBuying, x0 + S(434), ry + S(2), S(110), S(24)); Put(hSelling, x0 + S(548), ry + S(2), S(120), S(24));
+        if (iw > S(960)) Put(hTalkHint, x0 + S(684), ry + S(5), iw - S(684), S(20)); else Hide(hTalkHint);
         ry += S(46);
         Put(hBalance, x0, ry + S(7), S(250), S(20)); Put(hMoney, x0 + S(254), ry + S(2), S(160), S(28)); Put(GetDlgItem(g_content, ID_SETMONEY), x0 + S(426), ry, S(190), S(34));
         return ry + S(34) + S(20) - b;
@@ -879,7 +881,7 @@ static std::wstring ScopeText(int i);
 static const wchar_t* const SECTIONS[5] = {L"Edit vehicles", L"Trading and balance", L"Contracts and offers", L"Player and extras", L"Put up for sale"};
 static std::wstring SectionSummary(int k) {
     if (k == 0) { size_t n = Checked().size(); return n ? T(L"{0} ticked", {std::to_wstring(n)}) : L""; }
-    if (k == 1) { int f = (int)SendMessageW(hTalk, CB_GETCURSEL, 0, 0); if (f <= 0) return L""; wchar_t t[128] = L""; SendMessageW(hTalk, CB_GETLBTEXT, f, (LPARAM)t); return T(L"Negotiations:") + L" " + t; }
+    if (k == 1) { int f = (int)SendMessageW(hTalk, CB_GETCURSEL, 0, 0); if (f <= 0) return L""; wchar_t t[128] = L""; SendMessageW(hTalk, CB_GETLBTEXT, f, (LPARAM)t); if (!IsOn(hBuying) && !IsOn(hSelling)) return L""; return T(L"Negotiations:") + L" " + t + (IsOn(hBuying) && IsOn(hSelling) ? L"" : L" (" + T(IsOn(hBuying) ? L"Buying" : L"Selling") + L")"); }
     if (k == 4) return ScopeText(g_scope);
     if (k == 2) return IsOn(hHold) ? T(L"time is held") : L"";
     int n = IsOn(hTablet) + IsOn(hEndless) + IsOn(hSoap) + IsOn(hAccel) + IsOn(hOdo) + (g_times[0] > 1) + (g_times[1] > 1) + (g_times[2] > 1);
@@ -998,7 +1000,8 @@ static void CreateControls() {
     // 1: trading and balance
     hTalkLabel = TCtl(L"STATIC", L"Negotiations:", SS_LEFT, 0, 1);
     hTalk = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_TALK, 1);
-    hTalkHint = Muted(L"Applies to buying and selling, also online. The customer agrees within the chosen range.", 1, SS_LEFT | SS_ENDELLIPSIS);
+    hBuying = TCtl(L"BUTTON", L"Buying", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 1); hSelling = TCtl(L"BUTTON", L"Selling", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 1);
+    hTalkHint = Muted(L"Also applies online. The customer agrees within the chosen range.", 1, SS_LEFT | SS_ENDELLIPSIS);
     hBalance = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 0, 1);
     hMoney = Ctl(L"EDIT", L"", ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL | WS_TABSTOP, ID_MONEY, 1, WS_EX_CLIENTEDGE); SendMessageW(hMoney, EM_SETLIMITTEXT, 9, 0);
     SetWindowTextW(hMoney, IniStr(L"Amount").c_str());
@@ -1052,7 +1055,7 @@ static void CreateControls() {
     g_sortDown = IniInt(L"SortDown", 0) != 0;
     g_scope = std::min(std::max(IniInt(L"Scope", 0), 0), 2);
     for (int k = 0; k < 5; k++) g_open[k] = IniInt((L"Open" + std::to_wstring(k)).c_str(), k == 0 || k == 4) != 0;
-    const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hPhoto, L"Photos", 0}, {hKm, L"Mileage", 0}, {hOdo, L"UnlimitedOdometer", 0}, {hEndless, L"EndlessFuel", 0}, {hSoap, L"StrongWash", 0}, {hAccel, L"InstantAcceleration", 0}, {hHold, L"HoldOffers", 0}, {hTablet, L"TabletApps", 1}, {hFixed, L"SaleFixed", 0}, {hLeasing, L"SaleLeasing", 0}, {hOnline, L"SaleOnline", 0}, {hWarranty, L"SaleWarranty", 0}, {hSalePark, L"SaleParking", 1}, {hSalePhotos, L"SalePhotos", 1}};
+    const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hPhoto, L"Photos", 0}, {hKm, L"Mileage", 0}, {hOdo, L"UnlimitedOdometer", 0}, {hEndless, L"EndlessFuel", 0}, {hSoap, L"StrongWash", 0}, {hAccel, L"InstantAcceleration", 0}, {hHold, L"HoldOffers", 0}, {hTablet, L"TabletApps", 1}, {hBuying, L"NegotiateBuying", 1}, {hSelling, L"NegotiateSelling", 1}, {hFixed, L"SaleFixed", 0}, {hLeasing, L"SaleLeasing", 0}, {hOnline, L"SaleOnline", 0}, {hWarranty, L"SaleWarranty", 0}, {hSalePark, L"SaleParking", 1}, {hSalePhotos, L"SalePhotos", 1}};
     for (auto& b : boxes) SendMessageW(b.h, BM_SETCHECK, IniInt(b.key, b.def) ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(hLang, CB_ADDSTRING, 0, (LPARAM)L"");
     std::wstring lang = IniStr(L"Language"); int sel = 0;

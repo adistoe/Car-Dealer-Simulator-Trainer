@@ -30,7 +30,7 @@ static const LangTable GERMAN = {
     {L"All options are off. The game runs as without the mod.", L"Alle Optionen sind aus. Das Spiel l\u00E4uft wie ohne Mod."}, {L"All options are off. The game is not responding right now and takes this over later.", L"Alle Optionen sind aus. Das Spiel antwortet gerade nicht und \u00FCbernimmt das sp\u00E4ter."},
     {L"Transporter place behind the office", L"Transporterplatz B\u00FCro"}, {L"Transporter place at the wholesaler", L"Transporterplatz Wholesaler"},
     {L"far away, is loaded first", L"weit weg, wird zuerst geladen"}, {L"free", L"frei"}, {L"occupied", L"besetzt"}, {L"Loading the destination \u2026", L"Zielgebiet wird geladen \u2026"},
-    {L"Computer and tablet both have all apps", L"PC und Tablet haben beide alle Apps"},
+    {L"Computer and tablet both have all apps", L"PC und Tablet haben beide alle Apps"}, {L"Buying", L"Kauf"}, {L"Selling", L"Verkauf"}, {L"Also applies online. The customer agrees within the chosen range.", L"Gilt auch online. Der Kunde stimmt innerhalb des gew\u00E4hlten Spielraums zu."},
     // search and sales, 0.19.0
     {L"Search \u2026", L"Suchen \u2026"}, {L"{0} of {1} found", L"{0} von {1} gefunden"}, {L", {0} of them hidden", L", {0} davon ausgeblendet"}, {L"FOR SALE: {0} $", L"ZUM VERKAUF: {0} $"},
     {L"Put up for sale", L"Zum Verkauf anbieten"}, {L"Price:", L"Preis:"}, {L"Put {0} vehicles up for sale?", L"{0} Fahrzeuge zum Verkauf anbieten?"},

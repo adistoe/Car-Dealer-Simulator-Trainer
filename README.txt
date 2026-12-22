@@ -75,10 +75,11 @@ Buttons
   and puts each vehicle back. The new pictures replace the old ones. Stay near the studio
   and keep it empty. Not possible for vehicles in the underground garage. The game
   charges its usual energy costs.
-- "Negotiations": how far the customer goes along with your price when you buy or sell, in
-  person or online. "As in game" changes nothing, "Range x 2" doubles the usual range,
-  "Every price is accepted" has no limit. Enter your price and make the offer as usual;
-  the customer then agrees to exactly that price and you confirm the deal.
+- "Negotiations": how far the customer goes along with your price, in person or online.
+  "Buying" and "Selling" choose where this applies; without a tick, the game decides as
+  usual. "As in game" changes nothing, "Range x 2" doubles the usual range, "Every price
+  is accepted" has no limit. Enter your price and make the offer as usual; the customer
+  then agrees to exactly that price and you confirm the deal.
 - "Unlimited odometer rollback": while this is on, the wear needle of the odometer tool
   stays at zero, so you can turn the mileage back as often as you like. It takes effect
   as soon as you open the odometer tool on a vehicle.

@@ -1085,7 +1085,7 @@ struct NegotiationOut { bool open = false; int accepted = 0; double price = 0; }
 static bool BuyAllowed(double offer, double initial, double minimal, double f) { return offer >= 1 && (f <= 0 || offer >= initial - f * std::max(initial - minimal, 0.0) - 0.5); }
 static bool SellAllowed(double offer, double first, double asked, double f) { return offer >= 1 && (f <= 0 || offer <= first + f * std::max(asked - first, first * 0.1) + 0.5); }
 
-static void TalkTick(const World& w, double f, NegotiationOut& out) {
+static void TalkTick(const World& w, double f, bool buying, bool selling, NegotiationOut& out) {
     Obj pawn = PlayerPawn(w), pc = nullptr, hud = nullptr; FArray list{};
     if (!pawn || !Get(pawn, "Controller", pc) || !Alive(pc) || !Get(pc, "MyHUD", hud) || !Alive(hud) || !Get(hud, "LayeredWidgets", list)) return;
     for (int i = 0; i < list.num && i < 64; i++) {
@@ -1097,7 +1097,7 @@ static void TalkTick(const World& w, double f, NegotiationOut& out) {
         out.open = true;
         if (g_deal.widget.o != wd || !g_deal.widget.alive()) { g_deal.widget.set(wd); g_deal.attempts = att; g_deal.first = npc; return; }
         bool placed = att < g_deal.attempts; g_deal.attempts = att;
-        if (!placed || last < 1) return;
+        if (!placed || last < 1 || !(buy ? buying : selling)) return;
         if (buy) {
             double initial = 0, minimal = 0, tol = 0;
             if (npc <= last + 0.5 || !Get(comp, "InitialPrice", initial) || !Get(comp, "MinimalPrice", minimal) || !Get(comp, "TolerancePrice", tol) || !BuyAllowed(last, initial, minimal, f)) return;
@@ -1135,9 +1135,10 @@ struct Rows {
     }
     template <class T> T* field(int row, const char* name) { Obj p = FindProp(type, name, true); return p && PropSize(p) == (int)sizeof(T) ? (T*)(data + (size_t)row * size + PropOff(p)) : nullptr; }
 };
-static void OnlineTick(const World& w, double f, NegotiationOut& out) {
+static void OnlineTick(const World& w, double f, bool buying, bool selling, NegotiationOut& out) {
     Obj on = nullptr; if (!Get(w.gameMode, "BPC_OnlineNegotiations", on) || !Alive(on)) return;
     for (bool buy : {true, false}) {
+        if (!(buy ? buying : selling)) continue;
         Rows r(FindProp(ClassOf(on), buy ? "OnlinePurchaseNegotiations" : "OnlineSellingNegotiations"), on);
         for (int i = 0; i < r.num; i++) {
             uint8_t* status = r.field<uint8_t>(i, "OnlineNegotiationStatus"); if (!status || *status != 1) continue;          // 1 = waiting for the customer's reply
@@ -1528,7 +1529,7 @@ static void ComputerTick(const World& w, bool on) {
 }
 
 // ------------------------------------------------------------------ Regular check (a few times per second)
-struct PollIn { bool tablet = false, odometer = false, live = false, hold = false; double factor = 1; Extras extras; std::vector<std::wstring> pending; };
+struct PollIn { bool buying = true, selling = true, tablet = false, odometer = false, live = false, hold = false; double factor = 1; Extras extras; std::vector<std::wstring> pending; };
 struct PollOut { bool ok = false; std::wstring current; std::vector<std::wstring> onMap; bool odometerActive = false, fresh = false; Snapshot snap; NegotiationOut talk; double money = -1; std::vector<TimedOffer> deals; };
 static Reader g_reader;
 
@@ -1536,7 +1537,7 @@ static PollOut Poll(const PollIn& in) {
     PollOut r; World w; std::string err;
     if (!FindWorld(w, err)) return r;
     r.ok = true;
-    if (in.factor != 1) { TalkTick(w, in.factor, r.talk); OnlineTick(w, in.factor, r.talk); }
+    if (in.factor != 1 && (in.buying || in.selling)) { TalkTick(w, in.factor, in.buying, in.selling, r.talk); OnlineTick(w, in.factor, in.buying, in.selling, r.talk); }
     if (in.live && !r.talk.open) {                                           // keep the window up to date, at most a few milliseconds per check
         g_track.step(2000);
         if (g_reader.step(4000)) { r.fresh = true; r.snap = g_reader.snap; }
