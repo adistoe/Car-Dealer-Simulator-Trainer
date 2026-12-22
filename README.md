@@ -49,6 +49,171 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Reset all | Switches every option off with one click |
 | Languages | English and German, following the game |
 
+## Installation
+
+1. Put `CDTrainer.exe`, `CDTrainerLoader.dll` and `CDTrainerCore.dll` in the same folder.
+2. Start the game, load your save and save once manually.
+3. Start `CDTrainer.exe`. The window lists your own vehicles and keeps itself up to date.
+
+**Update without restarting the game:** copy the new `CDTrainerCore.dll` over the old one and click
+**Reload**, or start `CDTrainer.exe` again. Only a new `CDTrainerLoader.dll` needs a game restart.
+Keep `CDTrainer.ini`; it holds your settings and the window position.
+
+**Closing the window** ends the mod: extras are switched off and offers run normally again. Start
+`CDTrainer.exe` to open it again. To keep the extras running, minimize the window instead. If the photo
+studio is busy, the window closes when the current pictures are done and the vehicle is back.
+
+## Manual
+
+### Vehicle table
+
+- **Sort:** click a column title once for ascending, twice for descending, a third time for the usual
+  order (nearest vehicles first).
+- **Search:** shows only the vehicles that contain all words you type: name, type, color, plates,
+  number, year, parts, location or status (`suv red front`). Ctrl+F jumps there, Esc clears it.
+  Hidden vehicles keep their ticks.
+- **Tick:** Ctrl+click ticks or unticks a row, Shift+click does the same for all rows between the last
+  click and this one. The check box in the header ticks every vehicle found that can be edited, without
+  the tow vehicles.
+- **Tick unrepaired:** ticks all vehicles in the list whose condition is below the percentage next to
+  it; 100 means everything that is not perfect.
+- **Vehicles for sale** (blue) can be ticked too, but only for changing or removing their ads. The
+  check box in the header ticks them only if the list shows nothing else to tick.
+
+| Column | Meaning |
+|---|---|
+| Plates | State on the license plate, and whether the plate is new or old |
+| No. | First six characters of the game's own vehicle ID; the game stores no plate number |
+| Condition | Everything this mod can fix; 100 % means nothing is left to do |
+| Game rating | The game's own score. About 1/13 of it comes from the photos selected in the sales ad, so a perfect vehicle without an ad reaches at most about 92 %. Mileage also counts |
+| Photos | Pictures of the vehicle stored on the office computer |
+| Value | The game's current vehicle value |
+| Location | Where the vehicle is parked, with the space number |
+| Status | Whether the vehicle can be edited |
+
+### Apply to
+
+Chooses which vehicles the buttons use: the ticked ones, all (without the tow vehicles, after a
+confirmation), or the current/last vehicle you used. **All** always means all vehicles, also those
+hidden by the search.
+
+### Repair
+
+**Repair now** does everything selected above it, including the tank and the parts from the list (keep
+existing, stock, sport or race). Replaced parts are not returned to storage. Sport and race parts need
+the tuning DLC.
+
+Vehicles in the underground garage are repaired, washed and refueled too. For the paint, the mod
+replaces the saved dirt images of the vehicle (`Saved\WashableMasks` in the game's AppData folder).
+When the vehicle leaves the garage while the trainer is running, it is checked once more after a few
+seconds.
+
+### Take photos
+
+After all repairs, puts the vehicles into the photo studio one after another, takes the pictures with
+the settings you last confirmed there, and puts each vehicle back. The new pictures replace the old
+ones. Stay near the studio and keep it empty. Not possible for vehicles in the underground garage. The
+game charges its usual energy costs.
+
+### Teleport
+
+- **Parking areas:** as many vehicles as there are free spaces. Vehicles from the underground garage
+  are driven out this way as well.
+- **My position:** one vehicle, with the driver's door in front of you.
+- **Tow Transporter:** loads the vehicles the way the game's robot does; the trailer has to be
+  attached. Vehicles on your transporter can be teleported down again the same way.
+- **Transporter places** behind the office and at the wholesaler: the Tow Transporter takes its
+  trailer and the loaded vehicles along if the trailer is attached. Other vehicles fit there one at a
+  time.
+- **Underground garage:** stores the vehicles as long as there is room. Wait a few seconds after
+  washing a vehicle or driving it out, so that its paint is stored correctly.
+
+If you sit in the vehicle, you come along (choose **Current**). This does not work for the underground
+garage, the transporter and "My position". A distant destination is loaded first, which takes a few
+seconds.
+
+### Change color
+
+Free of charge, also in the underground garage. As in the game's paint booth, tuned vehicles are not
+possible. Lunar Silver, Royal Gold and Celestial Diamond need a condition of at least 95 %; the game's
+repair and tuning workshops refuse vehicles painted in them. Existing photos keep the old color.
+
+### Put up for sale
+
+- **Put up for sale** posts the same ad as the office computer. It uses all photos of the vehicle and
+  sets the highest price at which the game's bar still shows the chosen color (blue, green, yellow or
+  red). **Own price** takes the amount you enter.
+- Vehicles have to stand on a sales space (front parking or showroom) and need photos; the last two
+  options take care of that.
+- Leasing needs reputation level 12, online sale level 10 and warranty the level the game asks for; an
+  option that is not available yet is left out. New vehicles from the authorized dealer always get the
+  game's fixed price and no warranty.
+- **Change ad** gives existing ads the price and the options chosen here; the photos stay. **Keep the
+  price** changes only the options. As in the game, running online negotiations about the old ad end.
+- **Load ad** fetches the values of one vehicle.
+- **Take off sale** removes the ad. A vehicle in the showroom moves to a free space on the front
+  parking.
+
+Ads cannot be changed or removed while a customer is negotiating.
+
+### Trading and balance
+
+- **Negotiations:** how far the customer goes along with your price, in person or online. **Buying**
+  and **Selling** choose where this applies; without a tick, the game decides as usual. "As in game"
+  changes nothing, "Range × 2" doubles the usual range, "Every price is accepted" has no limit. Enter
+  your price and make the offer as usual; the customer then agrees to exactly that price.
+- **Set balance:** sets your money to the amount you enter, after a confirmation.
+
+### Contracts and offers
+
+Shows how long dealer contracts, B2B contracts, car fleets, junkyard fleets and pawn shop requests
+still run, or when the next one arrives.
+
+- **-1 day** / **+1 day** change that time, up to the usual running time of the game (B2B 14 days, all
+  others 7).
+- **New** fetches the next one right away. Not possible while a delivery or a reward is pending or a
+  pawn shop request is accepted.
+- **Hold the time:** open offers do not run out while this is on and the mod is running.
+
+### Player and extras
+
+- **Computer and tablet both have all apps** (on by default): the tablet gets the Used Cars and
+  Upgrades apps, the office computer the Automation app once you own the robots. The icons appear when
+  you open the device. Map, camera and emergency refuel stay on the tablet.
+- **Unlimited odometer rollback:** the wear needle of the odometer tool stays at zero. It takes effect
+  as soon as you open the tool on a vehicle.
+- **Endless fuel:** keeps the tank of the vehicle you are driving full.
+- **Stronger washing, waxing and polishing:** ten times the strength. The foam tool stays as it is.
+- **Full speed at once:** no speeding up or slowing down on foot.
+- **Reputation, walking speed, jump height:** a multiplier from 1 to 99; 1 is normal. Reputation losses
+  are not multiplied. Very high walking speeds are hard to control.
+
+Do not use the same option in another mod at the same time. The extras are put back to normal when they
+are switched off or the mod is closed. **Reset all** switches every option off. What was already
+changed in the save (vehicles, balance, contracts) stays.
+
+### Never touched
+
+- Vehicles that are for sale, except for changing or removing the ad on request
+- Vehicles you do not own and customer vehicles
+- Vehicles on the lift, in workshop zones, used by workers or with an automation job
+
+This is checked again right before every change. If the status cannot be read, the vehicle stays locked.
+
+### Something does not work?
+
+Click **Diagnostics** and add `CDTrainer-Diagnostics.txt` and `CDTrainer.log` to your issue. After a
+game update, the trainer may need an update too.
+
+## Build
+
+Needs MinGW-w64 (`x86_64-w64-mingw32-g++` and `windres`):
+
+```sh
+cd src
+sh build.sh
+```
+
 ## License
 
 [GNU General Public License v3.0](LICENSE)
