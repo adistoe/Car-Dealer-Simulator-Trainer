@@ -77,8 +77,9 @@ Buttons
 Columns
 -------
 - Condition: everything this mod can fix. 100 % means nothing is left to do.
-- Game rating: the game's own score. It also counts mileage and photos, so it usually
-  stays below 100 %.
+- Game rating: the game's own score. About 1/13 of it comes from the photos in the
+  offer, so without photos a perfect vehicle reaches at most about 92 %. Mileage also
+  counts. Take photos in the studio (or tick "Take photos") to go higher.
 - Value: the game's current vehicle value.
 
 Underground garage
