@@ -24,7 +24,7 @@ static const COLORREF C_BG = RGB(243, 244, 246), C_CARD = RGB(255, 255, 255), C_
                       C_MUTED = RGB(98, 106, 116), C_ACCENT = RGB(0, 103, 192), C_ACCENT_DOWN = RGB(0, 78, 148), C_ACCENT_HOT = RGB(26, 124, 212), C_HOT = RGB(236, 243, 251), C_DOWN = RGB(217, 230, 244), C_ROW = RGB(248, 249, 251);
 static HBRUSH g_bgBrush, g_cardBrush;
 static HFONT g_fontBold, g_fontSec, g_fontTitle;
-static HWND g_content, g_bar, hTitle, hSub, hLangLabel, hListTitle, hCount, hCancel, hScope[3], hSec[4], hScopeLabel, hHeadRepair, hHeadTele, hHeadPaint,
+static HWND g_content, g_bar, hTitle, hSub, hLangLabel, hListTitle, hCount, hCancel, hScope[3], hSec[5], hScopeLabel, hHeadRepair, hHeadTele, hHeadPaint,
             hPartsLabel, hZoneLabel, hColorLabel, hColorNote, hTalkLabel, hTalkHint, hExtraHint, hDealName[game::DEALS], hTimesLabel[3], hTimesX[3];
 static std::vector<HWND> g_secCtl[4];                         // controls of each section, hidden while it is folded
 static std::set<HWND> g_onBg, g_muted;                        // texts on the window background / in grey
@@ -39,6 +39,9 @@ static HRESULT(WINAPI* pSetWindowTheme)(HWND, LPCWSTR, LPCWSTR);
 static HANDLE g_uiThread;
 static wchar_t g_logPath[MAX_PATH + 32], g_iniPath[MAX_PATH + 32];
 static game::Snapshot g_snap;
+static std::vector<int> g_rows;                               // vehicle of each table row; the search hides the others
+static std::set<std::wstring> g_hiddenTicks;                  // ticked vehicles that the search hides
+static HWND hSearch, hRange, hRangeLabel, hSaleHint, hFixed, hLeasing, hOnline, hWarranty, hSalePark, hSalePhotos;
 static std::deque<std::wstring> g_queue;
 static game::Options g_opt;
 static int g_total, g_changed, g_skipped, g_failed;
@@ -69,7 +72,7 @@ static std::vector<game::TimedOffer> g_deals;
 static const wchar_t* DEAL_NAMES[game::DEALS] = {L"Dealer contract", L"B2B contract", L"Car fleet", L"Junkyard fleet", L"Pawn shop requests"};
 
 static const UINT WM_TRAINER_STOP = WM_APP + 0x3B0;
-enum { ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 3, ID_HOLD = ID_STEP + 6, ID_DEAL, ID_COLOR = ID_DEAL + 3 * game::DEALS, ID_PAINT, ID_TICKALL, ID_SCOPE, ID_SECTION = ID_SCOPE + 3, ID_RESET = ID_SECTION + 4 };   // ID_STEP: minus and plus of each number field; ID_DEAL: less, more and new for each offer
+enum { ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 3, ID_HOLD = ID_STEP + 6, ID_DEAL, ID_COLOR = ID_DEAL + 3 * game::DEALS, ID_PAINT, ID_TICKALL, ID_SCOPE, ID_SECTION = ID_SCOPE + 3, ID_RESET = ID_SECTION + 5, ID_SEARCH, ID_CLEAR, ID_SALE, ID_SALEOPT, ID_RANGE };   // ID_STEP: minus and plus of each number field; ID_DEAL: less, more and new for each offer
 enum { TM_STEP = 1, TM_AFTER, TM_POLL };
 static const int COLUMNS = 19;
 
@@ -141,9 +144,9 @@ static void ShowCurrent() {                                   // shown on the th
 }
 
 static std::set<std::wstring> Checked() {
-    std::set<std::wstring> r;
-    for (int i = 0; i < ListView_GetItemCount(hList) && i < (int)g_snap.cars.size(); i++)
-        if (ListView_GetCheckState(hList, i)) r.insert(g_snap.cars[i].id);
+    std::set<std::wstring> r = g_hiddenTicks;
+    for (int i = 0; i < ListView_GetItemCount(hList) && i < (int)g_rows.size(); i++)
+        if (ListView_GetCheckState(hList, i)) r.insert(g_snap.cars[g_rows[i]].id);
     return r;
 }
 static std::wstring ZoneName(int z) {
@@ -177,23 +180,39 @@ static void RowText(const game::Car& c, std::wstring (&cols)[COLUMNS]) {
 // Shows g_snap. Rows are reused and only changed cells are written, so nothing flickers.
 static void ShowTicks() {                                     // the check box in the table header: none, some or all
     int can = 0, on = 0, any = 0;
-    for (int i = 0; i < ListView_GetItemCount(hList) && i < (int)g_snap.cars.size(); i++) {
-        const game::Car& c = g_snap.cars[i]; bool t = ListView_GetCheckState(hList, i), all = c.lock == game::L_FREE && !c.service;
+    for (int i = 0; i < ListView_GetItemCount(hList) && i < (int)g_rows.size(); i++) {
+        const game::Car& c = g_snap.cars[g_rows[i]]; bool t = ListView_GetCheckState(hList, i), all = c.lock == game::L_FREE && !c.service;
         any += t; can += all; on += all && t;
     }
     WPARAM s = !any ? BST_UNCHECKED : on == can ? BST_CHECKED : BST_INDETERMINATE;
     if ((WPARAM)SendMessageW(hTick, BM_GETCHECK, 0, 0) != s) SendMessageW(hTick, BM_SETCHECK, s, 0);
     int garage = 0, free = 0; for (auto& c : g_snap.cars) { garage += c.garage; free += c.lock == game::L_FREE; }
-    std::wstring t = T(L"{0} vehicles \u00B7 {1} editable \u00B7 {2} in the underground garage \u00B7 {3} ticked", {std::to_wstring(g_snap.cars.size()), std::to_wstring(free), std::to_wstring(garage), std::to_wstring(any)});
+    std::wstring t = T(L"{0} vehicles \u00B7 {1} editable \u00B7 {2} in the underground garage \u00B7 {3} ticked", {std::to_wstring(g_snap.cars.size()), std::to_wstring(free), std::to_wstring(garage), std::to_wstring(any + g_hiddenTicks.size())});
+    if (g_rows.size() != g_snap.cars.size()) t = T(L"{0} of {1} found", {std::to_wstring(g_rows.size()), std::to_wstring(g_snap.cars.size())}) + L" \u00B7 " + T(L"{0} ticked", {std::to_wstring(any + g_hiddenTicks.size())}) + (g_hiddenTicks.empty() ? L"" : T(L", {0} of them hidden", {std::to_wstring(g_hiddenTicks.size())}));
     wchar_t old[256] = L""; GetWindowTextW(hCount, old, 256); if (t != old) SetWindowTextW(hCount, t.c_str());
     RedrawHeads();
 }
+// Search: every word has to occur in one of the text columns.
+static std::wstring Lower(std::wstring s) { CharLowerBuffW(s.data(), (DWORD)s.size()); return s; }
+static void ApplySearch(const std::set<std::wstring>& keep) {
+    wchar_t t[64] = L""; if (hSearch) GetWindowTextW(hSearch, t, 64);
+    std::vector<std::wstring> words; { std::wstring s = Lower(t) + L" ", w; for (wchar_t c : s) if (c == L' ') { if (!w.empty()) words.push_back(w); w.clear(); } else w += c; }
+    g_rows.clear(); g_hiddenTicks.clear();
+    for (size_t i = 0; i < g_snap.cars.size(); i++) {
+        const game::Car& c = g_snap.cars[i]; bool hit = true;
+        if (!words.empty()) {
+            std::wstring cols[COLUMNS], text; RowText(c, cols); for (int k : {0, 1, 2, 3, 4, 5, 11, 17, 18}) text += cols[k] + L"\n"; text = Lower(text);
+            for (auto& w : words) hit = hit && text.find(w) != text.npos;
+        }
+        if (hit) g_rows.push_back((int)i); else if (c.lock == game::L_FREE && keep.count(c.id)) g_hiddenTicks.insert(c.id);
+    }
+}
 static void Fill(const std::set<std::wstring>& keep) {
-    g_filling = true;
-    int n = (int)g_snap.cars.size(), have = ListView_GetItemCount(hList);
+    g_filling = true; ApplySearch(keep);
+    int n = (int)g_rows.size(), have = ListView_GetItemCount(hList);
     while (have > n) ListView_DeleteItem(hList, --have);
     for (int i = 0; i < n; i++) {
-        const game::Car& c = g_snap.cars[i]; std::wstring cols[COLUMNS]; RowText(c, cols);
+        const game::Car& c = g_snap.cars[g_rows[i]]; std::wstring cols[COLUMNS]; RowText(c, cols);
         if (i >= have) { LVITEMW it{}; it.mask = LVIF_TEXT; it.iItem = i; it.pszText = (wchar_t*)L""; ListView_InsertItem(hList, &it); }
         for (int k = 0; k < COLUMNS; k++) {
             wchar_t old[256] = L""; ListView_GetItemText(hList, i, k, old, 256);
@@ -291,7 +310,8 @@ static void SortBy(int column) {
 }
 // All vehicles that can be edited, or none. The tow vehicles are left out here like everywhere else where "all" is meant.
 static void TickAll(bool on) {
-    std::set<std::wstring> keep; if (on) for (auto& c : g_snap.cars) if (c.lock == game::L_FREE && !c.service) keep.insert(c.id);
+    std::set<std::wstring> keep = g_hiddenTicks;              // the search limits this to the vehicles found
+    if (on) for (int i : g_rows) { auto& c = g_snap.cars[i]; if (c.lock == game::L_FREE && !c.service) keep.insert(c.id); }
     Fill(keep); Status(T(L"{0} vehicles ticked.", {std::to_wstring(keep.size())}));
 }
 
@@ -616,7 +636,7 @@ static int Arrange(int cw, int tableH, bool apply) {
     // Vehicle table
     {
         Card c{{M, y, cw - M, y + S(50) + tableH}, S(50), {}};
-        Put(hListTitle, x0, y + S(14), S(130), S(24)); Put(hCount, x0 + S(134), y + S(17), iw - S(134), S(20));
+        Put(hListTitle, x0, y + S(14), S(130), S(24)); { int sw = std::min(S(260), iw / 3); Put(hCount, x0 + S(134), y + S(17), iw - S(134) - sw - S(60), S(20)); Put(hSearch, cw - x0 - sw - S(38), y + S(13), sw, S(24)); Put(GetDlgItem(g_content, ID_CLEAR), cw - x0 - S(32), y + S(10), S(32), S(30)); }
         Put(hList, M + 1, y + S(50), cw - 2 * M - 2, std::max(tableH - S(6), S(40)));
         cards.push_back(c); y += S(50) + tableH + S(14);
     }
@@ -852,6 +872,8 @@ static void CreateControls() {
     // Vehicle table
     hListTitle = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 0); g_texts.push_back({hListTitle, L"Vehicles"}); SendMessageW(hListTitle, WM_SETFONT, (WPARAM)g_fontSec, TRUE);
     hCount = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, 0); g_muted.insert(hCount);
+    hSearch = Ctl(L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP, ID_SEARCH, -1, WS_EX_CLIENTEDGE); SendMessageW(hSearch, EM_SETLIMITTEXT, 60, 0);
+    Ctl(L"BUTTON", L"\u00D7", BS_OWNERDRAW | WS_TABSTOP, ID_CLEAR);
     hList = Ctl(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SHOWSELALWAYS | LVS_SINGLESEL | WS_TABSTOP, ID_LIST);
     if (pSetWindowTheme) pSetWindowTheme(hList, L"Explorer", nullptr);
     ListView_SetExtendedListViewStyle(hList, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_HEADERDRAGDROP);
@@ -999,8 +1021,8 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         if (n->code == LVN_ITEMCHANGING) {                    // locked vehicles cannot be ticked
             NMLISTVIEW* v = (NMLISTVIEW*)lp;
             if (!g_filling && (v->uChanged & LVIF_STATE) && ((v->uNewState & LVIS_STATEIMAGEMASK) >> 12) == 2 &&
-                v->iItem >= 0 && v->iItem < (int)g_snap.cars.size() && g_snap.cars[v->iItem].lock != game::L_FREE) {
-                Status(T(L"This vehicle is not touched: ") + StateText(g_snap.cars[v->iItem])); return TRUE; }
+                v->iItem >= 0 && v->iItem < (int)g_rows.size() && g_snap.cars[g_rows[v->iItem]].lock != game::L_FREE) {
+                Status(T(L"This vehicle is not touched: ") + StateText(g_snap.cars[g_rows[v->iItem]])); return TRUE; }
         }
         if (n->code == LVN_ITEMCHANGED && !g_filling && (((NMLISTVIEW*)lp)->uChanged & LVIF_STATE)) ShowTicks();
         if (n->code == LVN_COLUMNCLICK) { if (!g_busy) SortBy(((NMLISTVIEW*)lp)->iSubItem); return 0; }
@@ -1009,7 +1031,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             if (d->nmcd.dwDrawStage == CDDS_PREPAINT) return CDRF_NOTIFYITEMDRAW;
             if (d->nmcd.dwDrawStage == CDDS_ITEMPREPAINT) {
                 size_t i = d->nmcd.dwItemSpec;
-                d->clrText = i < g_snap.cars.size() && g_snap.cars[i].lock != game::L_FREE ? RGB(150, 155, 162) : C_TEXT;
+                d->clrText = i < g_rows.size() && g_snap.cars[g_rows[i]].lock != game::L_FREE ? RGB(150, 155, 162) : C_TEXT;
                 d->clrTextBk = i % 2 ? C_ROW : C_CARD;
                 return CDRF_DODEFAULT;
             }
@@ -1138,7 +1160,7 @@ static DWORD WINAPI UiThread(LPVOID ready) {
     ShowWindow(w, SW_SHOW); SetForegroundWindow(w);
     SetEvent((HANDLE)ready);
     MSG m;
-    while (GetMessageW(&m, nullptr, 0, 0) > 0) if (!IsDialogMessageW(w, &m)) { TranslateMessage(&m); DispatchMessageW(&m); }
+    while (GetMessageW(&m, nullptr, 0, 0) > 0) if (m.message == WM_KEYDOWN && m.wParam == L'F' && GetKeyState(VK_CONTROL) < 0) { SetFocus(hSearch); SendMessageW(hSearch, EM_SETSEL, 0, -1); } else if (!IsDialogMessageW(w, &m)) { TranslateMessage(&m); DispatchMessageW(&m); }
     UnregisterClassW(L"CDTrainerWnd", g_self); UnregisterClassW(L"CDTrainerPanel", g_self);
     for (HGDIOBJ o : {(HGDIOBJ)g_font, (HGDIOBJ)g_fontBold, (HGDIOBJ)g_fontSec, (HGDIOBJ)g_fontTitle, (HGDIOBJ)g_bgBrush, (HGDIOBJ)g_cardBrush}) DeleteObject(o);
     if (actx != INVALID_HANDLE_VALUE) { DeactivateActCtx(0, cookie); ReleaseActCtx(actx); }

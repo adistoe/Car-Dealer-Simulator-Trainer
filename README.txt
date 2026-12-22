@@ -22,6 +22,11 @@ Click a column title to sort: once ascending, twice descending, a third time for
 usual order. The check box in the table header ticks every vehicle that can be edited,
 without the tow vehicles. Click it again to clear all ticks.
 
+The search field above the table shows only the vehicles that contain all words you type:
+name, type, color, plates, number, year, parts, location or status ("suv red front").
+Ctrl+F jumps there, Esc clears it. Hidden vehicles keep their ticks. "All" always means all
+vehicles; the check box in the table header ticks only the ones found.
+
 Window
 ------
 The window can be resized; on small screens the content scrolls. Size, position, column
