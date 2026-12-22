@@ -48,6 +48,7 @@ static bool g_filling, g_busy, g_first = true;
 static int g_zone = -1;                                       // running teleport job: target area, otherwise -1
 static int g_color = -1;                                      // running paint job: color, otherwise -1
 static bool g_closing;                                          // close the window as soon as the photo studio is done
+static bool g_areaReady;                                        // the destination of a teleport is loaded
 static bool g_photo, g_repair, g_shooting;                              // running photo job; a vehicle is in the studio right now
 static std::deque<std::pair<std::wstring, DWORD>> g_photos;   // vehicles to photograph and the earliest time, because the game updates the paint late
 static int g_shots, g_noShots;
@@ -147,14 +148,14 @@ static std::set<std::wstring> Checked() {
 }
 static std::wstring ZoneName(int z) {
     return T(z == game::ZONE_WAREHOUSE ? L"Warehouse parking" : z == game::ZONE_SIDE ? L"Side parking" : z == game::ZONE_FRONT ? L"Front parking"
-             : z == game::ZONE_TUNING ? L"Tuning garage parking" : z == game::PLACE_TRANSPORTER ? L"Tow Transporter" : z == game::PLACE_GARAGE ? L"Underground garage" : L"My position (next to the driver's door)");
+             : z == game::ZONE_TUNING ? L"Tuning garage parking" : z == game::PLACE_TRANSPORTER ? L"Tow Transporter" : z == game::PLACE_GARAGE ? L"Underground garage" : z == game::PLACE_OFFICE ? L"Transporter place behind the office" : z == game::PLACE_WHOLESALER ? L"Transporter place at the wholesaler" : L"My position (next to the driver's door)");
 }
 static std::wstring PlaceName(const game::Car& c) {           // empty if the vehicle is not on a known place
     static const wchar_t* zones[] = {L"photo studio", L"paint booth", L"car wash", L"body workshop", L"lift", L"air compressor", L"fuel dispenser"};
     int p = c.place; std::wstring n;
     if (p < 0) return L"";
     if (p < 7) n = T(zones[p]);
-    else if (p <= game::ZONE_TUNING) n = ZoneName(p);
+    else if (p <= game::ZONE_TUNING || p == game::PLACE_OFFICE || p == game::PLACE_WHOLESALER) n = ZoneName(p);
     else n = T(p == game::PLACE_GARAGE ? L"underground garage" : p == game::PLACE_LOADING ? L"loading space for the transporter" : p == game::PLACE_TRANSPORTER ? L"Tow Transporter"
                : p == game::PLACE_TOWTRUCK ? L"tow truck" : p == game::PLACE_TUNING ? L"tuning workshop" : p == game::PLACE_SHOWROOM ? L"showroom" : L"parking space");
     return c.spot.empty() ? n : n + L", " + T(L"no. {0}", {game::W(c.spot)});
@@ -243,7 +244,7 @@ static void FillZones() {
     std::vector<int> zones{game::ZONE_POSITION}; for (auto& a : g_snap.areas) zones.push_back(a.type);
     for (size_t i = 0; i < zones.size(); i++) {
         std::wstring n = ZoneName(zones[i]);
-        if (i) { auto& a = g_snap.areas[i - 1]; n += L" \u2013 " + (a.total ? T(L"{0} of {1} free", {std::to_wstring(a.free), std::to_wstring(a.total)}) : T(a.type == game::PLACE_TRANSPORTER ? L"without trailer" : L"too far away")); }
+        if (i) { auto& a = g_snap.areas[i - 1]; n += L" \u2013 " + (a.type >= game::PLACE_OFFICE ? T(a.free ? L"free" : L"occupied") : a.total ? T(L"{0} of {1} free", {std::to_wstring(a.free), std::to_wstring(a.total)}) : T(a.type == game::PLACE_TRANSPORTER ? L"without trailer" : a.remote ? L"far away, is loaded first" : L"too far away")); }
         names.push_back(n);
     }
     if (names == shown && sel >= 0) return;
@@ -386,7 +387,7 @@ static void StartTeleport() {
     int i = (int)SendMessageW(hZone, CB_GETCURSEL, 0, 0), zone = i >= 0 && i < (int)g_zones.size() ? g_zones[i] : 0;
     if (!Collect([&](size_t n) { return T(L"Teleport {0} vehicles to \u00AB{1}\u00BB?", {std::to_wstring(n), ZoneName(zone)}); })) return;
     if (zone == game::ZONE_POSITION && g_queue.size() > 1) { g_queue.clear(); Status(T(L"Only one vehicle fits at your position. Tick just one.")); return; }
-    g_zone = zone; g_color = -1; g_photo = g_repair = false;
+    g_zone = zone; g_color = -1; g_photo = g_repair = g_areaReady = false;
     Log("Teleport: %d vehicles to area %d", (int)g_queue.size(), zone);
     Begin((int)g_queue.size());
 }
@@ -404,6 +405,7 @@ static std::wstring FirstProblem(const wchar_t* prefix) {
 static void Finish(const wchar_t* head) {
     if (g_photo && g_shooting) { g_queue.clear(); g_photos.clear(); Status(T(L"Cancelled. The current pictures are finished first \u2026")); return; }
     g_resultAt = GetTickCount() | 1;
+    if (g_zone >= 0) RunOnMain([] { game::ReleaseAreaLater(); }, 2000);
     KillTimer(g_wnd, TM_STEP); g_queue.clear(); Busy(false);
     Refresh(true);
     std::wstring shots = g_photo ? L" " + T(L"Photos: {0} vehicles, {1} not.", {std::to_wstring(g_shots), std::to_wstring(g_noShots)}) + (g_noShots ? FirstProblem(L"no photos: ") : L"") : L"";
@@ -458,6 +460,13 @@ static void Step() {
     }
     if (g_queue.empty()) { Finish(L"Finished"); return; }
     if (!g_repair && g_photo) { for (auto& q : g_queue) g_photos.push_back({q, GetTickCount()}); g_queue.clear(); SetTimer(g_wnd, TM_STEP, 10, nullptr); return; }
+    if (g_zone >= 0 && !g_areaReady) {                         // the destination may have to be loaded first
+        game::AreaState st = game::AREA_FAILED; std::string err; int zone = g_zone;
+        if (!RunOnMain([&] { st = game::PrepareArea(zone, err); })) { g_failed += (int)g_queue.size(); Finish(L"Cancelled, the game is not responding"); return; }
+        if (st == game::AREA_WAIT) { Status(T(L"Loading the destination \u2026")); SetTimer(g_wnd, TM_STEP, 250, nullptr); return; }
+        if (st == game::AREA_FAILED) { for (auto& q : g_queue) g_result[q] = T(L"not moved: ") + T(game::W(err)); g_failed += (int)g_queue.size(); Finish(L"Finished"); return; }
+        g_areaReady = true;
+    }
     std::wstring id = g_queue.front(), name = NameById(id); g_queue.pop_front();
     Status(T(L"Working on {0} ({1} of {2}) \u2026", {name, std::to_wstring(g_total - g_queue.size()), std::to_wstring(g_total)}));
     Log("%s [%s]", game::A(name).c_str(), game::A(id).c_str());

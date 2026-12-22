@@ -42,10 +42,14 @@ Buttons
   to storage. Sport and race parts need the tuning DLC.
 - "Teleport now": moves the vehicles to the chosen parking area, as far as
   there are free spaces, or one vehicle to your position with the driver's door in front
-  of you. Vehicles from the underground garage are driven out this way as well. If the
-  area is too far away, the game has not loaded it; go closer first.
-  "Tow Transporter" loads the vehicles the way the game's robot does; the trailer has to
+  of you. Vehicles from the underground garage are driven out this way as well.   "Tow Transporter" loads the vehicles the way the game's robot does; the trailer has to
   be attached. Vehicles on your transporter can be teleported down again the same way.
+  "Transporter place behind the office" and "... at the wholesaler" are the marked places
+  of the Tow Transporter. It takes its trailer and the loaded vehicles along if the
+  trailer is attached. Other vehicles fit there one at a time.
+  If you sit in the vehicle, you come along (choose "Current"). This does not work for
+  the underground garage, the transporter and "My position".
+  A distant destination is loaded first, which takes a few seconds.
   "Underground garage" stores the vehicles as long as there is room. Wait a few seconds
   after washing a vehicle or driving it out, so that its paint is stored correctly.
 - "Paint now": gives the vehicles the chosen color, also in the underground
