@@ -1,6 +1,7 @@
 #!/bin/sh
-F="-O2 -std=c++17 -static -static-libgcc -static-libstdc++ -Wall -Wextra -Wno-unused-function -Wno-unused-parameter"
+F="-O2 -std=c++17 -static -static-libgcc -static-libstdc++ -Wall -Wextra -Wno-unused-function -Wno-unused-parameter -Wno-cast-function-type"
 CXX=x86_64-w64-mingw32-g++
-$CXX $F -shared -o CDTrainerCore.dll core.cpp -lcomctl32 -luser32 -lgdi32 &&
+x86_64-w64-mingw32-windres core.rc -O coff -o core_res.o &&
+$CXX $F -shared -o CDTrainerCore.dll core.cpp core_res.o -luser32 -lgdi32 &&
 $CXX $F -shared -o CDTrainerLoader.dll loader.cpp -luser32 &&
 $CXX $F -municode -mwindows -o CDTrainer.exe injector.cpp -luser32

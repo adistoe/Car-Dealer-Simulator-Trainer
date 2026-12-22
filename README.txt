@@ -12,23 +12,35 @@ How to start
 game stores no plate number, so "No." shows the first six characters of the game's own
 vehicle ID. It stays the same for the whole life of a vehicle.
 
-"Status" also shows where a vehicle is parked. Vehicles with an automation job are
+"Location" shows where a vehicle is parked, with the space number: front parking uses
+the game's own numbers; in the other areas the spaces are numbered in the order the
+game's robot fills them. Vehicles for sale on a showroom turntable show "Showroom".
+"Status" shows whether a vehicle can be edited. Vehicles with an automation job are
 locked, like vehicles for sale, until the job is done.
 
 Click a column title to sort: once ascending, twice descending, a third time for the
-usual order. The order does not change by itself while the mouse is over the list.
+usual order. The check box in the table header ticks every vehicle that can be edited,
+without the tow vehicles. Click it again to clear all ticks.
 
-The check box in the table header ticks every vehicle that can be edited, without the
-tow vehicles. Click it again to clear all ticks.
+Window
+------
+The window can be resized; on small screens the content scrolls. Size, position, column
+widths and which sections are open are stored. The sections "Edit vehicles", "Trading
+and balance", "Contracts and offers" and "Player and extras" fold open and shut with a
+click on their title.
+
+"Apply to" chooses which vehicles "Repair now", "Teleport now" and "Paint now" use:
+the ticked vehicles, all vehicles (without the tow vehicles, after a confirmation), or
+the current/last vehicle you used.
 
 Buttons
 -------
-- "Repair ticked", "Repair all", "Repair current/last vehicle": does everything selected
+- "Repair now": does everything selected
   under "What should be done?", including the tank and the parts from the list (keep
-  existing, stock, sport or race). "Repair all" leaves out the tow truck and the tow
+  existing, stock, sport or race). "All" leaves out the tow truck and the tow
   transporter; tick them if you want to include them. Replaced parts are not returned
   to storage. Sport and race parts need the tuning DLC.
-- "Teleport ticked": moves the ticked vehicles to the chosen parking area, as far as
+- "Teleport now": moves the vehicles to the chosen parking area, as far as
   there are free spaces, or one vehicle to your position with the driver's door in front
   of you. Vehicles from the underground garage are driven out this way as well. If the
   area is too far away, the game has not loaded it; go closer first.
@@ -36,7 +48,7 @@ Buttons
   be attached. Vehicles on your transporter can be teleported down again the same way.
   "Underground garage" stores the vehicles as long as there is room. Wait a few seconds
   after washing a vehicle or driving it out, so that its paint is stored correctly.
-- "Paint ticked": gives the ticked vehicles the chosen color, also in the underground
+- "Paint now": gives the vehicles the chosen color, also in the underground
   garage. Free of charge. As in the game's paint booth, tuned vehicles are not possible.
   The special colors Lunar Silver, Royal Gold and Celestial Diamond need a condition of
   at least 95 %; the game's repair and tuning workshops refuse vehicles painted in them.

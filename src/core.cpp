@@ -14,9 +14,28 @@
 static const wchar_t* VERSION = L"v0.15.0";
 static LoaderApi* g_api;
 static HINSTANCE g_self;
-static HWND g_wnd, hList, hStatus, hBar, hParts, hLang, hCurrent, hZone, hTalk, hColor, hTick;
+static HWND g_wnd, hList, hStatus, hBar, hParts, hLang, hZone, hTalk, hColor, hTick;
 static HWND hWash, hBody, hRepair, hPlates, hFuel, hKm, hOdo, hPhoto, hEndless, hSoap, hAccel, hRep, hSpeed, hJump, hMoney, hBalance, hHold, hDeal[game::DEALS];
 static HFONT g_font;
+// Look: Windows 11 colors; sizes in pixels at 100 % display scaling, see S()
+static int g_dpi = 96;
+static int S(int v) { return MulDiv(v, g_dpi, 96); }
+static const COLORREF C_BG = RGB(243, 244, 246), C_CARD = RGB(255, 255, 255), C_LINE = RGB(223, 226, 231), C_TEXT = RGB(31, 35, 40),
+                      C_MUTED = RGB(98, 106, 116), C_ACCENT = RGB(0, 103, 192), C_ACCENT_DOWN = RGB(0, 78, 148), C_ROW = RGB(248, 249, 251);
+static HBRUSH g_bgBrush, g_cardBrush;
+static HFONT g_fontBold, g_fontSec, g_fontTitle;
+static HWND g_content, g_bar, hTitle, hSub, hLangLabel, hListTitle, hCount, hCancel, hScope[3], hSec[4], hScopeLabel, hHeadRepair, hHeadTele, hHeadPaint,
+            hPartsLabel, hZoneLabel, hColorLabel, hColorNote, hTalkLabel, hTalkHint, hExtraHint, hDealName[game::DEALS], hTimesLabel[3], hTimesX[3];
+static std::vector<HWND> g_secCtl[4];                         // controls of each section, hidden while it is folded
+static std::set<HWND> g_onBg, g_muted;                        // texts on the window background / in grey
+static bool g_open[4] = {true, true, true, true};
+static int g_scope, g_scroll, g_contentH;                     // which vehicles the actions use: ticked, all, current/last
+struct Card { RECT r; int head; std::vector<int> lines; };    // white area; head: height of its title row; lines: dividers
+static std::vector<Card> g_cards;
+static BOOL(WINAPI* pSetWindowSubclass)(HWND, SUBCLASSPROC, UINT_PTR, DWORD_PTR);
+static BOOL(WINAPI* pRemoveWindowSubclass)(HWND, SUBCLASSPROC, UINT_PTR);
+static LRESULT(WINAPI* pDefSubclassProc)(HWND, UINT, WPARAM, LPARAM);
+static HRESULT(WINAPI* pSetWindowTheme)(HWND, LPCWSTR, LPCWSTR);
 static HANDLE g_uiThread;
 static wchar_t g_logPath[MAX_PATH + 32], g_iniPath[MAX_PATH + 32];
 static game::Snapshot g_snap;
@@ -48,9 +67,9 @@ static std::vector<game::TimedOffer> g_deals;
 static const wchar_t* DEAL_NAMES[game::DEALS] = {L"Dealer contract", L"B2B contract", L"Car fleet", L"Junkyard fleet", L"Pawn shop requests"};
 
 static const UINT WM_TRAINER_STOP = WM_APP + 0x3B0;
-enum { ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 3, ID_HOLD = ID_STEP + 6, ID_DEAL, ID_COLOR = ID_DEAL + 3 * game::DEALS, ID_PAINT, ID_TICKALL };   // ID_STEP: minus and plus of each number field; ID_DEAL: less, more and new for each offer
+enum { ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 3, ID_HOLD = ID_STEP + 6, ID_DEAL, ID_COLOR = ID_DEAL + 3 * game::DEALS, ID_PAINT, ID_TICKALL, ID_SCOPE, ID_SECTION = ID_SCOPE + 3 };   // ID_STEP: minus and plus of each number field; ID_DEAL: less, more and new for each offer
 enum { TM_STEP = 1, TM_AFTER, TM_POLL };
-static const int COLUMNS = 17;
+static const int COLUMNS = 18;
 
 static void Log(const char* fmt, ...) {
     FILE* f = _wfopen(g_logPath, L"a"); if (!f) return;
@@ -76,14 +95,16 @@ static void LoadPending() {
 
 // ---------------------------------------------------------------- Window helpers
 static void Status(const std::wstring& s) { SetWindowTextW(hStatus, s.c_str()); }
-static HWND Ctl(const wchar_t* cls, const wchar_t* text, DWORD st, int x, int y, int w, int h, int id, DWORD ex = 0) {
-    HWND c = CreateWindowExW(ex, cls, text, WS_CHILD | WS_VISIBLE | st, x, y, w, h, g_wnd, (HMENU)(INT_PTR)id, g_self, nullptr);
-    SendMessageW(c, WM_SETFONT, (WPARAM)g_font, TRUE); return c;
+static HWND Ctl(const wchar_t* cls, const wchar_t* text, DWORD st, int id, int sec = -1, DWORD ex = 0, HWND parent = nullptr) {
+    HWND c = CreateWindowExW(ex, cls, text, WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | st, 0, 0, 10, 10, parent ? parent : g_content, (HMENU)(INT_PTR)id, g_self, nullptr);
+    SendMessageW(c, WM_SETFONT, (WPARAM)g_font, TRUE);
+    if (sec >= 0) g_secCtl[sec].push_back(c);
+    return c;
 }
 // Controls whose text follows the selected language
 static std::vector<std::pair<HWND, std::wstring>> g_texts;
-static HWND TCtl(const wchar_t* cls, const wchar_t* text, DWORD st, int x, int y, int w, int h, int id) {
-    HWND c = Ctl(cls, L"", st, x, y, w, h, id); g_texts.push_back({c, text}); return c;
+static HWND TCtl(const wchar_t* cls, const wchar_t* text, DWORD st, int id, int sec = -1) {
+    HWND c = Ctl(cls, L"", st, id, sec); g_texts.push_back({c, text}); return c;
 }
 static std::wstring Pct(double v) { return std::to_wstring((int)std::floor(v * 100 + 0.0001)) + L" %"; }
 static std::wstring Num(double v) {                           // 1234567 -> 1'234'567
@@ -97,11 +118,11 @@ static std::wstring NameById(const std::wstring& id) { for (auto& c : g_snap.car
 
 static bool InGarage(const std::wstring& id) { for (auto& c : g_snap.cars) if (c.id == id) return c.garage; return false; }
 
-static void ShowCurrent() {
-    std::wstring n = g_lastId.empty() ? L"" : NameById(g_lastId);
-    std::wstring s = n.empty() ? T(L"Current/last vehicle: unknown") : T(g_sitting ? L"Current vehicle: " : L"Last vehicle: ") + n;
-    wchar_t old[256]; GetWindowTextW(hCurrent, old, 256);
-    if (s != old) SetWindowTextW(hCurrent, s.c_str());
+static void RedrawHeads();
+static void Layout();
+static void ShowCurrent() {                                   // shown on the third choice of "Apply to"
+    static std::wstring shown; std::wstring s = (g_sitting ? L"1" : L"0") + g_lastId + NameById(g_lastId);
+    if (s != shown) { shown = s; if (hScope[2]) InvalidateRect(hScope[2], nullptr, FALSE); }
 }
 
 static std::set<std::wstring> Checked() {
@@ -116,28 +137,26 @@ static std::wstring ZoneName(int z) {
 }
 static std::wstring PlaceName(const game::Car& c) {           // empty if the vehicle is not on a known place
     static const wchar_t* zones[] = {L"photo studio", L"paint booth", L"car wash", L"body workshop", L"lift", L"air compressor", L"fuel dispenser"};
-    int p = c.place;
+    int p = c.place; std::wstring n;
     if (p < 0) return L"";
-    if (p < 7) return T(zones[p]);
-    if (p <= game::ZONE_TUNING) return ZoneName(p) + (c.spot.empty() ? L"" : L", " + T(L"no. {0}", {game::W(c.spot)}));
-    return T(p == game::PLACE_GARAGE ? L"garage" : p == game::PLACE_LOADING ? L"loading space for the transporter" : p == game::PLACE_TRANSPORTER ? L"Tow Transporter"
-             : p == game::PLACE_TOWTRUCK ? L"tow truck" : p == game::PLACE_TUNING ? L"tuning workshop" : L"parking space");
+    if (p < 7) n = T(zones[p]);
+    else if (p <= game::ZONE_TUNING) n = ZoneName(p);
+    else n = T(p == game::PLACE_GARAGE ? L"underground garage" : p == game::PLACE_LOADING ? L"loading space for the transporter" : p == game::PLACE_TRANSPORTER ? L"Tow Transporter"
+               : p == game::PLACE_TOWTRUCK ? L"tow truck" : p == game::PLACE_TUNING ? L"tuning workshop" : p == game::PLACE_SHOWROOM ? L"showroom" : L"parking space");
+    return c.spot.empty() ? n : n + L", " + T(L"no. {0}", {game::W(c.spot)});
 }
 static std::wstring StateText(const game::Car& c) {
-    std::wstring place = PlaceName(c), at = place.empty() ? L"" : L" \u00B7 " + place;
-    if (c.lock == game::L_IN_USE && !place.empty()) return T(L"in use") + at;
-    if (c.lock != game::L_FREE) return T(game::W(game::LockText(c.lock))) + at;
+    if (c.lock == game::L_IN_USE && c.place >= 0) return T(L"in use");
+    if (c.lock != game::L_FREE) return T(game::W(game::LockText(c.lock)));
     auto res = g_result.find(c.id);
-    if (res != g_result.end()) return res->second + at;
-    if (c.garage) return T(L"garage \u2013 ready");
-    if (!c.service && !place.empty()) return place + L" \u2013 " + T(L"ready");
-    return T(c.service ? L"service vehicle \u2013 only when ticked" : L"ready") + at;
+    if (res != g_result.end()) return res->second;
+    return T(c.service ? L"service vehicle \u2013 only when ticked" : L"ready");
 }
 static void RowText(const game::Car& c, std::wstring (&cols)[COLUMNS]) {
     std::wstring kit = !c.slots ? L"?" : c.race == c.slots ? L"Race" : c.sport == c.slots ? L"Sport" : T(!c.race && !c.sport ? L"stock" : L"mixed");
     std::wstring plate = (c.state.empty() ? L"" : c.state + L", ") + T(c.plate ? L"new" : L"old");
     std::wstring t[COLUMNS] = {c.name, c.service ? L"\u2013" : T(c.type.c_str()), T(c.color.c_str()), plate, c.service ? L"\u2013" : c.id.substr(0, 6), std::to_wstring(c.year), c.dist < 0 ? L"\u2013" : Num(c.dist) + L" m", Pct(c.condition), Pct(c.paint), Pct(c.body), Pct(c.parts), kit,
-                               Pct(c.fuel), Num(c.km), Num(c.value), Pct(c.rating), StateText(c)};
+                               Pct(c.fuel), Num(c.km), Num(c.value), Pct(c.rating), c.place < 0 ? L"\u2013" : PlaceName(c), StateText(c)};
     for (int k = 0; k < COLUMNS; k++) cols[k].swap(t[k]);
 }
 // Shows g_snap. Rows are reused and only changed cells are written, so nothing flickers.
@@ -149,6 +168,10 @@ static void ShowTicks() {                                     // the check box i
     }
     WPARAM s = !any ? BST_UNCHECKED : on == can ? BST_CHECKED : BST_INDETERMINATE;
     if ((WPARAM)SendMessageW(hTick, BM_GETCHECK, 0, 0) != s) SendMessageW(hTick, BM_SETCHECK, s, 0);
+    int garage = 0, free = 0; for (auto& c : g_snap.cars) { garage += c.garage; free += c.lock == game::L_FREE; }
+    std::wstring t = T(L"{0} vehicles \u00B7 {1} editable \u00B7 {2} in the underground garage \u00B7 {3} ticked", {std::to_wstring(g_snap.cars.size()), std::to_wstring(free), std::to_wstring(garage), std::to_wstring(any)});
+    wchar_t old[256] = L""; GetWindowTextW(hCount, old, 256); if (t != old) SetWindowTextW(hCount, t.c_str());
+    RedrawHeads();
 }
 static void Fill(const std::set<std::wstring>& keep) {
     g_filling = true;
@@ -170,7 +193,7 @@ static void Fill(const std::set<std::wstring>& keep) {
 }
 // Sorting by a column title: first click ascending, second descending, third back to the usual order (free vehicles first, nearest on top)
 static int g_sort = -1; static bool g_sortDown;
-static const wchar_t* const TITLES[COLUMNS] = {L"Vehicle", L"Type", L"Color", L"Plates", L"No.", L"Year", L"Distance", L"Condition", L"Paint", L"Body", L"Technical", L"Parts", L"Fuel", L"km", L"Value", L"Game rating", L"Status"};
+static const wchar_t* const TITLES[COLUMNS] = {L"Vehicle", L"Type", L"Color", L"Plates", L"No.", L"Year", L"Distance", L"Condition", L"Paint", L"Body", L"Technical", L"Parts", L"Fuel", L"km", L"Value", L"Game rating", L"Location", L"Status"};
 static void SetHeaders() {
     for (int i = 0; i < COLUMNS; i++) {
         std::wstring t = (i ? L"" : L"       ") + std::wstring(i == g_sort ? g_sortDown ? L"\u2193 " : L"\u2191 " : L"") + T(TITLES[i]);
@@ -287,76 +310,78 @@ static void ApplyLanguage() {
     SendMessageW(hTalk, CB_SETCURSEL, f, 0);
     ShowBalance();
     g_result.clear();
+    if (g_content) { Layout(); RedrawHeads(); }
 }
 
 // ---------------------------------------------------------------- Jobs
 static void Busy(bool b) {
     g_busy = b;
-    for (int id : {ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_CURRENT, ID_LANG, ID_PAINT, ID_COLOR}) EnableWindow(GetDlgItem(g_wnd, id), !b);
+    for (int id : {(int)ID_DIAG, (int)ID_RELOAD, (int)ID_SEL, (int)ID_TELEPORT, (int)ID_ZONE, (int)ID_LANG, (int)ID_PAINT, (int)ID_COLOR, ID_SCOPE + 0, ID_SCOPE + 1, ID_SCOPE + 2}) EnableWindow(GetDlgItem(g_content, id), !b);
     EnableWindow(hTick, !b);
-    EnableWindow(GetDlgItem(g_wnd, ID_CANCEL_JOB), b);
-    ShowWindow(hBar, b ? SW_SHOW : SW_HIDE);
+    ShowWindow(hCancel, b ? SW_SHOW : SW_HIDE); ShowWindow(hBar, b ? SW_SHOW : SW_HIDE);
+    Layout();
 }
 enum Target { TICKED, ALL, CURRENT };
-static void Start(Target target) {
+// Fills g_queue with the vehicles chosen under "Apply to". For all vehicles, question gets the number and asks first.
+static bool Collect(std::function<std::wstring(size_t)> question) {
+    std::set<std::wstring> sel = Checked();
+    if (!Refresh(true)) return false;
+    g_queue.clear();
+    if (g_scope == CURRENT) {
+        if (g_lastId.empty()) { Status(T(L"No vehicle known yet. Get into the vehicle once while the trainer is running.")); return false; }
+        const game::Car* car = nullptr; for (auto& c : g_snap.cars) if (c.id == g_lastId) car = &c;
+        if (!car) { Status(T(L"The last vehicle no longer exists in this save.")); return false; }
+        if (car->lock != game::L_FREE) { Status(T(L"This vehicle is not touched: ") + T(game::W(game::LockText(car->lock)))); return false; }
+        g_queue.push_back(g_lastId);
+    } else for (auto& c : g_snap.cars)
+        if (c.lock == game::L_FREE && (g_scope == ALL ? !c.service : sel.count(c.id) > 0)) g_queue.push_back(c.id);
+    if (g_queue.empty()) { Status(T(g_scope == ALL ? L"No editable vehicle found." : L"Tick at least one vehicle on the left.")); return false; }
+    if (g_scope == ALL) {
+        std::deque<std::wstring> q = g_queue; g_queue.clear(); g_busy = true;
+        int a = MessageBoxW(g_wnd, question(q.size()).c_str(), T(L"All vehicles").c_str(), MB_OKCANCEL | MB_ICONQUESTION);
+        g_busy = false;
+        RedrawWindow(g_content, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+        if (a != IDOK) return false;
+        g_queue = q;
+    }
+    return true;
+}
+static void Begin(int steps) {
+    g_total = (int)g_queue.size(); g_changed = g_skipped = g_failed = 0; g_valueChange = 0; g_result.clear(); g_scoreIds.clear(); g_photos.clear();
+    SendMessageW(hBar, PBM_SETRANGE32, 0, steps); SendMessageW(hBar, PBM_SETPOS, 0, 0);
+    Busy(true); KillTimer(g_wnd, TM_AFTER); SetTimer(g_wnd, TM_STEP, 50, nullptr);
+}
+static void StartRepair() {
     game::Options o; int mode = (int)SendMessageW(hParts, CB_GETCURSEL, 0, 0);
     o.parts = mode < 0 ? 0 : mode;
     o.wash = IsOn(hWash); o.body = IsOn(hBody); o.repair = IsOn(hRepair); o.plates = IsOn(hPlates); o.fuel = IsOn(hFuel); o.mileage = IsOn(hKm);
     bool photo = IsOn(hPhoto), repair = o.wash || o.body || o.repair || o.plates || o.fuel || o.mileage || o.parts != game::PARTS_KEEP;
-    std::set<std::wstring> sel = Checked();
-    if (!Refresh(true)) return;
     if (!photo && !repair) { Status(T(L"Choose at least one thing to do.")); return; }
     if (o.parts >= game::PARTS_SPORT && !g_snap.dlc) { Status(T(L"Sport and race parts belong to the tuning DLC, which is not active here.")); return; }
-    g_queue.clear();
-    if (target == CURRENT) {
-        if (g_lastId.empty()) { Status(T(L"No vehicle known yet. Get into the vehicle once while the trainer is running.")); return; }
-        const game::Car* car = nullptr; for (auto& c : g_snap.cars) if (c.id == g_lastId) car = &c;
-        if (!car) { Status(T(L"The last vehicle no longer exists in this save.")); return; }
-        if (car->lock != game::L_FREE) { Status(T(L"This vehicle is not touched: ") + T(game::W(game::LockText(car->lock)))); return; }
-        g_queue.push_back(g_lastId);
-    } else for (auto& c : g_snap.cars)
-        if (c.lock == game::L_FREE && (target == ALL ? !c.service : sel.count(c.id) > 0)) g_queue.push_back(c.id);
-    if (g_queue.empty()) { Status(T(target == ALL ? L"No editable vehicle found." : L"Tick at least one vehicle on the left.")); return; }
-    if (target == ALL) {
-        std::wstring t = T(L"Edit {0} vehicles?\n\nVehicles that are for sale are not touched. Tow truck and tow transporter are left out.", {std::to_wstring(g_queue.size())});
+    if (!Collect([&](size_t n) {
+        std::wstring t = T(L"Edit {0} vehicles?\n\nVehicles that are for sale are not touched. Tow truck and tow transporter are left out.", {std::to_wstring(n)});
         if (o.parts != game::PARTS_KEEP) t += T(L"\nInstalled parts are replaced and not returned to storage.");
         if (o.mileage) t += T(L"\nThe mileage is set to 0.");
         if (photo) t += T(L"\nPhotos take about 10 seconds per vehicle and replace the old ones.");
-        std::deque<std::wstring> q = g_queue; g_queue.clear(); g_busy = true;
-        int a = MessageBoxW(g_wnd, t.c_str(), T(L"All vehicles").c_str(), MB_OKCANCEL | MB_ICONQUESTION);
-        g_busy = false;
-        if (a != IDOK) return;
-        g_queue = q;
-    }
-    g_zone = g_color = -1; g_photo = photo; g_repair = repair; g_shooting = false; g_photos.clear(); g_shots = g_noShots = 0; g_opt = o; g_total = (int)g_queue.size(); g_changed = g_skipped = g_failed = 0; g_valueChange = 0; g_result.clear(); g_scoreIds.clear();
-    Log("Start: %d vehicles, photos %d, parts mode %d, wash %d body %d repair %d plates %d fuel %d mileage %d", g_total, photo, o.parts, o.wash, o.body, o.repair, o.plates, o.fuel, o.mileage);
-    SendMessageW(hBar, PBM_SETRANGE32, 0, g_total * (1 + photo)); SendMessageW(hBar, PBM_SETPOS, 0, 0);
-    Busy(true); KillTimer(g_wnd, TM_AFTER); SetTimer(g_wnd, TM_STEP, 50, nullptr);
+        return t; })) return;
+    g_zone = g_color = -1; g_photo = photo; g_repair = repair; g_shooting = false; g_shots = g_noShots = 0; g_opt = o;
+    Log("Start: %d vehicles, photos %d, parts mode %d, wash %d body %d repair %d plates %d fuel %d mileage %d", (int)g_queue.size(), photo, o.parts, o.wash, o.body, o.repair, o.plates, o.fuel, o.mileage);
+    Begin((int)g_queue.size() * (1 + photo));
 }
 static void StartTeleport() {
     int i = (int)SendMessageW(hZone, CB_GETCURSEL, 0, 0), zone = i >= 0 && i < (int)g_zones.size() ? g_zones[i] : 0;
-    std::set<std::wstring> sel = Checked();
-    if (!Refresh(true)) return;
-    g_queue.clear();
-    for (auto& c : g_snap.cars) if (c.lock == game::L_FREE && sel.count(c.id)) g_queue.push_back(c.id);
-    if (g_queue.empty()) { Status(T(L"Tick at least one vehicle on the left.")); return; }
+    if (!Collect([&](size_t n) { return T(L"Teleport {0} vehicles to \u00AB{1}\u00BB?", {std::to_wstring(n), ZoneName(zone)}); })) return;
     if (zone == game::ZONE_POSITION && g_queue.size() > 1) { g_queue.clear(); Status(T(L"Only one vehicle fits at your position. Tick just one.")); return; }
-    g_zone = zone; g_color = -1; g_photo = false; g_photos.clear(); g_total = (int)g_queue.size(); g_changed = g_skipped = g_failed = 0; g_result.clear(); g_scoreIds.clear();
-    Log("Teleport: %d vehicles to area %d", g_total, zone);
-    SendMessageW(hBar, PBM_SETRANGE32, 0, g_total); SendMessageW(hBar, PBM_SETPOS, 0, 0);
-    Busy(true); KillTimer(g_wnd, TM_AFTER); SetTimer(g_wnd, TM_STEP, 50, nullptr);
+    g_zone = zone; g_color = -1; g_photo = g_repair = false;
+    Log("Teleport: %d vehicles to area %d", (int)g_queue.size(), zone);
+    Begin((int)g_queue.size());
 }
 static void StartPaint() {
     int color = (int)SendMessageW(hColor, CB_GETCURSEL, 0, 0); if (color < 0) return;
-    std::set<std::wstring> sel = Checked();
-    if (!Refresh(true)) return;
-    g_queue.clear();
-    for (auto& c : g_snap.cars) if (c.lock == game::L_FREE && sel.count(c.id)) g_queue.push_back(c.id);
-    if (g_queue.empty()) { Status(T(L"Tick at least one vehicle on the left.")); return; }
-    g_color = color; g_zone = -1; g_photo = g_repair = false; g_photos.clear(); g_total = (int)g_queue.size(); g_changed = g_skipped = g_failed = 0; g_result.clear(); g_scoreIds.clear();
-    Log("Paint: %d vehicles, color %d", g_total, color);
-    SendMessageW(hBar, PBM_SETRANGE32, 0, g_total); SendMessageW(hBar, PBM_SETPOS, 0, 0);
-    Busy(true); KillTimer(g_wnd, TM_AFTER); SetTimer(g_wnd, TM_STEP, 50, nullptr);
+    if (!Collect([&](size_t n) { return T(L"Paint {0} vehicles {1}?", {std::to_wstring(n), T(game::COLORS[color].name)}); })) return;
+    g_color = color; g_zone = -1; g_photo = g_repair = false;
+    Log("Paint: %d vehicles, color %d", (int)g_queue.size(), color);
+    Begin((int)g_queue.size());
 }
 static std::wstring FirstProblem(const wchar_t* prefix) {
     std::wstring p = T(prefix); for (auto& r : g_result) if (size_t at = r.second.find(p); at != r.second.npos) { std::wstring s = L" " + NameById(r.first) + L": " + r.second.substr(at + p.size()); return s.back() == L'.' ? s : s + L"."; }
@@ -543,103 +568,372 @@ static void SaveSettings() {
     IniSet(L"HoldOffers", std::to_wstring(IsOn(hHold))); IniSet(L"ReputationTimes", std::to_wstring(Times(hRep))); IniSet(L"WalkSpeedTimes", std::to_wstring(Times(hSpeed))); IniSet(L"JumpHeightTimes", std::to_wstring(Times(hJump)));
 }
 
+// ---------------------------------------------------------------- Layout and look
+// The window has two panels: the content, which scrolls if the window is too small, and the status bar at the bottom.
+// Controls get their places in Arrange(); nothing is placed in CreateControls().
+static HDWP g_dwp;
+static void Put(HWND h, int x, int y, int w, int ht) { if (g_dwp) g_dwp = DeferWindowPos(g_dwp, h, nullptr, x, y, w, ht, SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW); }
+static void Hide(HWND h) { if (g_dwp) g_dwp = DeferWindowPos(g_dwp, h, nullptr, 0, 0, 0, 0, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_HIDEWINDOW); }
+
+// Returns the height of everything for this width; places the controls only if apply is set.
+static int Arrange(int cw, int tableH, bool apply) {
+    HDWP keep = g_dwp; if (!apply) g_dwp = nullptr;
+    std::vector<Card> cards;
+    const int M = S(16), P = S(20), x0 = M + P, iw = std::max(cw - 2 * x0, S(600)), top = apply ? -g_scroll : 0;
+    int y = top;
+    // Title bar
+    Put(hTitle, M + S(2), y + S(12), S(420), S(32)); Put(hSub, M + S(3), y + S(44), S(420), S(18));
+    int bx = cw - M;
+    bx -= S(116); Put(GetDlgItem(g_content, ID_RELOAD), bx, y + S(20), S(116), S(34));
+    bx -= S(124); Put(GetDlgItem(g_content, ID_DIAG), bx, y + S(20), S(116), S(34));
+    bx -= S(180); Put(hLang, bx, y + S(24), S(172), S(300));
+    bx -= S(96); Put(hLangLabel, bx, y + S(28), S(90), S(20));
+    y += S(74);
+    // Vehicle table
+    {
+        Card c{{M, y, cw - M, y + S(50) + tableH}, S(50), {}};
+        Put(hListTitle, x0, y + S(14), S(130), S(24)); Put(hCount, x0 + S(134), y + S(17), iw - S(134), S(20));
+        Put(hList, M + 1, y + S(50), cw - 2 * M - 2, std::max(tableH - S(6), S(40)));
+        cards.push_back(c); y += S(50) + tableH + S(14);
+    }
+    // Sections
+    auto section = [&](int k, auto&& body) {
+        const int head = S(48);
+        Card c{{M, y, cw - M, y + head}, head, {}};
+        Put(hSec[k], M + 1, y + 1, cw - 2 * M - 2, head - 2);
+        if (g_open[k]) { int h = body(y + head, c); c.r.bottom += h; }
+        else for (HWND h : g_secCtl[k]) Hide(h);
+        cards.push_back(c); y = c.r.bottom + S(12);
+    };
+    section(0, [&](int b, Card& c) {
+        int ry = b + S(16);
+        Put(hScopeLabel, x0, ry + S(8), S(120), S(20));
+        int w0 = S(170), w1 = S(150), w2 = std::max(S(230), std::min(S(400), iw - S(124) - w0 - w1 - S(16))), sx = x0 + S(124);
+        Put(hScope[0], sx, ry, w0, S(36)); Put(hScope[1], sx + w0 + S(8), ry, w1, S(36)); Put(hScope[2], sx + w0 + w1 + S(16), ry, w2, S(36));
+        int t = ry + S(58), gap = S(32), A = std::max(S(410), iw * 46 / 100), B = (iw - A - 2 * gap) / 2;
+        int xa = x0, xb = x0 + A + gap, xc = xb + B + gap, half = A / 2;
+        c.lines = {xb - gap / 2, xc - gap / 2};
+        Put(hHeadRepair, xa, t, A, S(22)); Put(hHeadTele, xb, t, B, S(22)); Put(hHeadPaint, xc, t, B, S(22));
+        int cy = t + S(32);
+        HWND boxes[6] = {hWash, hRepair, hBody, hFuel, hPlates, hKm};
+        for (int i = 0; i < 6; i++) Put(boxes[i], xa + (i % 2) * half, cy + (i / 2) * S(28), half - S(8), S(24));
+        int py = cy + 3 * S(28) + S(8);
+        Put(hPartsLabel, xa, py + S(5), S(56), S(20)); Put(hParts, xa + S(58), py, half - S(70), S(300)); Put(hPhoto, xa + half, py + S(2), half - S(8), S(24));
+        int by = py + S(46);
+        Put(GetDlgItem(g_content, ID_SEL), xa, by, std::min(S(210), A), S(38));
+        Put(hZoneLabel, xb, cy, B, S(20)); Put(hZone, xb, cy + S(24), B, S(420));
+        Put(GetDlgItem(g_content, ID_TELEPORT), xb, by, std::min(S(210), B), S(38));
+        Put(hColorLabel, xc, cy, B, S(20)); Put(hColor, xc, cy + S(24), B, S(560)); Put(hColorNote, xc, cy + S(62), B, S(52));
+        Put(GetDlgItem(g_content, ID_PAINT), xc, by, std::min(S(210), B), S(38));
+        return by + S(38) + S(22) - b;
+    });
+    section(1, [&](int b, Card&) {
+        int ry = b + S(18);
+        Put(hTalkLabel, x0, ry + S(5), S(130), S(20)); Put(hTalk, x0 + S(134), ry, S(280), S(300));
+        if (iw > S(760)) Put(hTalkHint, x0 + S(430), ry + S(5), iw - S(430), S(20)); else Hide(hTalkHint);
+        ry += S(46);
+        Put(hBalance, x0, ry + S(7), S(250), S(20)); Put(hMoney, x0 + S(254), ry + S(2), S(160), S(28)); Put(GetDlgItem(g_content, ID_SETMONEY), x0 + S(426), ry, S(190), S(34));
+        return ry + S(34) + S(20) - b;
+    });
+    section(2, [&](int b, Card&) {
+        int n = std::max(1, std::min(3, iw / S(490))), colW = iw / n, ry = b + S(16);
+        for (int k = 0; k <= game::DEALS; k++) {
+            int x = x0 + (k % n) * colW, yy = ry + (k / n) * S(42);
+            if (k == game::DEALS) { Put(hHold, x, yy + S(6), colW - S(10), S(24)); break; }
+            Put(hDealName[k], x, yy + S(8), S(150), S(20)); Put(hDeal[k], x + S(152), yy + S(8), S(124), S(20));
+            for (int j = 0; j < 3; j++) Put(GetDlgItem(g_content, ID_DEAL + 3 * k + j), x + S(280) + j * S(70), yy, S(64), S(34));
+        }
+        return S(16) + (game::DEALS + n) / n * S(42) + S(10);
+    });
+    section(3, [&](int b, Card&) {
+        int ry = b + S(14);
+        Put(hExtraHint, x0, ry, iw, S(20)); ry += S(30);
+        HWND ex[4] = {hEndless, hSoap, hAccel, hOdo}; int n = std::max(1, std::min(4, iw / S(360))), colW = iw / n;
+        for (int i = 0; i < 4; i++) Put(ex[i], x0 + (i % n) * colW, ry + (i / n) * S(30), colW - S(12), S(24));
+        ry += (4 + n - 1) / n * S(30) + S(10);
+        int m = std::max(1, std::min(3, iw / S(310))), w3 = iw / m;
+        for (int i = 0; i < 3; i++) {
+            int x = x0 + (i % m) * w3, yy = ry + (i / m) * S(42);
+            Put(hTimesLabel[i], x, yy + S(8), S(124), S(20)); Put(hTimesX[i], x + S(126), yy + S(8), S(14), S(20));
+            Put(GetDlgItem(g_content, ID_STEP + 2 * i), x + S(144), yy + S(1), S(34), S(32));
+            Put(GetDlgItem(g_content, ID_TIMES + i), x + S(182), yy + S(3), S(50), S(28));
+            Put(GetDlgItem(g_content, ID_STEP + 2 * i + 1), x + S(236), yy + S(1), S(34), S(32));
+        }
+        return ry + (3 + m - 1) / m * S(42) + S(8) - b;
+    });
+    int total = y + S(4) - top;
+    if (apply) g_cards = cards; else g_dwp = keep;
+    return total;
+}
+static void Layout() {
+    static bool inside; if (!g_content || inside) return;
+    inside = true;
+    RECT rc; GetClientRect(g_wnd, &rc);
+    int barH = S(46);
+    MoveWindow(g_bar, 0, rc.bottom - barH, rc.right, barH, TRUE);
+    MoveWindow(g_content, 0, 0, rc.right, std::max(0, (int)rc.bottom - barH), TRUE);
+    {
+        int w = rc.right;
+        MoveWindow(hStatus, S(18), S(14), std::max(S(100), w - S(36) - (g_busy ? S(350) : 0)), S(20), TRUE);
+        MoveWindow(hBar, w - S(350), S(17), S(220), S(12), TRUE); MoveWindow(hCancel, w - S(120), S(7), S(104), S(32), TRUE);
+    }
+    int tableH = 0, total = 0;
+    for (int pass = 0; pass < 2; pass++) {                    // the scroll bar takes width, so measure again once it shows
+        RECT cr; GetClientRect(g_content, &cr);
+        int fixed = Arrange(cr.right, 0, false);
+        tableH = std::max(S(230), (int)cr.bottom - fixed); total = fixed + tableH; g_contentH = total;
+        g_scroll = std::max(0, std::min(g_scroll, total - (int)cr.bottom));
+        SCROLLINFO si{}; si.cbSize = sizeof(si); si.fMask = SIF_RANGE | SIF_PAGE | SIF_POS | SIF_DISABLENOSCROLL; si.nMax = total - 1; si.nPage = (UINT)std::max(1L, cr.bottom); si.nPos = g_scroll;
+        if (total <= cr.bottom) si.fMask &= ~SIF_DISABLENOSCROLL;
+        SetScrollInfo(g_content, SB_VERT, &si, TRUE);
+    }
+    RECT cr; GetClientRect(g_content, &cr);
+    g_dwp = BeginDeferWindowPos(120);
+    Arrange(cr.right, tableH, true);
+    if (g_dwp) EndDeferWindowPos(g_dwp);
+    g_dwp = nullptr;
+    RedrawWindow(g_content, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+    inside = false;
+}
+
+static void PaintPanel(HWND h, HDC dc) {
+    RECT r; GetClientRect(h, &r);
+    FillRect(dc, &r, h == g_bar ? g_cardBrush : g_bgBrush);
+    HPEN line = CreatePen(PS_SOLID, 1, C_LINE); HGDIOBJ op = SelectObject(dc, line);
+    if (h == g_bar) { MoveToEx(dc, 0, 0, nullptr); LineTo(dc, r.right, 0); }
+    else {
+        HGDIOBJ ob = SelectObject(dc, g_cardBrush);
+        for (auto& c : g_cards) {
+            RoundRect(dc, c.r.left, c.r.top, c.r.right, c.r.bottom, S(14), S(14));
+            if (c.r.bottom - c.r.top > c.head + 2) {
+                MoveToEx(dc, c.r.left + 1, c.r.top + c.head, nullptr); LineTo(dc, c.r.right - 1, c.r.top + c.head);
+                for (int x : c.lines) { MoveToEx(dc, x, c.r.top + c.head + S(70), nullptr); LineTo(dc, x, c.r.bottom - S(18)); }
+            }
+        }
+        SelectObject(dc, ob);
+    }
+    SelectObject(dc, op); DeleteObject(line);
+}
+static void Scroll(int to) {
+    RECT cr; GetClientRect(g_content, &cr);
+    int old = g_scroll; g_scroll = std::max(0, std::min(to, g_contentH - (int)cr.bottom));
+    if (g_scroll != old) Layout();
+}
+static LRESULT CALLBACK PanelProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
+    switch (m) {
+    case WM_COMMAND: case WM_NOTIFY: case WM_DRAWITEM: return SendMessageW(g_wnd, m, wp, lp);
+    case WM_CTLCOLORSTATIC: case WM_CTLCOLORBTN: {
+        HWND c = (HWND)lp; bool bg = g_onBg.count(c) > 0;
+        SetBkColor((HDC)wp, bg ? C_BG : C_CARD); SetTextColor((HDC)wp, g_muted.count(c) ? C_MUTED : C_TEXT);
+        return (LRESULT)(bg ? g_bgBrush : g_cardBrush);
+    }
+    case WM_ERASEBKGND: return 1;
+    case WM_PRINTCLIENT: PaintPanel(h, (HDC)wp); return 0;
+    case WM_PAINT: {
+        PAINTSTRUCT ps; HDC dc = BeginPaint(h, &ps); RECT r; GetClientRect(h, &r);
+        HDC mem = CreateCompatibleDC(dc); HBITMAP bmp = CreateCompatibleBitmap(dc, std::max(1L, r.right), std::max(1L, r.bottom)); HGDIOBJ ob = SelectObject(mem, bmp);
+        PaintPanel(h, mem); BitBlt(dc, 0, 0, r.right, r.bottom, mem, 0, 0, SRCCOPY);
+        SelectObject(mem, ob); DeleteObject(bmp); DeleteDC(mem); EndPaint(h, &ps); return 0;
+    }
+    case WM_VSCROLL: {
+        SCROLLINFO si{}; si.cbSize = sizeof(si); si.fMask = SIF_ALL; GetScrollInfo(h, SB_VERT, &si); int p = g_scroll;
+        switch (LOWORD(wp)) {
+        case SB_LINEUP: p -= S(40); break; case SB_LINEDOWN: p += S(40); break;
+        case SB_PAGEUP: p -= (int)si.nPage; break; case SB_PAGEDOWN: p += (int)si.nPage; break;
+        case SB_THUMBTRACK: case SB_THUMBPOSITION: p = si.nTrackPos; break;
+        case SB_TOP: p = 0; break; case SB_BOTTOM: p = si.nMax; break;
+        }
+        Scroll(p); return 0;
+    }
+    case WM_MOUSEWHEEL: if (h == g_content) { Scroll(g_scroll - GET_WHEEL_DELTA_WPARAM(wp) * S(60) / WHEEL_DELTA); return 0; } break;
+    }
+    return DefWindowProcW(h, m, wp, lp);
+}
+
+static const wchar_t* const SECTIONS[4] = {L"Edit vehicles", L"Trading and balance", L"Contracts and offers", L"Player and extras"};
+static std::wstring SectionSummary(int k) {
+    if (k == 0) { size_t n = Checked().size(); return n ? T(L"{0} ticked", {std::to_wstring(n)}) : L""; }
+    if (k == 1) { int f = (int)SendMessageW(hTalk, CB_GETCURSEL, 0, 0); if (f <= 0) return L""; wchar_t t[128] = L""; SendMessageW(hTalk, CB_GETLBTEXT, f, (LPARAM)t); return T(L"Negotiations:") + L" " + t; }
+    if (k == 2) return IsOn(hHold) ? T(L"time is held") : L"";
+    int n = IsOn(hEndless) + IsOn(hSoap) + IsOn(hAccel) + IsOn(hOdo) + (g_times[0] > 1) + (g_times[1] > 1) + (g_times[2] > 1);
+    return n ? T(L"{0} active", {std::to_wstring(n)}) : L"";
+}
+static std::wstring ScopeText(int i) {
+    if (i == 0) return T(L"Ticked ({0})", {std::to_wstring(Checked().size())});
+    if (i == 1) { int n = 0; for (auto& c : g_snap.cars) n += c.lock == game::L_FREE && !c.service; return T(L"All ({0})", {std::to_wstring(n)}); }
+    std::wstring n = g_lastId.empty() ? L"" : NameById(g_lastId);
+    return n.empty() ? T(L"Current/last vehicle: unknown") : T(g_sitting ? L"Current: {0}" : L"Last: {0}", {n});
+}
+static void DrawButton(DRAWITEMSTRUCT* d) {
+    int id = (int)d->CtlID; HDC dc = d->hDC; RECT r = d->rcItem;
+    bool down = d->itemState & ODS_SELECTED, off = d->itemState & ODS_DISABLED;
+    FillRect(dc, &r, g_cardBrush); SetBkMode(dc, TRANSPARENT);
+    if (id >= ID_SECTION && id < ID_SECTION + 4) {
+        int k = id - ID_SECTION; RECT a = r;
+        {                                                     // arrow: down when open, right when folded
+            int cx = r.left + S(26), cy = (r.top + r.bottom) / 2, d = S(5);
+            POINT q[3];
+            if (g_open[k]) { q[0] = {cx - d, cy - d / 2}; q[1] = {cx + d, cy - d / 2}; q[2] = {cx, cy + d / 2 + 1}; }
+            else { q[0] = {cx - d / 2, cy - d}; q[1] = {cx - d / 2, cy + d}; q[2] = {cx + d / 2 + 1, cy}; }
+            HBRUSH b = CreateSolidBrush(C_MUTED); HPEN n = CreatePen(PS_SOLID, 1, C_MUTED); HGDIOBJ ob = SelectObject(dc, b), op = SelectObject(dc, n);
+            Polygon(dc, q, 3); SelectObject(dc, ob); SelectObject(dc, op); DeleteObject(b); DeleteObject(n);
+        }
+        SelectObject(dc, g_fontSec); SetTextColor(dc, C_TEXT); a.left = r.left + S(44);
+        std::wstring t = T(SECTIONS[k]); DrawTextW(dc, t.c_str(), -1, &a, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        SIZE sz; GetTextExtentPoint32W(dc, t.c_str(), (int)t.size(), &sz);
+        SelectObject(dc, g_font); SetTextColor(dc, C_MUTED); a.left += sz.cx + S(24); a.right -= S(20);
+        std::wstring s = SectionSummary(k); DrawTextW(dc, s.c_str(), -1, &a, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    } else {                                                  // rounded buttons: the main actions and the choice which vehicles
+        bool scope = id >= ID_SCOPE && id < ID_SCOPE + 3, on = !scope || g_scope == id - ID_SCOPE;
+        COLORREF fill = off ? RGB(214, 218, 223) : on ? (down ? C_ACCENT_DOWN : C_ACCENT) : (down ? RGB(229, 233, 238) : C_CARD);
+        HPEN pen = CreatePen(PS_SOLID, 1, on || off ? fill : RGB(200, 205, 212)); HBRUSH br = CreateSolidBrush(fill);
+        HGDIOBJ op = SelectObject(dc, pen), ob = SelectObject(dc, br);
+        RoundRect(dc, r.left, r.top, r.right, r.bottom, S(12), S(12));
+        SelectObject(dc, op); SelectObject(dc, ob); DeleteObject(pen); DeleteObject(br);
+        SelectObject(dc, on ? g_fontBold : g_font); SetTextColor(dc, on || off ? RGB(255, 255, 255) : C_TEXT);
+        std::wstring t; if (scope) t = ScopeText(id - ID_SCOPE); else { wchar_t b[128] = L""; GetWindowTextW(d->hwndItem, b, 128); t = b; }
+        RECT a = r; InflateRect(&a, -S(12), 0);
+        DrawTextW(dc, t.c_str(), -1, &a, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    }
+    if ((d->itemState & ODS_FOCUS) && !(d->itemState & ODS_NOFOCUSRECT)) { RECT f = r; InflateRect(&f, -S(4), -S(4)); DrawFocusRect(dc, &f); }
+}
+static void Redraw(HWND h) { if (h) InvalidateRect(h, nullptr, FALSE); }
+static void RedrawHeads() { for (HWND h : hSec) Redraw(h); for (HWND h : hScope) Redraw(h); }
+
 // The check box is a child of the header, so it scrolls along with the table.
 static LRESULT CALLBACK HeaderProc(HWND h, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR) {
     if (m == WM_COMMAND && (HWND)lp == hTick) { if (HIWORD(wp) == BN_CLICKED) SendMessageW(g_wnd, WM_COMMAND, wp, lp); return 0; }
-    if (m == WM_SIZE) SetWindowPos(hTick, nullptr, 4, std::max(0, (HIWORD(lp) - 13) / 2), 13, 13, SWP_NOZORDER | SWP_NOACTIVATE);
-    if (m == WM_NCDESTROY) RemoveWindowSubclass(h, HeaderProc, id);
-    return DefSubclassProc(h, m, wp, lp);
+    if (m == WM_SIZE) SetWindowPos(hTick, nullptr, S(6), std::max(0, (HIWORD(lp) - S(13)) / 2), S(13), S(13), SWP_NOZORDER | SWP_NOACTIVATE);
+    if (m == WM_NCDESTROY) pRemoveWindowSubclass(h, HeaderProc, id);
+    return pDefSubclassProc(h, m, wp, lp);
 }
+static HWND Head(const wchar_t* text, int sec) { HWND h = TCtl(L"STATIC", text, SS_LEFT | SS_NOPREFIX, 0, sec); SendMessageW(h, WM_SETFONT, (WPARAM)g_fontBold, TRUE); return h; }
+static HWND Muted(const wchar_t* text, int sec, DWORD st = SS_LEFT) { HWND h = TCtl(L"STATIC", text, st | SS_NOPREFIX, 0, sec); g_muted.insert(h); return h; }
+static HWND Pill(const wchar_t* text, int id, int sec) { return TCtl(L"BUTTON", text, BS_OWNERDRAW | WS_TABSTOP, id, sec); }
+
 static void CreateControls() {
-    hList = Ctl(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SHOWSELALWAYS | LVS_SINGLESEL | WS_TABSTOP, 10, 10, 1500, 380, ID_LIST, WS_EX_CLIENTEDGE);
-    ListView_SetExtendedListViewStyle(hList, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_DOUBLEBUFFER);
-    static const int widths[COLUMNS] = {170, 82, 98, 106, 64, 58, 74, 66, 52, 74, 62, 56, 52, 62, 62, 84, 254};
-    for (int i = 0; i < COLUMNS; i++) { LVCOLUMNW c{}; c.mask = LVCF_WIDTH | LVCF_TEXT; c.pszText = (wchar_t*)L" "; c.cx = widths[i]; ListView_InsertColumn(hList, i, &c); }
+    // Title bar
+    hTitle = Ctl(L"STATIC", L"Car Dealer Trainer", SS_LEFT | SS_NOPREFIX, 0); SendMessageW(hTitle, WM_SETFONT, (WPARAM)g_fontTitle, TRUE); g_onBg.insert(hTitle);
+    hSub = Ctl(L"STATIC", (std::wstring(L"Car Dealer Simulator \u00B7 ") + VERSION).c_str(), SS_LEFT | SS_NOPREFIX, 0); g_onBg.insert(hSub); g_muted.insert(hSub);
+    hLangLabel = TCtl(L"STATIC", L"Language:", SS_RIGHT, 0); g_onBg.insert(hLangLabel);
+    hLang = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_LANG);
+    TCtl(L"BUTTON", L"Diagnostics", BS_PUSHBUTTON | WS_TABSTOP, ID_DIAG);
+    TCtl(L"BUTTON", L"Reload", BS_PUSHBUTTON | WS_TABSTOP, ID_RELOAD);
+
+    // Vehicle table
+    hListTitle = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 0); g_texts.push_back({hListTitle, L"Vehicles"}); SendMessageW(hListTitle, WM_SETFONT, (WPARAM)g_fontSec, TRUE);
+    hCount = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, 0); g_muted.insert(hCount);
+    hList = Ctl(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SHOWSELALWAYS | LVS_SINGLESEL | WS_TABSTOP, ID_LIST);
+    if (pSetWindowTheme) pSetWindowTheme(hList, L"Explorer", nullptr);
+    ListView_SetExtendedListViewStyle(hList, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_HEADERDRAGDROP);
+    static const int widths[COLUMNS] = {170, 82, 86, 98, 62, 58, 74, 66, 52, 74, 62, 56, 52, 62, 66, 84, 176, 196};
+    std::vector<int> saved; { std::wstring s = IniStr(L"ColumnWidths") + L","; size_t a = 0, b; while ((b = s.find(L',', a)) != s.npos) { if (b > a) saved.push_back(_wtoi(s.substr(a, b - a).c_str())); a = b + 1; } }
+    for (int i = 0; i < COLUMNS; i++) {
+        int w = saved.size() == (size_t)COLUMNS && saved[i] >= 20 && saved[i] < 2000 ? saved[i] : S(widths[i]);
+        LVCOLUMNW c{}; c.mask = LVCF_WIDTH | LVCF_TEXT; c.pszText = (wchar_t*)L" "; c.cx = w; ListView_InsertColumn(hList, i, &c);
+    }
     HWND head = ListView_GetHeader(hList); SetWindowLongPtrW(head, GWL_STYLE, GetWindowLongPtrW(head, GWL_STYLE) | WS_CLIPCHILDREN);
     RECT hr; GetClientRect(head, &hr);
-    hTick = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | BS_3STATE, 4, std::max(0, (int)(hr.bottom - 13) / 2), 13, 13, head, (HMENU)(INT_PTR)ID_TICKALL, g_self, nullptr);
-    SetWindowSubclass(head, HeaderProc, 1, 0);
+    hTick = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | BS_3STATE, S(6), std::max(0, (int)(hr.bottom - S(13)) / 2), S(13), S(13), head, (HMENU)(INT_PTR)ID_TICKALL, g_self, nullptr);
+    pSetWindowSubclass(head, HeaderProc, 1, 0);
+    for (int k = 0; k < 4; k++) hSec[k] = Ctl(L"BUTTON", L"", BS_OWNERDRAW | WS_TABSTOP, ID_SECTION + k);
 
-    TCtl(L"BUTTON", L"What should be done?", BS_GROUPBOX, 10, 398, 740, 100, 0);
-    hWash = TCtl(L"BUTTON", L"Wash and polish", BS_AUTOCHECKBOX | WS_TABSTOP, 24, 420, 184, 20, ID_CHECK);
-    hBody = TCtl(L"BUTTON", L"Bodywork and rust", BS_AUTOCHECKBOX | WS_TABSTOP, 24, 444, 184, 20, ID_CHECK);
-    hPlates = TCtl(L"BUTTON", L"Replace license plates", BS_AUTOCHECKBOX | WS_TABSTOP, 24, 468, 184, 20, ID_CHECK);
-    hRepair = TCtl(L"BUTTON", L"Repair (parts, exhaust, fluids, tires)", BS_AUTOCHECKBOX | WS_TABSTOP, 210, 420, 298, 20, ID_CHECK);
-    hFuel = TCtl(L"BUTTON", L"Fill the tank", BS_AUTOCHECKBOX | WS_TABSTOP, 210, 444, 298, 20, ID_CHECK);
-    hKm = TCtl(L"BUTTON", L"Set mileage to 0", BS_AUTOCHECKBOX | WS_TABSTOP, 210, 468, 298, 20, ID_CHECK);
-    TCtl(L"STATIC", L"Parts:", SS_LEFT, 512, 422, 224, 18, 0);
-    hParts = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 512, 439, 224, 200, ID_PARTS);
-    hPhoto = TCtl(L"BUTTON", L"Take photos", BS_AUTOCHECKBOX | WS_TABSTOP, 512, 468, 224, 20, ID_CHECK);
+    // 0: edit vehicles
+    hScopeLabel = TCtl(L"STATIC", L"Apply to:", SS_LEFT, 0, 0);
+    for (int i = 0; i < 3; i++) hScope[i] = Ctl(L"BUTTON", L"", BS_OWNERDRAW | WS_TABSTOP, ID_SCOPE + i, 0);
+    hHeadRepair = Head(L"Care and repair", 0); hHeadTele = Head(L"Teleport", 0); hHeadPaint = Head(L"Change color", 0);
+    hWash = TCtl(L"BUTTON", L"Wash and polish", BS_AUTOCHECKBOX | WS_TABSTOP, ID_CHECK, 0);
+    hRepair = TCtl(L"BUTTON", L"Repair (parts, exhaust, fluids, tires)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_CHECK, 0);
+    hBody = TCtl(L"BUTTON", L"Bodywork and rust", BS_AUTOCHECKBOX | WS_TABSTOP, ID_CHECK, 0);
+    hFuel = TCtl(L"BUTTON", L"Fill the tank", BS_AUTOCHECKBOX | WS_TABSTOP, ID_CHECK, 0);
+    hPlates = TCtl(L"BUTTON", L"Replace license plates", BS_AUTOCHECKBOX | WS_TABSTOP, ID_CHECK, 0);
+    hKm = TCtl(L"BUTTON", L"Set mileage to 0", BS_AUTOCHECKBOX | WS_TABSTOP, ID_CHECK, 0);
+    hPartsLabel = TCtl(L"STATIC", L"Parts:", SS_LEFT, 0, 0);
+    hParts = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_PARTS, 0);
+    hPhoto = TCtl(L"BUTTON", L"Take photos", BS_AUTOCHECKBOX | WS_TABSTOP, ID_CHECK, 0);
+    Pill(L"Repair now", ID_SEL, 0);
+    hZoneLabel = Muted(L"Destination:", 0);
+    hZone = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_ZONE, 0);
+    Pill(L"Teleport now", ID_TELEPORT, 0);
+    hColorLabel = Muted(L"New color:", 0);
+    hColor = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_COLOR, 0);
+    hColorNote = Muted(L"Not for tuned vehicles. Special colors need a condition of 95 %.", 0);
+    Pill(L"Paint now", ID_PAINT, 0);
 
-    TCtl(L"BUTTON", L"Teleport", BS_GROUPBOX, 760, 398, 395, 100, 0);
-    hZone = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 774, 422, 367, 240, ID_ZONE);
-    TCtl(L"BUTTON", L"Teleport ticked", BS_PUSHBUTTON | WS_TABSTOP, 774, 456, 200, 30, ID_TELEPORT);
-    TCtl(L"BUTTON", L"Change color", BS_GROUPBOX, 1165, 398, 345, 100, 0);
-    hColor = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 1179, 422, 317, 480, ID_COLOR);
-    TCtl(L"BUTTON", L"Paint ticked", BS_PUSHBUTTON | WS_TABSTOP, 1179, 456, 200, 30, ID_PAINT);
+    // 1: trading and balance
+    hTalkLabel = TCtl(L"STATIC", L"Negotiations:", SS_LEFT, 0, 1);
+    hTalk = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_TALK, 1);
+    hTalkHint = Muted(L"Applies to buying and selling, also online. The customer agrees within the chosen range.", 1, SS_LEFT | SS_ENDELLIPSIS);
+    hBalance = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 0, 1);
+    hMoney = Ctl(L"EDIT", L"", ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL | WS_TABSTOP, ID_MONEY, 1, WS_EX_CLIENTEDGE); SendMessageW(hMoney, EM_SETLIMITTEXT, 9, 0);
+    SetWindowTextW(hMoney, IniStr(L"Amount").c_str());
+    TCtl(L"BUTTON", L"Set balance", BS_PUSHBUTTON | WS_TABSTOP, ID_SETMONEY, 1);
 
-    TCtl(L"BUTTON", L"Repair ticked", BS_DEFPUSHBUTTON | WS_TABSTOP, 10, 508, 170, 34, ID_SEL);
-    TCtl(L"BUTTON", L"Repair all", BS_PUSHBUTTON | WS_TABSTOP, 188, 508, 150, 34, ID_ALL);
-    TCtl(L"BUTTON", L"Repair current/last vehicle", BS_PUSHBUTTON | WS_TABSTOP, 346, 508, 264, 34, ID_CURRENT);
-    TCtl(L"BUTTON", L"Cancel", BS_PUSHBUTTON | WS_TABSTOP | WS_DISABLED, 618, 508, 100, 34, ID_CANCEL_JOB);
-    hBar = Ctl(PROGRESS_CLASSW, L"", 0, 726, 517, 446, 16, 0); ShowWindow(hBar, SW_HIDE);
+    // 2: contracts and offers
+    for (int k = 0; k < game::DEALS; k++) {
+        hDealName[k] = TCtl(L"STATIC", DEAL_NAMES[k], SS_LEFT, 0, 2);
+        hDeal[k] = Ctl(L"STATIC", L"\u2013", SS_LEFT | SS_NOPREFIX, 0, 2);
+        TCtl(L"BUTTON", L"\u22121 day", BS_PUSHBUTTON | WS_TABSTOP, ID_DEAL + 3 * k, 2);
+        TCtl(L"BUTTON", L"+1 day", BS_PUSHBUTTON | WS_TABSTOP, ID_DEAL + 3 * k + 1, 2);
+        TCtl(L"BUTTON", L"New", BS_PUSHBUTTON | WS_TABSTOP, ID_DEAL + 3 * k + 2, 2);
+    }
+    hHold = TCtl(L"BUTTON", L"Hold the time (open offers do not run out)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_HOLD, 2);
+
+    // 3: player and extras
+    hExtraHint = Muted(L"If another mod has the same option, switch it off there.", 3);
+    hEndless = TCtl(L"BUTTON", L"Endless fuel (vehicle you are driving)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
+    hSoap = TCtl(L"BUTTON", L"Stronger washing, waxing and polishing", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
+    hAccel = TCtl(L"BUTTON", L"Full speed at once (on foot)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
+    hOdo = TCtl(L"BUTTON", L"Unlimited odometer rollback (needle stays at zero)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_ODO, 3);
+    const struct { HWND* h; const wchar_t *text, *key; } lists[] = {{&hRep, L"Reputation:", L"ReputationTimes"}, {&hSpeed, L"Walking speed:", L"WalkSpeedTimes"}, {&hJump, L"Jump height:", L"JumpHeightTimes"}};
+    for (int i = 0; i < 3; i++) {
+        hTimesLabel[i] = TCtl(L"STATIC", lists[i].text, SS_LEFT, 0, 3);
+        hTimesX[i] = Ctl(L"STATIC", L"\u00D7", SS_LEFT, 0, 3); g_muted.insert(hTimesX[i]);
+        Ctl(L"BUTTON", L"\u2212", BS_PUSHBUTTON | WS_TABSTOP, ID_STEP + i * 2, 3);
+        *lists[i].h = Ctl(L"EDIT", L"", ES_NUMBER | ES_CENTER | WS_TABSTOP, ID_TIMES + i, 3, WS_EX_CLIENTEDGE); SendMessageW(*lists[i].h, EM_SETLIMITTEXT, 2, 0);
+        Ctl(L"BUTTON", L"+", BS_PUSHBUTTON | WS_TABSTOP, ID_STEP + i * 2 + 1, 3);
+        SetWindowTextW(*lists[i].h, std::to_wstring(std::min(std::max(IniInt(lists[i].key, 1), 1), 99)).c_str());
+    }
+
+    // Status bar
+    hStatus = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, 0, -1, 0, g_bar);
+    hBar = Ctl(PROGRESS_CLASSW, L"", 0, 0, -1, 0, g_bar); ShowWindow(hBar, SW_HIDE);
+    hCancel = Ctl(L"BUTTON", L"", BS_PUSHBUTTON | WS_TABSTOP, ID_CANCEL_JOB, -1, 0, g_bar); g_texts.push_back({hCancel, L"Cancel"}); ShowWindow(hCancel, SW_HIDE);
+
     std::wstring by = IniStr(L"SortBy"); for (int i = 0; i < COLUMNS; i++) if (by == TITLES[i]) g_sort = i;
     g_sortDown = IniInt(L"SortDown", 0) != 0;
-    TCtl(L"BUTTON", L"Diagnostics", BS_PUSHBUTTON | WS_TABSTOP, 1296, 508, 104, 34, ID_DIAG);
-    TCtl(L"BUTTON", L"Reload", BS_PUSHBUTTON | WS_TABSTOP, 1406, 508, 104, 34, ID_RELOAD);
-
-    hOdo = TCtl(L"BUTTON", L"Unlimited odometer rollback (needle stays at zero)", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 552, 400, 20, ID_ODO);
-    hCurrent = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 430, 554, 750, 20, 0);
-    TCtl(L"STATIC", L"Language:", SS_RIGHT, 1260, 554, 90, 20, 0);
-    hLang = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 1360, 550, 150, 200, ID_LANG);
-    hStatus = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 12, 808, 1496, 20, 0);
-    TCtl(L"STATIC", L"Negotiations:", SS_LEFT, 12, 583, 116, 20, 0);
-    hTalk = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 130, 579, 282, 240, ID_TALK);
-    TCtl(L"STATIC", L"Applies to buying and selling, also online. The customer agrees within the chosen range.", SS_LEFT, 430, 583, 790, 20, 0);
-
-    TCtl(L"BUTTON", L"Extras (switch the same option off in other mods)", BS_GROUPBOX, 10, 610, 1500, 90, 0);
-    hEndless = TCtl(L"BUTTON", L"Endless fuel (vehicle you are driving)", BS_AUTOCHECKBOX | WS_TABSTOP, 24, 632, 290, 20, ID_EXTRA);
-    hSoap = TCtl(L"BUTTON", L"Stronger washing, waxing and polishing", BS_AUTOCHECKBOX | WS_TABSTOP, 330, 632, 310, 20, ID_EXTRA);
-    hAccel = TCtl(L"BUTTON", L"Full speed at once (on foot)", BS_AUTOCHECKBOX | WS_TABSTOP, 656, 632, 240, 20, ID_EXTRA);
-    const struct { HWND* h; const wchar_t *text, *key; int x, w; } lists[] = {{&hRep, L"Reputation:", L"ReputationTimes", 24, 80}, {&hSpeed, L"Walking speed:", L"WalkSpeedTimes", 330, 100}, {&hJump, L"Jump height:", L"JumpHeightTimes", 656, 90}};
-    for (auto& l : lists) {
-        TCtl(L"STATIC", l.text, SS_LEFT, l.x, 666, l.w, 20, 0);
-        int i = (int)(&l - lists), x = l.x + l.w + 4;
-        TCtl(L"STATIC", L"\u00D7", SS_LEFT, x, 666, 12, 20, 0);
-        Ctl(L"BUTTON", L"\u2212", BS_PUSHBUTTON | WS_TABSTOP, x + 14, 661, 28, 26, ID_STEP + i * 2);
-        *l.h = Ctl(L"EDIT", L"", ES_NUMBER | ES_CENTER | WS_TABSTOP, x + 44, 662, 44, 24, ID_TIMES + i, WS_EX_CLIENTEDGE); SendMessageW(*l.h, EM_SETLIMITTEXT, 2, 0);
-        Ctl(L"BUTTON", L"+", BS_PUSHBUTTON | WS_TABSTOP, x + 90, 661, 28, 26, ID_STEP + i * 2 + 1);
-        SetWindowTextW(*l.h, std::to_wstring(std::min(std::max(IniInt(l.key, 1), 1), 99)).c_str());
-    }
-    TCtl(L"BUTTON", L"Contracts and offers: time left", BS_GROUPBOX, 10, 706, 1500, 92, 0);
-    for (int k = 0; k < game::DEALS; k++) {
-        int x = 24 + k % 3 * 500, y = 728 + k / 3 * 34, id = ID_DEAL + 3 * k;
-        TCtl(L"STATIC", DEAL_NAMES[k], SS_LEFT, x, y + 4, 136, 20, 0);
-        hDeal[k] = Ctl(L"STATIC", L"\u2013", SS_LEFT | SS_NOPREFIX, x + 138, y + 4, 134, 20, 0);
-        TCtl(L"BUTTON", L"\u22121 day", BS_PUSHBUTTON | WS_TABSTOP, x + 274, y, 58, 26, id);
-        TCtl(L"BUTTON", L"+1 day", BS_PUSHBUTTON | WS_TABSTOP, x + 334, y, 58, 26, id + 1);
-        TCtl(L"BUTTON", L"New", BS_PUSHBUTTON | WS_TABSTOP, x + 394, y, 52, 26, id + 2);
-    }
-    hHold = TCtl(L"BUTTON", L"Hold the time (open offers do not run out)", BS_AUTOCHECKBOX | WS_TABSTOP, 1024, 766, 440, 20, ID_HOLD);
-    hBalance = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 1200, 634, 296, 20, 0);
-    hMoney = Ctl(L"EDIT", L"", ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL | WS_TABSTOP, 1200, 662, 130, 24, ID_MONEY, WS_EX_CLIENTEDGE); SendMessageW(hMoney, EM_SETLIMITTEXT, 9, 0);
-    SetWindowTextW(hMoney, IniStr(L"Amount").c_str());
-    TCtl(L"BUTTON", L"Set balance", BS_PUSHBUTTON | WS_TABSTOP, 1338, 660, 158, 28, ID_SETMONEY);
-
+    g_scope = std::min(std::max(IniInt(L"Scope", 0), 0), 2);
+    for (int k = 0; k < 4; k++) g_open[k] = IniInt((L"Open" + std::to_wstring(k)).c_str(), k == 0) != 0;
     const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hPhoto, L"Photos", 0}, {hKm, L"Mileage", 0}, {hOdo, L"UnlimitedOdometer", 0}, {hEndless, L"EndlessFuel", 0}, {hSoap, L"StrongWash", 0}, {hAccel, L"InstantAcceleration", 0}, {hHold, L"HoldOffers", 0}};
     for (auto& b : boxes) SendMessageW(b.h, BM_SETCHECK, IniInt(b.key, b.def) ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(hLang, CB_ADDSTRING, 0, (LPARAM)L"");
     std::wstring lang = IniStr(L"Language"); int sel = 0;
     for (int i = 0; i < LANG_COUNT; i++) { SendMessageW(hLang, CB_ADDSTRING, 0, (LPARAM)LANGS[i].name); if (lang == LANGS[i].code) sel = i + 1; }
     SendMessageW(hLang, CB_SETCURSEL, sel, 0);
+    Layout();
 }
 
+static void SaveColumns() {
+    std::wstring s; for (int i = 0; i < COLUMNS; i++) s += (i ? L"," : L"") + std::to_wstring(ListView_GetColumnWidth(hList, i));
+    IniSet(L"ColumnWidths", s);
+}
 static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     switch (m) {
     case WM_CREATE:
-        g_wnd = h; CreateControls();
+        g_wnd = h;
+        g_content = CreateWindowExW(WS_EX_CONTROLPARENT, L"CDTrainerPanel", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_CLIPCHILDREN, 0, 0, 10, 10, h, nullptr, g_self, nullptr);
+        g_bar = CreateWindowExW(WS_EX_CONTROLPARENT, L"CDTrainerPanel", L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0, 10, 10, h, nullptr, g_self, nullptr);
+        CreateControls();
         SetTimer(h, TM_AFTER, 100, nullptr); SetTimer(h, TM_POLL, 300, nullptr);
         return 0;
+    case WM_SIZE: Layout(); return 0;
+    case WM_GETMINMAXINFO: {
+        MINMAXINFO* mm = (MINMAXINFO*)lp; MONITORINFO mi{}; mi.cbSize = sizeof(mi);
+        int w = S(880), ht = S(520);
+        if (GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mi)) { w = std::min(w, (int)(mi.rcWork.right - mi.rcWork.left)); ht = std::min(ht, (int)(mi.rcWork.bottom - mi.rcWork.top)); }
+        mm->ptMinTrackSize = {w, ht}; return 0;
+    }
+    case WM_DRAWITEM: DrawButton((DRAWITEMSTRUCT*)lp); return TRUE;
     case WM_TIMER:
         if (wp == TM_STEP) Step();
         else if (wp == TM_POLL) { if (!g_first) Poll(); }
@@ -668,27 +962,28 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             if (d->nmcd.dwDrawStage == CDDS_PREPAINT) return CDRF_NOTIFYITEMDRAW;
             if (d->nmcd.dwDrawStage == CDDS_ITEMPREPAINT) {
                 size_t i = d->nmcd.dwItemSpec;
-                if (i < g_snap.cars.size() && g_snap.cars[i].lock != game::L_FREE) d->clrText = RGB(140, 140, 140);
+                d->clrText = i < g_snap.cars.size() && g_snap.cars[i].lock != game::L_FREE ? RGB(150, 155, 162) : C_TEXT;
+                d->clrTextBk = i % 2 ? C_ROW : C_CARD;
                 return CDRF_DODEFAULT;
             }
         }
         break;
     }
-    case WM_COMMAND:
-        switch (LOWORD(wp)) {
-        case ID_REFRESH: g_result.clear(); Refresh(); break;
+    case WM_COMMAND: {
+        int id = LOWORD(wp);
+        switch (id) {
         case ID_DIAG: RunDiagnostics(); break;
         case ID_RELOAD: Status(T(L"Reloading mod \u2026")); g_api->RequestReload(); break;
-        case ID_SEL: Start(TICKED); break;
-        case ID_ALL: Start(ALL); break;
-        case ID_CURRENT: Start(CURRENT); break;
+        case ID_SEL: StartRepair(); break;
         case ID_TELEPORT: StartTeleport(); break;
         case ID_PAINT: StartPaint(); break;
+        case ID_SCOPE: case ID_SCOPE + 1: case ID_SCOPE + 2: g_scope = id - ID_SCOPE; IniSet(L"Scope", std::to_wstring(g_scope)); break;
+        case ID_SECTION: case ID_SECTION + 1: case ID_SECTION + 2: case ID_SECTION + 3: {
+            int k = id - ID_SECTION; g_open[k] = !g_open[k]; IniSet((L"Open" + std::to_wstring(k)).c_str(), std::to_wstring(g_open[k])); Layout(); break;
+        }
         case ID_TICKALL: if (!g_busy) TickAll(SendMessageW(hTick, BM_GETCHECK, 0, 0) != BST_CHECKED); break;
         case ID_COLOR: if (HIWORD(wp) == CBN_SELCHANGE) IniSet(L"Color", std::to_wstring(SendMessageW(hColor, CB_GETCURSEL, 0, 0))); break;
-        case ID_TALK:
-            if (HIWORD(wp) == CBN_SELCHANGE) IniSet(L"Negotiation", std::to_wstring(SendMessageW(hTalk, CB_GETCURSEL, 0, 0)));
-            break;
+        case ID_TALK: if (HIWORD(wp) == CBN_SELCHANGE) IniSet(L"Negotiation", std::to_wstring(SendMessageW(hTalk, CB_GETCURSEL, 0, 0))); break;
         case ID_ZONE:
             if (HIWORD(wp) == CBN_SELCHANGE) { int i = (int)SendMessageW(hZone, CB_GETCURSEL, 0, 0); if (i >= 0 && i < (int)g_zones.size()) IniSet(L"TeleportTarget", std::to_wstring(g_zones[i])); }
             break;
@@ -703,18 +998,15 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             }
             break;
         case ID_STEP: case ID_STEP + 1: case ID_STEP + 2: case ID_STEP + 3: case ID_STEP + 4: case ID_STEP + 5: {
-            int k = LOWORD(wp) - ID_STEP; HWND e = GetDlgItem(h, ID_TIMES + k / 2);
+            int k = id - ID_STEP; HWND e = GetDlgItem(g_content, ID_TIMES + k / 2);
             SetWindowTextW(e, std::to_wstring(std::min(std::max(Times(e) + (k % 2 ? 1 : -1), 1), 99)).c_str()); SaveSettings();
+            g_times[k / 2] = Times(e);
             break;
         }
-        case ID_PARTS:
-            if (HIWORD(wp) == CBN_SELCHANGE) IniSet(L"Parts", std::to_wstring(SendMessageW(hParts, CB_GETCURSEL, 0, 0)));
-            break;
-        case ID_MONEY:
-            if (HIWORD(wp) == EN_KILLFOCUS) { wchar_t t[32] = L""; GetWindowTextW(hMoney, t, 32); IniSet(L"Amount", t); }
-            break;
+        case ID_PARTS: if (HIWORD(wp) == CBN_SELCHANGE) IniSet(L"Parts", std::to_wstring(SendMessageW(hParts, CB_GETCURSEL, 0, 0))); break;
+        case ID_MONEY: if (HIWORD(wp) == EN_KILLFOCUS) { wchar_t t[32] = L""; GetWindowTextW(hMoney, t, 32); IniSet(L"Amount", t); } break;
         case ID_SETMONEY: ChangeBalance(); break;
-        case ID_DEAL ... ID_DEAL + 3 * game::DEALS - 1: { int k = LOWORD(wp) - ID_DEAL; ChangeDeal(k / 3, k % 3 == 0 ? -1 : k % 3 == 1 ? 1 : 0); break; }
+        case ID_DEAL ... ID_DEAL + 3 * game::DEALS - 1: { int k = id - ID_DEAL; ChangeDeal(k / 3, k % 3 == 0 ? -1 : k % 3 == 1 ? 1 : 0); break; }
         case IDOK: if (GetFocus() == hMoney) ChangeBalance(); break;
         case ID_LANG:
             if (HIWORD(wp) == CBN_SELCHANGE) {
@@ -724,16 +1016,22 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             }
             break;
         }
+        RedrawHeads();
         return 0;
+    }
     case WM_TRAINER_STOP: {
-        SaveSettings();
+        SaveSettings(); SaveColumns();
         if (g_shooting) RunOnMain([] { game::PhotoAbort(); }, 2000);
         RunOnMain([] { game::ExtrasOff(); }, 2000);
-        RECT r; if (!IsIconic(h) && GetWindowRect(h, &r)) { g_api->winX = r.left; g_api->winY = r.top; }
+        RECT r; if (!IsIconic(h) && !IsZoomed(h) && GetWindowRect(h, &r)) { g_api->winX = r.left; g_api->winY = r.top; }
         DestroyWindow(h); return 0;
     }
-    case WM_EXITSIZEMOVE: {                                   // the window was moved
-        RECT r; if (!IsIconic(h) && GetWindowRect(h, &r)) { IniSet(L"WindowX", std::to_wstring(r.left)); IniSet(L"WindowY", std::to_wstring(r.top)); }
+    case WM_EXITSIZEMOVE: {                                   // the window was moved or resized
+        RECT r;
+        if (!IsIconic(h) && !IsZoomed(h) && GetWindowRect(h, &r)) {
+            IniSet(L"WindowX", std::to_wstring(r.left)); IniSet(L"WindowY", std::to_wstring(r.top));
+            IniSet(L"WindowW", std::to_wstring(r.right - r.left)); IniSet(L"WindowH", std::to_wstring(r.bottom - r.top));
+        }
         return 0;
     }
     case WM_CLOSE: ShowWindow(h, SW_MINIMIZE); return 0;      // starting CDTrainer.exe again brings it back
@@ -742,36 +1040,57 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(h, m, wp, lp);
 }
 
+// The game may not use the modern look for its own windows. An activation context gives this thread version 6 of the
+// common controls, which draws buttons, check boxes and lists like current Windows; the manifest is a resource of this DLL.
 static DWORD WINAPI UiThread(LPVOID ready) {
-    INITCOMMONCONTROLSEX icc{sizeof(icc), ICC_LISTVIEW_CLASSES | ICC_PROGRESS_CLASS | ICC_STANDARD_CLASSES};
-    InitCommonControlsEx(&icc);
+    wchar_t self[MAX_PATH] = L""; GetModuleFileNameW(g_self, self, MAX_PATH);
+    ACTCTXW ac{}; ac.cbSize = sizeof(ac); ac.dwFlags = ACTCTX_FLAG_HMODULE_VALID | ACTCTX_FLAG_RESOURCE_NAME_VALID; ac.hModule = g_self; ac.lpSource = self; ac.lpResourceName = MAKEINTRESOURCEW(2);
+    HANDLE actx = CreateActCtxW(&ac); ULONG_PTR cookie = 0;
+    if (actx != INVALID_HANDLE_VALUE) ActivateActCtx(actx, &cookie); else Log("modern look not available (%lu)", GetLastError());
+    HMODULE cc = LoadLibraryW(L"comctl32.dll"), ux = LoadLibraryW(L"uxtheme.dll");
+    auto icc = (BOOL(WINAPI*)(const INITCOMMONCONTROLSEX*))GetProcAddress(cc, "InitCommonControlsEx");
+    pSetWindowSubclass = (decltype(pSetWindowSubclass))GetProcAddress(cc, "SetWindowSubclass");
+    pRemoveWindowSubclass = (decltype(pRemoveWindowSubclass))GetProcAddress(cc, "RemoveWindowSubclass");
+    pDefSubclassProc = (decltype(pDefSubclassProc))GetProcAddress(cc, "DefSubclassProc");
+    if (ux) pSetWindowTheme = (decltype(pSetWindowTheme))GetProcAddress(ux, "SetWindowTheme");
+    INITCOMMONCONTROLSEX ic{sizeof(ic), ICC_LISTVIEW_CLASSES | ICC_PROGRESS_CLASS | ICC_STANDARD_CLASSES};
+    if (icc) icc(&ic);
+    { HDC dc = GetDC(nullptr); g_dpi = GetDeviceCaps(dc, LOGPIXELSY); ReleaseDC(nullptr, dc); }
     NONCLIENTMETRICSW ncm{}; ncm.cbSize = sizeof(ncm);
     SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0);
-    g_font = CreateFontIndirectW(&ncm.lfMessageFont);
+    LOGFONTW lf = ncm.lfMessageFont; g_font = CreateFontIndirectW(&lf);
+    lf.lfWeight = FW_SEMIBOLD; g_fontBold = CreateFontIndirectW(&lf);
+    lf.lfHeight = lf.lfHeight * 5 / 4; g_fontSec = CreateFontIndirectW(&lf);
+    lf.lfHeight = ncm.lfMessageFont.lfHeight * 2; g_fontTitle = CreateFontIndirectW(&lf);
+    g_bgBrush = CreateSolidBrush(C_BG); g_cardBrush = CreateSolidBrush(C_CARD);
     WNDCLASSW wc{}; wc.lpfnWndProc = WndProc; wc.hInstance = g_self; wc.lpszClassName = L"CDTrainerWnd";
-    wc.hCursor = LoadCursor(nullptr, IDC_ARROW); wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+    wc.hCursor = LoadCursor(nullptr, IDC_ARROW); wc.hbrBackground = g_bgBrush;
     RegisterClassW(&wc);
-    DWORD st = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-    RECT r{0, 0, 1520, 836}; AdjustWindowRect(&r, st, FALSE);
+    WNDCLASSW pc{}; pc.lpfnWndProc = PanelProc; pc.hInstance = g_self; pc.lpszClassName = L"CDTrainerPanel"; pc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    RegisterClassW(&pc);
+    DWORD st = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
+    int cw = std::max(IniInt(L"WindowW", S(1480)), S(880)), ch = std::max(IniInt(L"WindowH", S(1000)), S(520));
     if (!IniStr(L"WindowX").empty()) {                        // last position, unless that screen is gone
-        int x = IniInt(L"WindowX", 80), y = IniInt(L"WindowY", 80); RECT bar{x, y, x + (r.right - r.left), y + 40};
+        int x = IniInt(L"WindowX", 80), y = IniInt(L"WindowY", 80); RECT bar{x, y, x + cw, y + 40};
         if (MonitorFromRect(&bar, MONITOR_DEFAULTTONULL)) { g_api->winX = x; g_api->winY = y; }
     }
-    {                                                         // keep the whole window on the screen
-        int cw = r.right - r.left, ch = r.bottom - r.top; RECT at{g_api->winX, g_api->winY, g_api->winX + cw, g_api->winY + ch};
+    {                                                         // never larger than the screen, and the whole window on it
+        RECT at{g_api->winX, g_api->winY, g_api->winX + cw, g_api->winY + ch};
         MONITORINFO mi{}; mi.cbSize = sizeof(mi);
         if (GetMonitorInfoW(MonitorFromRect(&at, MONITOR_DEFAULTTONEAREST), &mi)) {
-            g_api->winX = std::max((int)mi.rcWork.left, std::min((int)g_api->winX, (int)mi.rcWork.right - cw));
-            g_api->winY = std::max((int)mi.rcWork.top, std::min((int)g_api->winY, (int)mi.rcWork.bottom - ch));
+            RECT& w = mi.rcWork; cw = std::min(cw, (int)(w.right - w.left)); ch = std::min(ch, (int)(w.bottom - w.top));
+            g_api->winX = std::max((int)w.left, std::min((int)g_api->winX, (int)w.right - cw));
+            g_api->winY = std::max((int)w.top, std::min((int)g_api->winY, (int)w.bottom - ch));
         }
     }
-    HWND w = CreateWindowExW(0, L"CDTrainerWnd", L"Car Dealer Trainer", st, g_api->winX, g_api->winY, r.right - r.left, r.bottom - r.top, nullptr, nullptr, g_self, nullptr);
+    HWND w = CreateWindowExW(0, L"CDTrainerWnd", L"Car Dealer Trainer", st, g_api->winX, g_api->winY, cw, ch, nullptr, nullptr, g_self, nullptr);
     ShowWindow(w, SW_SHOW); SetForegroundWindow(w);
     SetEvent((HANDLE)ready);
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) if (!IsDialogMessageW(w, &m)) { TranslateMessage(&m); DispatchMessageW(&m); }
-    UnregisterClassW(L"CDTrainerWnd", g_self);
-    DeleteObject(g_font);
+    UnregisterClassW(L"CDTrainerWnd", g_self); UnregisterClassW(L"CDTrainerPanel", g_self);
+    for (HGDIOBJ o : {(HGDIOBJ)g_font, (HGDIOBJ)g_fontBold, (HGDIOBJ)g_fontSec, (HGDIOBJ)g_fontTitle, (HGDIOBJ)g_bgBrush, (HGDIOBJ)g_cardBrush}) DeleteObject(o);
+    if (actx != INVALID_HANDLE_VALUE) { DeactivateActCtx(0, cookie); ReleaseActCtx(actx); }
     return 0;
 }
 
