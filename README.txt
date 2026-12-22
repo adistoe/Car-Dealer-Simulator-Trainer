@@ -27,6 +27,13 @@ name, type, color, plates, number, year, parts, location or status ("suv red fro
 Ctrl+F jumps there, Esc clears it. Hidden vehicles keep their ticks. "All" always means all
 vehicles; the check box in the table header ticks only the ones found.
 
+Ticking vehicles
+----------------
+Ctrl+click ticks or unticks a row. Shift+click does the same for all rows between the last
+click and this one.
+Vehicles for sale (blue) can be ticked too, but only for changing or removing their ads. The
+check box in the header ticks them only if the list shows nothing else to tick.
+
 Window
 ------
 The window can be resized; on small screens the content scrolls. Size, position, column

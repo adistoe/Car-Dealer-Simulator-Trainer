@@ -324,6 +324,29 @@ static void TickAll(bool on) {
     Fill(keep); Status(T(L"{0} vehicles ticked.", {std::to_wstring(keep.size())}));
 }
 
+// Ctrl+click ticks or unticks a row, Shift+click does the same for everything between the last click and this row.
+static std::wstring g_anchor; static bool g_anchorOn = true;
+static LRESULT CALLBACK ListProc(HWND h, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR) {
+    if (m == WM_NCDESTROY) pRemoveWindowSubclass(h, ListProc, id);
+    if (m != WM_LBUTTONDOWN && m != WM_LBUTTONDBLCLK) return pDefSubclassProc(h, m, wp, lp);
+    LVHITTESTINFO t{}; t.pt = {(short)LOWORD(lp), (short)HIWORD(lp)}; int row = ListView_SubItemHitTest(h, &t);
+    if (row < 0 || row >= (int)g_rows.size()) return pDefSubclassProc(h, m, wp, lp);
+    std::wstring car = g_snap.cars[g_rows[row]].id; bool ctrl = wp & MK_CONTROL, shift = wp & MK_SHIFT;
+    if (!ctrl && !shift) {
+        bool was = ListView_GetCheckState(h, row); LRESULT r = pDefSubclassProc(h, m, wp, lp);
+        g_anchor = car; g_anchorOn = true; if (row < ListView_GetItemCount(h) && was && !ListView_GetCheckState(h, row)) g_anchorOn = false;
+        return r;
+    }
+    SetFocus(h); ListView_SetItemState(h, row, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+    int from = row; if (shift) for (size_t i = 0; i < g_rows.size(); i++) if (g_snap.cars[g_rows[i]].id == g_anchor) from = (int)i;
+    bool on = shift ? g_anchorOn : !ListView_GetCheckState(h, row);
+    if (!Tickable(g_snap.cars[g_rows[row]]) && !shift) { Status(T(L"This vehicle is not touched: ") + StateText(g_snap.cars[g_rows[row]])); return 0; }
+    g_filling = true; for (int i = std::min(from, row); i <= std::max(from, row); i++) if (Tickable(g_snap.cars[g_rows[i]])) ListView_SetCheckState(h, i, on);
+    g_filling = false; ShowTicks();
+    if (!shift) { g_anchor = car; g_anchorOn = on; }
+    return 0;
+}
+
 static void ShowBalance();
 // ---------------------------------------------------------------- Language
 static void ApplyLanguage() {
@@ -997,6 +1020,7 @@ static void CreateControls() {
     hSearch = Ctl(L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP, ID_SEARCH, -1, WS_EX_CLIENTEDGE); SendMessageW(hSearch, EM_SETLIMITTEXT, 60, 0);
     Ctl(L"BUTTON", L"\u00D7", BS_OWNERDRAW | WS_TABSTOP, ID_CLEAR);
     hList = Ctl(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SHOWSELALWAYS | LVS_SINGLESEL | WS_TABSTOP, ID_LIST);
+    pSetWindowSubclass(hList, ListProc, 3, 0);
     if (pSetWindowTheme) pSetWindowTheme(hList, L"Explorer", nullptr);
     ListView_SetExtendedListViewStyle(hList, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_HEADERDRAGDROP);
     static const int widths[COLUMNS] = {170, 82, 86, 98, 62, 58, 74, 66, 52, 74, 62, 56, 52, 62, 66, 84, 52, 176, 196};
