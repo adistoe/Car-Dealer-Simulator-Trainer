@@ -69,7 +69,12 @@ Buttons
   option that is not available yet is left out. New vehicles from the authorized dealer
   always get the game's fixed price and no warranty.
   Vehicles have to stand on a sales space (front parking or showroom) and need photos; the
-  two last options take care of that. To change or remove an ad, use the Used Cars app.
+  two last options take care of that. "Own price" takes the amount you enter.
+- "Change ad": gives existing ads the price and the check boxes chosen here; the photos stay.
+  "Keep the price" changes only the check boxes. "Load ad" first fetches the values of one
+  vehicle. As in the game, running online negotiations about the old ad end.
+- "Take off sale": removes the ad. A vehicle in the showroom moves to a free space on the
+  front parking. Neither is possible while a customer is negotiating.
 - "Take photos": after all repairs, puts the vehicles into the photo studio one after
   another, lets the studio take its pictures with the settings you last confirmed there,
   and puts each vehicle back. The new pictures replace the old ones. Stay near the studio
@@ -126,7 +131,7 @@ after a few seconds.
 
 Never touched
 -------------
-- Vehicles that are for sale
+- Vehicles that are for sale (except for changing or removing the ad on request)
 - Vehicles you do not own and customer vehicles
 - Vehicles on the lift, in workshop zones or used by workers
 This is checked again right before every change. If the status cannot be read, the
