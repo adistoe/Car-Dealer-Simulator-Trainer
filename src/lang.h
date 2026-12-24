@@ -42,6 +42,9 @@ static const LangTable GERMAN = {
     {L"new vehicle", L"Neuwagen"}, {L"New vehicles", L"Neuwagen"}, {L"Editable", L"Bearbeitbar"}, {L"For sale", L"Zum Verkauf"}, {L"Locked by you", L"Von dir gesperrt"}, {L"Not editable right now", L"Derzeit nicht bearbeitbar"},
     {L"In the underground garage", L"In der Tiefgarage"}, {L"editable", L"bearbeitbar"}, {L"for sale", L"zum Verkauf"}, {L"locked by you", L"von dir gesperrt"}, {L"not editable right now", L"derzeit nicht bearbeitbar"},
     {L"Right-click a vehicle to lock or unlock it", L"Rechtsklick auf ein Fahrzeug: sperren oder entsperren"},
+    {L"Load and unload delivery trucks at once", L"Lieferwagen sofort ein- und ausladen"},
+    {L"The storage is full. The rest stays on the delivery truck.", L"Das Lager ist voll. Der Rest bleibt im Lieferwagen."}, {L"Delivery stored: {0} items.", L"Lieferung eingelagert: {0} Artikel."},
+    {L"{0} damaged parts loaded for sale.", L"{0} besch\u00E4digte Teile zum Verkauf eingeladen."},
     {L"Buying", L"Kauf"}, {L"Selling", L"Verkauf"}, {L"Also applies online. The customer agrees within the chosen range.", L"Gilt auch online. Der Kunde stimmt innerhalb des gew\u00E4hlten Spielraums zu."},
     // search and sales, 0.19.0
     {L"Search \u2026", L"Suchen \u2026"}, {L"{0} of {1} found", L"{0} von {1} gefunden"}, {L" (+ {0} hidden, not included)", L" (+ {0} ausgeblendet, nicht ber\u00FCcksichtigt)"}, {L"FOR SALE: {0} $", L"ZUM VERKAUF: {0} $"},

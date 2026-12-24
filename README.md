@@ -38,6 +38,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Player and extras | |
 |---|---|
 | All apps everywhere | Adds the missing apps to the tablet and the office computer, in the same order on both |
+| Delivery trucks | Puts deliveries into the storage and loads parts for sale at once |
 | Odometer | Lets you turn the mileage back as often as you like |
 | Endless fuel | Keeps the tank of the vehicle you are driving full |
 | Stronger tools | Washes, waxes and polishes with ten times the strength |
@@ -218,6 +219,10 @@ still run, or when the next one arrives.
   Upgrades apps, the office computer the Automation app once you own the robots. The icons appear when
   you open the device, and both devices show their apps in the same order. Map, camera and emergency
   refuel stay on the tablet.
+- **Load and unload delivery trucks at once:** does the work of the storage employee without waiting.
+  Deliveries go into the storage as soon as the truck has parked; if the storage is full, the rest stays on
+  the truck. The truck that picks up damaged parts only comes if an employee has this task, and gets the
+  parts up to the condition set there.
 - **Unlimited odometer rollback:** the wear needle of the odometer tool stays at zero. It takes effect
   as soon as you open the tool on a vehicle.
 - **Endless fuel:** keeps the tank of the vehicle you are driving full.

@@ -142,7 +142,7 @@ static std::wstring GameLanguage() {
 // Parking spaces, the photo studio and the economy system are found by walking through the engine's object list.
 // The world is streamed, so this is repeated in small portions while the game is running.
 struct Tracker {
-    std::vector<Weak> slots, zones, places, truckZones, computers; Weak economy, deals[5], robots, transport, dealership, warranty;   // places: all other places a vehicle can stand on
+    std::vector<Weak> slots, zones, places, truckZones, computers; Weak economy, deals[5], robots, transport, dealership, warranty, delivery;   // places: all other places a vehicle can stand on
                                                                              // deals: wholesaler, car fleets, junkyard, pawn shop, wholesaler delivery
     std::unordered_map<Obj, int> kinds; int next = 0; bool complete = false;
     static void add(std::vector<Weak>& v, Obj o) { for (auto& x : v) if (x.o == o && x.alive()) return; Weak k; k.set(o); v.push_back(k); }
@@ -159,9 +159,9 @@ struct Tracker {
             if (!c || (at<uint32_t>(o, O_FLAGS) & 0x30)) continue;           // class default objects and templates
             auto k = kinds.find(c);
             int kind = k != kinds.end() ? k->second : (kinds[c] = IsAName(o, "BP_ParkingSlot_Automation_C") ? 1 : IsAName(o, "BP_PhotoZone_C") ? 2 : IsAName(o, "BP_EconomySystem_C") ? 3 : IsAName(o, "BPS_Wholesale_Subsystem_C") ? 4 : IsAName(o, "BPS_Autofleet_Subsystem_C") ? 5 :
-                IsAName(o, "BP_JunkAppSubsystem_C") ? 6 : IsAName(o, "BPS_PawnShop_Subsystem_C") ? 7 : IsAName(o, "BPS_WholesalerDelivery_Subsystem_C") ? 8 : IsAName(o, "BP_AutomationRoboticManager_C") ? 9 : IsAName(o, "BP_TransporterVehicleManager_C") ? 10 : IsAName(o, "BP_TransporterZone_C") ? 12 : IsAName(o, "BP_DealerShipSubsystem_C") ? 13 : IsAName(o, "BPS_Warranty_Subsystem_C") ? 14 : IsAName(o, "BP_OfficeComputer_C") ? 15 :
+                IsAName(o, "BP_JunkAppSubsystem_C") ? 6 : IsAName(o, "BPS_PawnShop_Subsystem_C") ? 7 : IsAName(o, "BPS_WholesalerDelivery_Subsystem_C") ? 8 : IsAName(o, "BP_AutomationRoboticManager_C") ? 9 : IsAName(o, "BP_TransporterVehicleManager_C") ? 10 : IsAName(o, "BP_TransporterZone_C") ? 12 : IsAName(o, "BP_DealerShipSubsystem_C") ? 13 : IsAName(o, "BPS_Warranty_Subsystem_C") ? 14 : IsAName(o, "BP_OfficeComputer_C") ? 15 : IsAName(o, "BP_DeliveryManager_C") ? 16 :
                 IsAName(o, "BP_ParkingSlot_Base_C") || IsAName(o, "BP_InteractableZone_C") || IsAName(o, "BP_PaintZone_C") || IsAName(o, "BP_VehicleRepairLift_C") || IsAName(o, "BP_TuningZone_C") || IsAName(o, "BP_UndergroundGarage_C") ? 11 : 0);
-            if (kind == 1) add(slots, o); else if (kind == 2) add(zones, o); else if (kind == 3) economy.set(o); else if (kind == 9) robots.set(o); else if (kind == 10) transport.set(o); else if (kind == 11) add(places, o); else if (kind == 12) add(truckZones, o); else if (kind == 13) dealership.set(o); else if (kind == 14) warranty.set(o); else if (kind == 15) add(computers, o); else if (kind > 3) deals[kind - 4].set(o);
+            if (kind == 1) add(slots, o); else if (kind == 2) add(zones, o); else if (kind == 3) economy.set(o); else if (kind == 9) robots.set(o); else if (kind == 10) transport.set(o); else if (kind == 11) add(places, o); else if (kind == 12) add(truckZones, o); else if (kind == 13) dealership.set(o); else if (kind == 14) warranty.set(o); else if (kind == 15) add(computers, o); else if (kind == 16) delivery.set(o); else if (kind > 3) deals[kind - 4].set(o);
         }
         next = 0; complete = true;
     }
@@ -1746,9 +1746,89 @@ static void AppsTick() {
     for (auto& k : g_track.computers) if (k.alive()) { Obj desk = nullptr; Get(k.o, "WidgetInstance", desk); DeviceTick(w, computers[k.o], desk, "WBP_TaskbarWidget", true, apps); }
 }
 
+// ------------------------------------------------------------------ Delivery trucks
+// Does the work of the storage employee at once and with the same functions: deliveries go from the boxes on the truck into
+// the storage, and the truck that buys damaged parts gets those which the employee was told to sell.
+struct TruckOut { int stored = 0, sold = 0; bool full = false; };
+static std::vector<Obj> Objects(Obj o, const char* name) {                    // copy of an array of objects
+    std::vector<Obj> r; FArray a{}; if (Get(o, name, a) && a.data && a.num > 0 && a.num < 10000) r.assign((Obj*)a.data, (Obj*)a.data + a.num);
+    return r;
+}
+static bool MoveItem(Obj item, Obj from, Obj to) {
+    Call add(to, "AddItem"); add.in("Item", item).in("ForceAdd", false).run(); if (!add.ok || !add.outBool("Success")) return false;
+    Call(from, "RemoveItem").in("Item", item).run(); return true;
+}
+static void Unload(Obj truck, Obj spawner, Obj storage, TruckOut& out, ULONGLONG until) {
+    for (Obj box : Objects(spawner, "ShopBoxes")) {
+        Obj c = nullptr; if (!Alive(box) || !Get(box, "BC_ShopBoxContainer", c) || !Alive(c)) continue;
+        Call p(box, "GetAttachParentActor"); p.run(); if (!p.ok || p.out<Obj>("ReturnValue") != truck) continue;                 // already taken off the truck
+        for (Obj stack : Objects(c, "Items")) {
+            if (!Alive(stack)) continue;
+            for (Obj item : Objects(stack, "ItemInstances")) {
+                if (!Alive(item)) continue;
+                if (!MoveItem(item, c, storage)) { out.full = true; break; }
+                out.stored++; if (GetTickCount64() > until) return;
+            }
+        }
+        if (Objects(c, "Items").empty()) Call(box, "K2_DestroyActor").run();
+    }
+}
+static int SellThreshold() {                                                 // condition in percent up to which the employees sell parts; -1: nobody does
+    int best = -1;
+    for (int i = 0, n = NumObjs(); i < n; i++) {
+        uint8_t* it = ItemAt(i); if (!ItemAlive(it)) continue; Obj o = *(Obj*)it;
+        if (!ClassOf(o) || (at<uint32_t>(o, O_FLAGS) & 0x30) || !IsAName(o, "BP_Employer_C")) continue;
+        Rows r(FindProp(ClassOf(o), "TaskSettings"), o);
+        for (int k = 0; k < r.num; k++) {
+            Obj* task = r.field<Obj>(k, "Task"); struct Inst { Obj type; uint8_t* data; }* v = r.field<Inst>(k, "TaskSettings");
+            if (!task || !*task || !v || !v->type || !v->data || !NameIs(NameOf(*task), "Work_SellDamagedParts_C")) continue;
+            Obj p = FindProp(v->type, "DurabilityThresholdPercent", true); if (p && PropSize(p) == 4) best = std::max(best, *(int32_t*)(v->data + PropOff(p)));
+        }
+    }
+    return best;
+}
+static bool Load(const World& w, Obj truck, Obj storage, TruckOut& out) {
+    int percent = SellThreshold(); Obj cls = FindClass("BP_NPCBOX_C"); if (!cls) cls = FindClass("BP_ShopBox_C"); FTransform at_; FVector pos;
+    if (percent < 0 || !cls || !w.gameplay || !Location(truck, pos)) return false;
+    at_.x = pos.x; at_.y = pos.y; at_.z = pos.z + 100;
+    for (int n = 0; n < 50; n++) {
+        Call full(truck, "IsDepositFull"); full.run(); if (!full.ok) return false; if (full.outBool("bFull")) return true;
+        Call g(storage, "Get Items"); g.in("Durability", percent / 100.0).in("Operator", (uint8_t)4);                             // 4: less or equal
+        for (const char* p : {"CheckOnlyCarParts", "IncludeItemsWith_NoTag", "IncludeItemsWith_StandardTag", "IncludeItemsWith_SportTag", "IncludeItemsWith_RaceTag", "OnlySellableItems", "bExcludeLockedItems"}) g.in(p, true);
+        g.run(); FArray items = g.out<FArray>("Items"); if (!g.ok) { Log("truck: %s", g.err.c_str()); return false; } if (!items.data || items.num < 1) return true;
+        Call b(w.gameplay, "BeginDeferredActorSpawnFromClass"); b.in("WorldContextObject", w.gameMode).in("ActorClass", cls).in("SpawnTransform", at_).in("CollisionHandlingOverride", (uint8_t)1).run();
+        Obj box = b.out<Obj>("ReturnValue"), c = nullptr; if (!b.ok || !box) { Log("truck: no box %s", b.err.c_str()); return false; }
+        SetBool(box, "FInishSetup", true); Call f(w.gameplay, "FinishSpawningActor"); f.in("Actor", box).in("SpawnTransform", at_).run();
+        int moved = 0; if (f.ok && Get(box, "BC_ShopBoxContainer", c) && Alive(c)) for (int i = 0; i < items.num && i < 10; i++) moved += MoveItem(((Obj*)items.data)[i], storage, c);
+        if (!moved) { Call(box, "K2_DestroyActor").run(); return false; }
+        Call(box, "AddItemToSaveSystem").run(); Call d(truck, "DepositBox"); d.in("ShopBox", box).run();
+        if (!d.ok || !d.outBool("bSuccess")) { Log("truck: box not loaded %s", d.err.c_str()); return false; }
+        out.sold += moved;
+    }
+    return true;
+}
+static void TruckTick(const World& w, TruckOut& out) {
+    static Obj skip; static ULONGLONG pause, until; Obj storage = nullptr;
+    if (!g_track.delivery.alive()) { g_track.step(2000); return; }
+    if (GetTickCount64() < pause || !Get(w.gameMode, "BPC_PlayerStorage", storage) || !Alive(storage)) return;
+    for (Obj t : Objects(g_track.delivery.o, "ActiveTrucks")) {
+        bool unpack = false, pack = false, done = true; Obj boxes = nullptr, spawner = nullptr;
+        if (!Alive(t) || !GetBool(t, "IsWaitingForUnpack", unpack) || !GetBool(t, "IsWaitingForPack", pack) || !GetBool(t, "IsPackingFinished", done)) continue;
+        if (unpack && Get(t, "Boxes", boxes) && Alive(boxes) && Get(boxes, "ChildActor", spawner) && Alive(spawner)) {
+            Unload(t, spawner, storage, out, GetTickCount64() + 15);
+            if (out.full) pause = GetTickCount64() + 5000;                   // try again later, maybe there is room by then
+            if (out.stored) Log("truck: %d items stored%s", out.stored, out.full ? ", storage full" : "");
+        }
+        if (pack && !done && !(skip == t && GetTickCount64() < until)) {
+            if (Load(w, t, storage, out)) SetBool(t, "IsPackingFinished", true); else { skip = t; until = GetTickCount64() + 60000; }   // the employee does it as usual
+            Log("truck: %d parts loaded for sale", out.sold);
+        }
+    }
+}
+
 // ------------------------------------------------------------------ Regular check (a few times per second)
-struct PollIn { bool buying = true, selling = true, odometer = false, live = false, hold = false; double factor = 1; Extras extras; std::vector<std::wstring> pending; };
-struct PollOut { bool ok = false; std::wstring current; std::vector<std::wstring> onMap; bool odometerActive = false, fresh = false; Snapshot snap; NegotiationOut talk; double money = -1; std::vector<TimedOffer> deals; };
+struct PollIn { bool buying = true, selling = true, odometer = false, live = false, hold = false; double factor = 1; bool trucks = false; Extras extras; std::vector<std::wstring> pending; };
+struct PollOut { bool ok = false; std::wstring current; std::vector<std::wstring> onMap; bool odometerActive = false, fresh = false; Snapshot snap; NegotiationOut talk; double money = -1; std::vector<TimedOffer> deals; TruckOut truck; };
 static Reader g_reader;
 
 static PollOut Poll(const PollIn& in) {
@@ -1760,6 +1840,7 @@ static PollOut Poll(const PollIn& in) {
         g_track.step(2000);
         if (g_reader.step(4000)) { r.fresh = true; r.snap = g_reader.snap; }
     }
+    if (in.trucks) TruckTick(w, r.truck);
     Obj pawn = PlayerPawn(w);
     ReleaseAreaTick();
     ExtrasTick(w, pawn, in.extras, r.money); DealTick(w, in.hold, r.deals);
