@@ -1661,10 +1661,12 @@ static bool Children(Obj box, std::vector<Obj>& r) {
     for (int i = 0; i < a.num; i++) { Obj slot = ((Obj*)a.data)[i], c = nullptr; if (!Alive(slot) || !Get(slot, "Content", c) || !Alive(c)) return false; r.push_back(c); }
     return true;
 }
-// Returns false if the icons had to be moved; the caller limits how often that is tried.
-static bool SortApps(Obj icons, bool computer, bool move) {
+// Returns false if the icons had to be moved or are not known; the caller limits how often that is tried.
+static bool SortApps(Obj icons, bool computer) {
     Obj box[2] = {}; std::vector<Obj> now[2], want[2];                       // upper and lower row
-    if (!Get(icons, "HorizontalBox_1", box[0]) || !Get(icons, "HorizontalBox", box[1]) || !Alive(box[0]) || !Alive(box[1]) || !Children(box[0], now[0]) || !Children(box[1], now[1])) return true;
+    if (!Get(icons, "HorizontalBox_1", box[0]) || !Get(icons, "HorizontalBox", box[1]) || !Alive(box[0]) || !Alive(box[1]) || !Children(box[0], now[0]) || !Children(box[1], now[1])) {
+        Log("apps: icons of the %s not readable, order unchanged", computer ? "computer" : "tablet"); return false;
+    }
     auto shown = [&](Obj o) { return std::count(now[0].begin(), now[0].end(), o) || std::count(now[1].begin(), now[1].end(), o); };
     auto placed = [&](Obj o) { return std::count(want[0].begin(), want[0].end(), o) || std::count(want[1].begin(), want[1].end(), o); };
     for (auto& a : APP_ORDER) {
@@ -1674,10 +1676,9 @@ static bool SortApps(Obj icons, bool computer, bool move) {
         } else if (extra >= 0) o = FindApp(icons, EXTRA_APPS[extra].name);
         if (o && shown(o) && !placed(o)) want[a.row].push_back(o);
     }
-    if (want[0].size() + want[1].size() < 6) return true;                    // not the icons we know
+    if (want[0].size() + want[1].size() < 6) { Log("apps: icons of the %s unknown, order unchanged", computer ? "computer" : "tablet"); return false; }
     for (int r = 0; r < 2; r++) for (Obj o : now[r]) if (!placed(o)) want[r].push_back(o);   // anything else stays in its row, at the end
     if (want[0] == now[0] && want[1] == now[1]) return true;
-    if (!move) return false;
     for (int r = 0; r < 2; r++) if (!Call(box[r], "AddChild").ok) return false;
     struct Icon { Obj o; bool enabled = true, focus = false; uint8_t news = 1; }; std::vector<Icon> all;   // adding an icon again resets these
     for (int r = 0; r < 2; r++) for (Obj o : want[r]) {
@@ -1727,7 +1728,7 @@ static void DeviceTick(const World& w, Device& d, Obj widget, const char* iconsN
     if (d.tries >= 8 || !Get(widget, iconsName, icons) || !Alive(icons)) return;
     bool complete = true;
     for (int k : apps) if (!FindApp(icons, EXTRA_APPS[k].name)) { complete = false; AddApp(w, icons, k); }
-    if (!SortApps(icons, computer, true)) complete = false;
+    if (!SortApps(icons, computer)) complete = false;
     if (complete) d.tries = 0; else d.tries++;
 }
 // Called ten times per second, so that the icons are there practically as soon as a device opens.

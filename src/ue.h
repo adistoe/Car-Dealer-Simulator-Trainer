@@ -73,7 +73,11 @@ static std::string NameStr(FName n) {
     return s;
 }
 static bool NameIs(FName n, const char* s, size_t len) {     // case-insensitive, like the engine
-    if (n.num) return false;
+    if (n.num) {                                             // "Box_1" is stored as "Box" with the number 2
+        char end[16]; size_t k = (size_t)snprintf(end, sizeof(end), "_%d", n.num - 1);
+        if (k >= len || memcmp(s + len - k, end, k)) return false;
+        len -= k;
+    }
     uint8_t* e = NameEntry(n.id);
     if (!e) return false;
     uint16_t h = *(uint16_t*)e;
