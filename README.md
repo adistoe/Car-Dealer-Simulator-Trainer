@@ -36,7 +36,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 
 | Player and extras | |
 |---|---|
-| All apps everywhere | Adds the missing apps to the tablet and the office computer |
+| All apps everywhere | Adds the missing apps to the tablet and the office computer, in the same order on both |
 | Odometer | Lets you turn the mileage back as often as you like |
 | Endless fuel | Keeps the tank of the vehicle you are driving full |
 | Stronger tools | Washes, waxes and polishes with ten times the strength |
@@ -204,7 +204,8 @@ still run, or when the next one arrives.
 
 - **Computer and tablet both have all apps** (on by default): the tablet gets the Used Cars and
   Upgrades apps, the office computer the Automation app once you own the robots. The icons appear when
-  you open the device. Map, camera and emergency refuel stay on the tablet.
+  you open the device, and both devices show their apps in the same order. Map, camera and emergency
+  refuel stay on the tablet.
 - **Unlimited odometer rollback:** the wear needle of the odometer tool stays at zero. It takes effect
   as soon as you open the tool on a vehicle.
 - **Endless fuel:** keeps the tank of the vehicle you are driving full.

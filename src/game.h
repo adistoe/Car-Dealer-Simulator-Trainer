@@ -1631,8 +1631,9 @@ static Result TakeOffSale(const std::wstring& id, SaleNeed& need) {
 // ------------------------------------------------------------------ The same apps on the tablet and the office computer
 // Both can show additional apps, which the game itself uses for its DLC. For the apps that one of them lacks, the mod hands
 // it such an entry; the game then creates the icon and opens the app itself. The game builds the icons anew each time a
-// device is opened, so the mod looks at what is there instead of remembering what it did. Map, camera and
-// emergency refuel are actions of the player rather than apps, so they stay on the tablet.
+// device is opened, so the mod looks at what is there instead of remembering what it did. Then it puts the icons of both
+// devices into the same order. Map, camera and emergency refuel are actions of the player rather than apps, so they stay
+// on the tablet.
 static const struct { const wchar_t *path, *name, *title, *plain; wchar_t icon; float color[4]; const wchar_t *image, *imageName; } EXTRA_APPS[] = {
     {L"/Game/CarDealerSim/UI/InGame/CarShop/WBP_CarShopApplicationWidget", L"WBP_CarShopApplicationWidget_C", L"TOOLTIP_CARSHOP", L"Car Shop", 0xF1B9, {0.1384f, 0.2831f, 0.0343f, 1}, nullptr, nullptr},
     {L"/Game/CarDealerSim/UI/InGame/UpgradeApp/WBP_UpgradeApplicationWidget", L"WBP_UpgradeApplicationWidget_C", L"UPGRADES_TITLE", L"Upgrades", 0xF35B, {0.0168f, 0.0319f, 0.3231f, 1}, nullptr, nullptr},
@@ -1641,10 +1642,61 @@ enum { APP_CARS, APP_UPGRADES, APP_AUTOMATION };
 struct FText { uint64_t v[2]; };
 static FString Wide(const wchar_t* s) { int n = (int)wcslen(s) + 1; return {s, n, n}; }
 
+// The same order on both devices, row by row: the names of the icons on the tablet and the computer, or one of EXTRA_APPS
+static const struct { int row; const char *tablet, *computer; int tabletApp, computerApp; } APP_ORDER[] = {
+    {0, "Icon_Mails", "Icon_Mail", -1, -1}, {0, nullptr, "Icon_CarShop", APP_CARS, -1}, {0, nullptr, "Icon_Upgrades", APP_UPGRADES, -1}, {0, "Icon_Bank", "Icon_Bank", -1, -1},
+    {0, "Icon_OnlineShop", "Icon_ShopOnline", -1, -1}, {0, "Icon_Autofleet", "Icon_Autofleet", -1, -1}, {0, "Icon_JunkApp", "Icon_JunkApp", -1, -1}, {0, "Icon_MissionLog", "Icon_MissionLog", -1, -1},
+    {0, "Icon_Camera", nullptr, -1, -1}, {0, "Icon_Map", nullptr, -1, -1},
+    {1, "Icon_Wholesale", "Icon_Wholesale", -1, -1}, {1, "Icon_Workers", "Icon_Workers", -1, -1}, {1, "Icon_ResetCars", "Icon_ListOfCars", -1, -1}, {1, "Icon_Tutorials", "Icon_Tutorials", -1, -1},
+    {1, "Icon_CarStatistics", "Icon_CarStatistics", -1, -1}, {1, "Icon_ShoppingList", "Icon_ShoppingList", -1, -1}, {1, "Icon_Dealership", "Icon_Dealership", -1, -1}, {1, "Icon_Marketing", "Icon_Marketing", -1, -1},
+    {1, "Icon_Automation", nullptr, -1, APP_AUTOMATION}, {1, "Icon_Refuel", "Icon_Brand", -1, -1}};
 static Obj FindApp(Obj icons, const wchar_t* cls) {                          // the icon of an additional app
     MapView m(FindProp(ClassOf(icons), "DlcApplications"), icons); if (!m.ok || PropSize(m.valProp) != 40) return nullptr;
     for (auto& i : m.items) if (NameStr(*(FName*)(i.second + 16)) == A(cls)) return *(Obj*)i.first;
     return nullptr;
+}
+static bool Children(Obj box, std::vector<Obj>& r) {
+    Obj p = FindProp(ClassOf(box), "Slots"); if (!p || PropSize(p) != 16) return false;
+    FArray& a = *(FArray*)(box + PropOff(p)); r.clear(); if (a.num < 0 || a.num > 64) return false;
+    for (int i = 0; i < a.num; i++) { Obj slot = ((Obj*)a.data)[i], c = nullptr; if (!Alive(slot) || !Get(slot, "Content", c) || !Alive(c)) return false; r.push_back(c); }
+    return true;
+}
+// Returns false if the icons had to be moved; the caller limits how often that is tried.
+static bool SortApps(Obj icons, bool computer, bool move) {
+    Obj box[2] = {}; std::vector<Obj> now[2], want[2];                       // upper and lower row
+    if (!Get(icons, "HorizontalBox_1", box[0]) || !Get(icons, "HorizontalBox", box[1]) || !Alive(box[0]) || !Alive(box[1]) || !Children(box[0], now[0]) || !Children(box[1], now[1])) return true;
+    auto shown = [&](Obj o) { return std::count(now[0].begin(), now[0].end(), o) || std::count(now[1].begin(), now[1].end(), o); };
+    auto placed = [&](Obj o) { return std::count(want[0].begin(), want[0].end(), o) || std::count(want[1].begin(), want[1].end(), o); };
+    for (auto& a : APP_ORDER) {
+        const char* name = computer ? a.computer : a.tablet; int extra = computer ? a.computerApp : a.tabletApp; Obj o = nullptr;
+        if (name) {
+            if (!Get(icons, name, o)) for (auto& row : now) for (Obj i : row) if (NameStr(NameOf(i)) == name) o = i;   // not every icon is a variable of the widget
+        } else if (extra >= 0) o = FindApp(icons, EXTRA_APPS[extra].name);
+        if (o && shown(o) && !placed(o)) want[a.row].push_back(o);
+    }
+    if (want[0].size() + want[1].size() < 6) return true;                    // not the icons we know
+    for (int r = 0; r < 2; r++) for (Obj o : now[r]) if (!placed(o)) want[r].push_back(o);   // anything else stays in its row, at the end
+    if (want[0] == now[0] && want[1] == now[1]) return true;
+    if (!move) return false;
+    for (int r = 0; r < 2; r++) if (!Call(box[r], "AddChild").ok) return false;
+    struct Icon { Obj o; bool enabled = true, focus = false; uint8_t news = 1; }; std::vector<Icon> all;   // adding an icon again resets these
+    for (int r = 0; r < 2; r++) for (Obj o : want[r]) {
+        Icon i; i.o = o; Obj button = nullptr, box2 = nullptr;
+        if (Get(o, "WidgetButton", button) && Alive(button)) { Call c(button, "GetIsEnabled"); c.run(); if (c.ok) i.enabled = c.outBool("ReturnValue"); }
+        if (Get(o, "NewsBox", box2) && Alive(box2)) { Call c(box2, "GetVisibility"); c.run(); if (c.ok) i.news = c.out<uint8_t>("ReturnValue"); }
+        Call f(o, "HasAnyUserFocus"); if (f.ok) { f.run(); i.focus = f.ok && f.outBool("ReturnValue"); }
+        all.push_back(i);
+    }
+    for (auto& i : all) Call(i.o, "RemoveFromParent").run();
+    for (int r = 0; r < 2; r++) for (Obj o : want[r]) { Call c(box[r], "AddChild"); c.in("Content", o).run(); if (!c.ok) Log("apps: %s", c.err.c_str()); }
+    for (auto& i : all) {
+        Obj box2 = nullptr;
+        if (!i.enabled) Call(i.o, "SetInteractable").in("IsEnabled", false).run();
+        if (Get(i.o, "NewsBox", box2) && Alive(box2)) Call(box2, "SetVisibility").in("InVisibility", i.news).run();
+        if (i.focus) Call(i.o, "SetFocus").run();
+    }
+    Log("apps: icons of the %s sorted", computer ? "computer" : "tablet");
+    return false;
 }
 
 static void AddApp(const World& w, Obj icons, int k) {
@@ -1666,15 +1718,16 @@ static void AddApp(const World& w, Obj icons, int k) {
     Call add(icons, "AddDlcAppIcon"); add.in("DLCApplication", d).run(); if (!add.ok) return fail(add.err);
     Log("apps: %ls added", a.plain);
 }
-// One open device. tries: how often in a row something was missing, so that a game version in which
+// One open device. tries: how often in a row something was missing or in the wrong place, so that a game version in which
 // this does not work is left alone.
 struct Device { Obj widget = nullptr; int tries = 0; };
-static void DeviceTick(const World& w, Device& d, Obj widget, const char* iconsName, const std::vector<int>& apps) {
+static void DeviceTick(const World& w, Device& d, Obj widget, const char* iconsName, bool computer, const std::vector<int>& apps) {
     Obj icons = nullptr; if (!widget || !Alive(widget)) { d = {}; return; }
     if (d.widget != widget) d = {widget, 0};
     if (d.tries >= 8 || !Get(widget, iconsName, icons) || !Alive(icons)) return;
     bool complete = true;
     for (int k : apps) if (!FindApp(icons, EXTRA_APPS[k].name)) { complete = false; AddApp(w, icons, k); }
+    if (!SortApps(icons, computer, true)) complete = false;
     if (complete) d.tries = 0; else d.tries++;
 }
 // Called ten times per second, so that the icons are there practically as soon as a device opens.
@@ -1682,10 +1735,10 @@ static void AppsTick() {
     static Device tablet; static std::map<Obj, Device> computers;
     World w; std::string err; if (!FindWorld(w, err)) return;
     Obj pawn = PlayerPawn(w), tab = nullptr; if (pawn) Get(pawn, "TabletWidget", tab);
-    DeviceTick(w, tablet, tab, "WBP_TabletIcons", {APP_CARS, APP_UPGRADES});
+    DeviceTick(w, tablet, tab, "WBP_TabletIcons", false, {APP_CARS, APP_UPGRADES});
     bool robots = false; if (g_track.economy.alive()) GetBool(g_track.economy.o, "HasAutomationRobtics", robots);
     std::vector<int> apps; if (robots) apps.push_back(APP_AUTOMATION);       // the tablet shows it only then, too
-    for (auto& k : g_track.computers) if (k.alive()) { Obj desk = nullptr; Get(k.o, "WidgetInstance", desk); DeviceTick(w, computers[k.o], desk, "WBP_TaskbarWidget", apps); }
+    for (auto& k : g_track.computers) if (k.alive()) { Obj desk = nullptr; Get(k.o, "WidgetInstance", desk); DeviceTick(w, computers[k.o], desk, "WBP_TaskbarWidget", true, apps); }
 }
 
 // ------------------------------------------------------------------ Regular check (a few times per second)
