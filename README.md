@@ -33,6 +33,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Change ads | Changes the price and options of ads, or takes vehicles off sale |
 | Negotiations | Makes customers accept a wider price range when buying, selling or both |
 | Contracts and offers | Shows and changes the time left, or fetches the next one right away |
+| Automatic sale | Sells to customers on site or online on its own, at the best price they accept or above your limit |
 | Balance | Sets your money to any amount |
 
 | Player and extras | |
@@ -200,6 +201,18 @@ vehicles cannot be spawned.
   and **Selling** choose where this applies; without a tick, the game decides as usual. "As in game"
   changes nothing, "Range × 2" doubles the usual range, "Every price is accepted" has no limit. Enter
   your price and make the offer as usual; the customer then agrees to exactly that price.
+- **Sell automatically:** serves customers who want to buy, separately for those waiting on site and for
+  online offers. It waits while a menu, the tablet or the computer is open. Leasing requests and trades
+  are left to you, and vehicles you have locked are never sold.
+- **Haggling:** what happens when a customer wants to negotiate.
+  - **Get the best price** makes the usual number of offers, each just below the customer's hidden limit.
+    This follows the rules of the game and does not use the setting under **Negotiations**.
+  - **Accept the first offer** sells without haggling.
+  - **I negotiate myself** leaves these customers to you. Online, only offers at the full price are
+    accepted. On site, only ads with a fixed price are sold, because the game does not show the customer's
+    offer before the talk has started.
+- **Sell from … % of the value:** customers who pay less are turned down; the vehicle stays for sale. The
+  value is the one in the vehicle table. For online offers, the fee of the website is deducted first.
 - **Set balance:** sets your money to the amount you enter, after a confirmation.
 
 ### Contracts and offers
@@ -237,7 +250,8 @@ changed in the save (vehicles, balance, contracts) stays.
 
 ### Never touched
 
-- Vehicles that are for sale, except for changing or removing the ad on request
+- Vehicles that are for sale, except for changing or removing the ad on request and for the automatic
+  sale, if you switch it on
 - Vehicles you do not own and customer vehicles
 - Vehicles on the lift, in workshop zones, used by workers or with an automation job
 
