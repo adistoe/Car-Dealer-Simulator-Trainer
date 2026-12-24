@@ -24,6 +24,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Photos | Takes the studio pictures of many vehicles one after another |
 | Teleport | Moves vehicles to parking areas, the garage, the tow transporter or yourself |
 | Paint | Changes the color free of charge |
+| Spawn | Creates a new vehicle of any brand, model and color: condition 100 %, full tank, 0 km |
 
 | Trading | |
 |---|---|
@@ -166,6 +167,16 @@ repair and tuning workshops refuse vehicles painted in them. Existing photos kee
   parking.
 
 Ads cannot be changed or removed while a customer is negotiating.
+
+### Spawn a vehicle
+
+Choose brand, model, color and destination (your position or a parking area) and click **Spawn now**.
+The vehicle belongs to you right away: condition 100 %, full tank, 0 km, free of charge. After about
+four seconds, when the game has set up the paint, the trainer finishes it.
+
+It counts towards the game's vehicle limit; if that is reached, nothing is created. The vehicle is an
+ordinary one, not a "new vehicle" of the authorized dealer, so its price can be negotiated. The tow
+vehicles cannot be spawned.
 
 ### Trading and balance
 
