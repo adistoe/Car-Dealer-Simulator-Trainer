@@ -442,8 +442,10 @@ static void ShowBalance();
 // ---------------------------------------------------------------- Language
 static int Haggling() { return std::max(0, (int)SendMessageW(hHaggle, CB_GETCURSEL, 0, 0)); }
 static void ShowSellHint() {
-    SetWindowTextW(hSellHint, T(Haggling() == game::BY_PLAYER ? L"Sold are only ads with a fixed price and online offers at the full price. Everyone who wants to negotiate is left to you."
-                                                              : L"Customers who pay less are turned down. Locked vehicles are not sold; leasing requests are left to you.").c_str());
+    int h = Haggling();
+    SetWindowTextW(hSellHint, T(h == game::BEST_PRICE ? L"Haggling usually ends 5 to 15 % below the ad price. Customers who then pay less than your limit are turned down."
+                              : h == game::BY_PLAYER ? L"Sold are only ads with a fixed price and online offers at the full price. Everyone who wants to negotiate is left to you."
+                              : L"Customers who pay less are turned down. Locked vehicles are not sold; leasing requests are left to you.").c_str());
 }
 static void ApplyLanguage() {
     int sel = (int)SendMessageW(hLang, CB_GETCURSEL, 0, 0);
@@ -820,7 +822,7 @@ static void ChangeDeal(int k, int what) {
     if (!ok) Log("offer %d: %s", k, err.c_str());
     Status(T(DEAL_NAMES[k]) + L": " + (!ok ? T(game::W(err)) : (what ? L"" : T(L"new offer, ")) + (k < (int)g_deals.size() ? DealText(g_deals[k]) : L"")));
 }
-static int g_sellMin = 100;
+static int g_sellMin = 90;
 static int SellMinimum() { wchar_t t[8] = L""; GetWindowTextW(hSellMin, t, 8); int v = _wtoi(t); return v < 1 ? g_sellMin : std::min(v, 300); }   // an empty field keeps the last value
 static void ShowSales(const game::PollOut& r) {
     for (auto& s : r.sales) {
@@ -1274,7 +1276,7 @@ static void CreateControls() {
     hSellOnline = TCtl(L"BUTTON", L"Sell to online customers automatically", BS_AUTOCHECKBOX | WS_TABSTOP, ID_AUTO, 1);
     hHaggleLabel = TCtl(L"STATIC", L"Haggling:", SS_LEFT, 0, 1); hHaggle = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_HAGGLE, 1);
     hSellMinLabel = TCtl(L"STATIC", L"Sell from", SS_LEFT, 0, 1); hSellMinUnit = TCtl(L"STATIC", L"% of the value", SS_LEFT | SS_NOPREFIX, 0, 1);
-    g_sellMin = std::min(std::max(IniInt(L"SellMinimum", 100), 1), 300);
+    g_sellMin = std::min(std::max(IniInt(L"SellMinimum", 90), 1), 300);
     hSellMin = Ctl(L"EDIT", std::to_wstring(g_sellMin).c_str(), ES_NUMBER | ES_CENTER | WS_TABSTOP, ID_SELLMIN, 1, WS_EX_CLIENTEDGE); SendMessageW(hSellMin, EM_SETLIMITTEXT, 3, 0);
     hSellHint = Muted(L"Customers who pay less are turned down. Locked vehicles are not sold; leasing requests are left to you.", 1, SS_LEFT | SS_ENDELLIPSIS);
     hBalance = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 0, 1);

@@ -206,7 +206,9 @@ vehicles cannot be spawned.
   are left to you, and vehicles you have locked are never sold.
 - **Haggling:** what happens when a customer wants to negotiate.
   - **Get the best price** makes the usual number of offers, each just below the customer's hidden limit.
-    This follows the rules of the game and does not use the setting under **Negotiations**.
+    This follows the rules of the game and does not use the setting under **Negotiations**. Customers
+    usually end 5 to 15 % below the ad price, so choose a limit that leaves room for this, or ask for more
+    in the ad.
   - **Accept the first offer** sells without haggling.
   - **Enforce the ad price** makes every customer pay the full price of the ad.
   - **I negotiate myself** leaves these customers to you. Online, only offers at the full price are
