@@ -96,6 +96,22 @@ static void Trampoline(void* c) { (*(std::function<void()>*)c)(); }
 static bool RunOnMain(std::function<void()> fn, UINT ms = 15000) { return g_api->RunOnMain(Trampoline, &fn, ms); }
 
 // ---------------------------------------------------------------- Settings (CDTrainer.ini)
+// They are stored in the user's AppData folder, so that the trainer folder can be moved or replaced. Up to 0.20.0 they
+// were next to the trainer; that file is moved over once. If AppData cannot be used, they stay there.
+static void FindSettings(const wchar_t* trainerDir) {
+    std::wstring old = std::wstring(trainerDir) + L"CDTrainer.ini", path = old; wchar_t base[MAX_PATH] = L"";
+    DWORD n = GetEnvironmentVariableW(L"APPDATA", base, MAX_PATH);
+    if (n && n < MAX_PATH - 32) {
+        std::wstring dir = std::wstring(base) + L"\\Car Dealer Simulator Trainer", now = dir + L"\\CDTrainer.ini";
+        CreateDirectoryW(dir.c_str(), nullptr); DWORD a = GetFileAttributesW(dir.c_str());
+        if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY)) {
+            bool have = GetFileAttributesW(now.c_str()) != INVALID_FILE_ATTRIBUTES, before = GetFileAttributesW(old.c_str()) != INVALID_FILE_ATTRIBUTES;
+            if (have || !before) path = now;
+            else if (CopyFileW(old.c_str(), now.c_str(), TRUE)) { path = now; DeleteFileW(old.c_str()); Log("Settings moved to AppData"); }
+        }
+    }
+    swprintf(g_iniPath, MAX_PATH + 32, L"%ls", path.c_str());
+}
 static int IniInt(const wchar_t* key, int def) { return (int)GetPrivateProfileIntW(L"Settings", key, def, g_iniPath); }
 static void IniSet(const wchar_t* key, const std::wstring& v) { WritePrivateProfileStringW(L"Settings", key, v.c_str(), g_iniPath); }
 static std::wstring IniStr(const wchar_t* key) { wchar_t b[128]; GetPrivateProfileStringW(L"Settings", key, L"", b, 128, g_iniPath); return b; }
@@ -1443,7 +1459,7 @@ extern "C" __declspec(dllexport) bool CoreStart(LoaderApi* api) {
     if (!api || api->version != CDTRAINER_LOADER_API_VERSION) return false;
     g_api = api; game::Log = Log;
     swprintf(g_logPath, MAX_PATH + 32, L"%lsCDTrainer.log", api->dir);
-    swprintf(g_iniPath, MAX_PATH + 32, L"%lsCDTrainer.ini", api->dir);
+    FindSettings(api->dir);
     g_lastId = IniStr(L"LastVehicle"); LoadPending();
     Log("Mod %ls started", VERSION);
     HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);

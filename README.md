@@ -58,7 +58,10 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 
 **Update without restarting the game:** copy the new `CDTrainerCore.dll` over the old one and click
 **Reload**, or start `CDTrainer.exe` again. Only a new `CDTrainerLoader.dll` needs a game restart.
-Keep `CDTrainer.ini`; it holds your settings and the window position.
+
+**Settings** and the window position are stored in `%APPDATA%\Car Dealer Simulator Trainer`, so you can
+replace or move the trainer folder. Settings from version 0.20.0 or older are moved there from the
+trainer folder at the first start.
 
 **Closing the window** ends the mod: extras are switched off and offers run normally again. Start
 `CDTrainer.exe` to open it again. To keep the extras running, minimize the window instead. If the photo
