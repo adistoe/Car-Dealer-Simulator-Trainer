@@ -203,11 +203,12 @@ static std::wstring PlaceName(const game::Car& c) {           // empty if the ve
 }
 static std::wstring StateText(const game::Car& c) {
     if (c.lock == game::L_IN_USE && c.place >= 0) return T(L"in use");
-    if (c.lock == game::L_FOR_SALE && c.offer > 0) return T(L"FOR SALE: {0} $", {Num(c.offer)});
+    if (c.lock == game::L_FOR_SALE && c.offer > 0) return T(L"FOR SALE: {0} $", {Num(c.offer)}) + (c.fresh ? L", " + T(L"new vehicle") : L"");
     if (c.lock == game::L_BY_USER && c.offer > 0) return T(L"FOR SALE: {0} $", {Num(c.offer)}) + L", " + T(game::W(game::LockText(c.lock)));
     if (c.lock != game::L_FREE) return T(game::W(game::LockText(c.lock)));
     auto res = g_result.find(c.id);
     if (res != g_result.end()) return res->second;
+    if (c.fresh) return T(L"new vehicle");
     return T(c.service ? L"service vehicle \u2013 only when ticked" : L"ready");
 }
 static void RowText(const game::Car& c, std::wstring (&cols)[COLUMNS]) {
@@ -261,7 +262,7 @@ static void Fill(const std::set<std::wstring>& keep) {
         }
         BOOL on = Tickable(c) && keep.count(c.id);
         if (!!ListView_GetCheckState(hList, i) != !!on) ListView_SetCheckState(hList, i, on);
-        LPARAM lock = c.lock; LVITEMW it{}; it.mask = LVIF_PARAM; it.iItem = i; ListView_GetItem(hList, &it);
+        LPARAM lock = c.lock + (c.fresh ? 100 : 0); LVITEMW it{}; it.mask = LVIF_PARAM; it.iItem = i; ListView_GetItem(hList, &it);
         if (it.lParam != lock) { it.lParam = lock; ListView_SetItem(hList, &it); recolor = true; }
     }
     g_filling = false; if (recolor) InvalidateRect(hList, nullptr, FALSE);
@@ -1333,9 +1334,9 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             NMLVCUSTOMDRAW* d = (NMLVCUSTOMDRAW*)lp;
             if (d->nmcd.dwDrawStage == CDDS_PREPAINT) return CDRF_NOTIFYITEMDRAW;
             if (d->nmcd.dwDrawStage == CDDS_ITEMPREPAINT) {
-                size_t i = d->nmcd.dwItemSpec;
+                size_t i = d->nmcd.dwItemSpec; bool fresh = i < g_rows.size() && g_snap.cars[g_rows[i]].fresh;
                 int l = i < g_rows.size() ? g_snap.cars[g_rows[i]].lock : game::L_FREE;
-                d->clrText = l == game::L_FOR_SALE ? RGB(38, 98, 150) : l == game::L_BY_USER ? RGB(165, 95, 0) : l != game::L_FREE ? RGB(150, 155, 162) : C_TEXT;
+                d->clrText = l == game::L_FOR_SALE ? RGB(38, 98, 150) : l == game::L_BY_USER ? RGB(165, 95, 0) : l != game::L_FREE ? RGB(150, 155, 162) : fresh ? RGB(20, 125, 60) : C_TEXT;
                 d->clrTextBk = i % 2 ? C_ROW : C_CARD;
                 return CDRF_DODEFAULT;
             }

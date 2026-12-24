@@ -24,7 +24,7 @@ static const char* LockText(Lock l) {
 struct Car {
     std::wstring id, name, type, color, state;                      // color: English key for T(); state: on the license plate
     Lock lock = L_UNKNOWN;
-    bool garage = false, service = false, plate = false;      // service = tow truck / transporter
+    bool garage = false, service = false, plate = false, fresh = false; // service = tow truck / transporter, fresh = new from an authorised dealership
     int year = 0, race = 0, sport = 0, slots = 0, place = -1; // place: where it is parked, see PLACE_*
     int photos = -1;                                          // pictures on the office computer; -1: not known yet
     std::string spot;                                         // number of the parking space, if it has one
@@ -328,7 +328,7 @@ static Car Describe(const World& w, const Info& i, const FVector* player) {
     c.service = IsServiceVehicle(c.id, veh); c.info = info; c.veh = i.garage || !Alive(veh) ? nullptr : veh;
     Get(info, "ProductionYear", c.year); Get(info, "CurrentMileage", c.km);
     Get(info, "CurrentDirtValue", c.paint); Get(info, "CurrentRustValue", c.body);
-    GetBool(info, "CarplateCleaned", c.plate); c.type = BodyType(info); c.color = ColorName(info); c.state = PlateState(info);
+    GetBool(info, "CarplateCleaned", c.plate); GetBool(info, "IsSpecialVehicle", c.fresh); c.type = BodyType(info); c.color = ColorName(info); c.state = PlateState(info);
     Call s(info, "GetVehicleScore"); s.run(); c.rating = s.out<double>("Score");
     c.value = VehicleValue(info);
     double cap = TankCapacity(info), fuel = 0;

@@ -40,6 +40,7 @@ static const LangTable GERMAN = {
     {L"Lock all {0} ticked vehicles", L"Alle {0} markierten Fahrzeuge sperren"}, {L"Unlock all vehicles", L"Alle Fahrzeuge entsperren"}, {L"All vehicles are unlocked.", L"Alle Fahrzeuge sind entsperrt."},
     {L"{0} is locked. Nothing changes it until you unlock it.", L"{0} ist gesperrt. Nichts \u00E4ndert es, bis du es entsperrst."}, {L"{0} is unlocked.", L"{0} ist entsperrt."},
     {L"{0} vehicles are locked. Nothing changes them until you unlock them.", L"{0} Fahrzeuge sind gesperrt. Nichts \u00E4ndert sie, bis du sie entsperrst."},
+    {L"new vehicle", L"Neuwagen"},
     {L"Buying", L"Kauf"}, {L"Selling", L"Verkauf"}, {L"Also applies online. The customer agrees within the chosen range.", L"Gilt auch online. Der Kunde stimmt innerhalb des gew\u00E4hlten Spielraums zu."},
     // search and sales, 0.19.0
     {L"Search \u2026", L"Suchen \u2026"}, {L"{0} of {1} found", L"{0} von {1} gefunden"}, {L" (+ {0} hidden, not included)", L" (+ {0} ausgeblendet, nicht ber\u00FCcksichtigt)"}, {L"FOR SALE: {0} $", L"ZUM VERKAUF: {0} $"},
