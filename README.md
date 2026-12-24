@@ -16,7 +16,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 
 | Vehicles | |
 |---|---|
-| Vehicle table | Lists all your vehicles with condition, value, color, location and more; search, sort and tick many at once |
+| Vehicle table | Lists all your vehicles with condition, value, color, location and more; search, filter, sort and tick many at once |
 | Lock vehicles | Protects vehicles such as your own car from everything the buttons do |
 | Repair | Washes, polishes, repairs bodywork, parts, fluids and tires, up to 100 % |
 | Parts | Keeps the existing parts or installs stock, sport or race parts |
@@ -89,6 +89,8 @@ runs, but malware uses the same technique. The files are also not signed and har
   number, year, parts, location or status (`suv red front`). Ctrl+F jumps there, Esc clears it.
   Hidden vehicles keep their ticks for later, but the buttons leave them alone: **Ticked** always means
   the ticked vehicles you can see.
+- **Filter:** the list next to the search shows only editable, new, for sale, locked or other vehicles. It
+  works together with the search, and hidden ticks are left alone in the same way. The × button clears both.
 - **Tick:** Ctrl+click ticks or unticks a row, Shift+click does the same for all rows between the last
   click and this one. The check box in the header ticks every vehicle found that can be edited, without
   the tow vehicles.
@@ -120,7 +122,7 @@ runs, but malware uses the same technique. The files are also not signed and har
 
 Chooses which vehicles the buttons use: the ticked ones, all (without the tow vehicles, after a
 confirmation), or the current/last vehicle you used. **All** always means all vehicles, also those
-hidden by the search.
+hidden by the search or the filter.
 
 ### Repair
 

@@ -41,7 +41,7 @@ static HANDLE g_uiThread;
 static wchar_t g_logPath[MAX_PATH + 32], g_iniPath[MAX_PATH + 32];
 static game::Snapshot g_snap;
 static std::vector<int> g_rows;                               // vehicle of each table row; the search hides the others
-static std::set<std::wstring> g_hiddenTicks;                  // ticks of vehicles that the search hides; they come back with them, but nothing is done to them
+static std::set<std::wstring> g_hiddenTicks;                  // ticks of vehicles that the search or the filter hides; they come back with them, but nothing is done to them
 static HWND hSearch, hRange, hRangeLabel, hSaleHint, hFixed, hLeasing, hOnline, hWarranty, hSalePark, hSalePhotos, hPrice, hLimit, hLimitLabel, hLimitUnit, hBuying, hSelling;
 static HWND hBrand, hModel, hNewColor, hNewZone, hSpawnHint, hBrandLabel, hModelLabel, hNewColorLabel, hNewZoneLabel;
 // Vehicles for sale can be ticked too, but only for changing or removing their ads; everything else still leaves them alone.
@@ -83,7 +83,7 @@ static std::vector<game::TimedOffer> g_deals;
 static const wchar_t* DEAL_NAMES[game::DEALS] = {L"Dealer contract", L"B2B contract", L"Car fleet", L"Junkyard fleet", L"Pawn shop requests"};
 
 static const UINT WM_TRAINER_STOP = WM_APP + 0x3B0;
-enum { ID_SPAWN = 60, ID_BRAND, ID_MODEL, ID_NEWCOLOR, ID_NEWZONE, ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 3, ID_HOLD = ID_STEP + 6, ID_DEAL, ID_COLOR = ID_DEAL + 3 * game::DEALS, ID_PAINT, ID_TICKALL, ID_SCOPE, ID_SECTION = ID_SCOPE + 3, ID_RESET = ID_SECTION + 6, ID_SEARCH, ID_CLEAR, ID_SALE, ID_SALEOPT, ID_RANGE, ID_EDITAD, ID_OFFSALE, ID_LOADAD, ID_PRICE, ID_WORN, ID_LIMIT };   // ID_STEP: minus and plus of each number field; ID_DEAL: less, more and new for each offer
+enum { ID_SPAWN = 60, ID_BRAND, ID_MODEL, ID_NEWCOLOR, ID_NEWZONE, ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 3, ID_HOLD = ID_STEP + 6, ID_DEAL, ID_COLOR = ID_DEAL + 3 * game::DEALS, ID_PAINT, ID_TICKALL, ID_SCOPE, ID_SECTION = ID_SCOPE + 3, ID_RESET = ID_SECTION + 6, ID_SEARCH, ID_CLEAR, ID_SALE, ID_SALEOPT, ID_RANGE, ID_EDITAD, ID_OFFSALE, ID_LOADAD, ID_PRICE, ID_WORN, ID_LIMIT, ID_FILTER };   // ID_STEP: minus and plus of each number field; ID_DEAL: less, more and new for each offer
 enum { TM_STEP = 1, TM_AFTER, TM_POLL, TM_APPS };
 static const int COLUMNS = 19;
 
@@ -235,15 +235,31 @@ static void ShowTicks() {                                     // the check box i
     wchar_t old[256] = L""; GetWindowTextW(hCount, old, 256); if (t != old) SetWindowTextW(hCount, t.c_str());
     RedrawHeads();
 }
+// Filter next to the search field
+static HWND hFilter;
+static const wchar_t* const FILTERS[] = {L"All vehicles", L"Editable", L"New vehicles", L"For sale", L"Locked by you", L"Not editable right now", L"In the underground garage"};
+static bool Shown(const game::Car& c, int filter) {
+    bool sale = c.lock == game::L_FOR_SALE || c.offer > 0;
+    switch (filter) {
+    case 1: return c.lock == game::L_FREE;
+    case 2: return c.fresh;
+    case 3: return sale;
+    case 4: return c.lock == game::L_BY_USER;
+    case 5: return c.lock != game::L_FREE && c.lock != game::L_BY_USER && !sale;
+    case 6: return c.garage;
+    }
+    return true;
+}
 // Search: every word has to occur in one of the text columns.
 static std::wstring Lower(std::wstring s) { CharLowerBuffW(s.data(), (DWORD)s.size()); return s; }
 static void ApplySearch(const std::set<std::wstring>& keep) {
     wchar_t t[64] = L""; if (hSearch) GetWindowTextW(hSearch, t, 64);
     std::vector<std::wstring> words; { std::wstring s = Lower(t) + L" ", w; for (wchar_t c : s) if (c == L' ') { if (!w.empty()) words.push_back(w); w.clear(); } else w += c; }
+    int filter = hFilter ? (int)SendMessageW(hFilter, CB_GETCURSEL, 0, 0) : 0;
     g_rows.clear(); g_hiddenTicks.clear();
     for (size_t i = 0; i < g_snap.cars.size(); i++) {
-        const game::Car& c = g_snap.cars[i]; bool hit = true;
-        if (!words.empty()) {
+        const game::Car& c = g_snap.cars[i]; bool hit = Shown(c, filter);
+        if (hit && !words.empty()) {
             std::wstring cols[COLUMNS], text; RowText(c, cols); for (int k : {0, 1, 2, 3, 4, 5, 11, 17, 18}) text += cols[k] + L"\n"; text = Lower(text);
             for (auto& w : words) hit = hit && text.find(w) != text.npos;
         }
@@ -447,6 +463,9 @@ static void ApplyLanguage() {
     p = (int)SendMessageW(hRange, CB_GETCURSEL, 0, 0); SendMessageW(hRange, CB_RESETCONTENT, 0, 0);
     for (const wchar_t* t : {L"Blue range (great interest)", L"Green range (good interest)", L"Yellow range (moderate interest)", L"Red range (little interest)", L"Own price", L"Keep the price (when changing an ad)"}) SendMessageW(hRange, CB_ADDSTRING, 0, (LPARAM)T(t).c_str());
     SendMessageW(hRange, CB_SETCURSEL, p < 0 ? std::min(std::max(IniInt(L"SaleRange", 1), 0), 5) : p, 0);
+    p = (int)SendMessageW(hFilter, CB_GETCURSEL, 0, 0); SendMessageW(hFilter, CB_RESETCONTENT, 0, 0);
+    for (const wchar_t* t : FILTERS) SendMessageW(hFilter, CB_ADDSTRING, 0, (LPARAM)T(t).c_str());
+    SendMessageW(hFilter, CB_SETCURSEL, std::max(p, 0), 0);
     SendMessageW(hSearch, 0x1501 /* EM_SETCUEBANNER */, TRUE, (LPARAM)T(L"Search \u2026").c_str());
     SendMessageW(hLang, CB_RESETCONTENT, 0, 0);
     SendMessageW(hLang, CB_ADDSTRING, 0, (LPARAM)T(L"As in game").c_str());
@@ -897,9 +916,9 @@ static int Arrange(int cw, int tableH, bool apply) {
     {
         bool wide = iw >= S(1180); int th = wide ? S(50) : S(88);
         Card c{{M, y, cw - M, y + th + tableH}, th, {}};
-        Put(hListTitle, x0, y + S(14), S(130), S(24)); { int sw = std::min(S(260), iw / 3); Put(hCount, x0 + S(134), y + S(17), iw - S(134) - sw - S(60) - (wide ? S(326) : 0), S(20));
-          int lx = wide ? cw - x0 - sw - S(38) - S(310) : x0, ly = wide ? y : y + S(38);
-          Put(GetDlgItem(g_content, ID_WORN), lx, ly + S(10), S(176), S(30)); Put(hLimitLabel, lx + S(184), ly + S(17), S(42), S(20)); Put(hLimit, lx + S(228), ly + S(13), S(40), S(24)); Put(hLimitUnit, lx + S(272), ly + S(17), S(16), S(20)); Put(hSearch, cw - x0 - sw - S(38), y + S(13), sw, S(24)); Put(GetDlgItem(g_content, ID_CLEAR), cw - x0 - S(32), y + S(10), S(32), S(30)); }
+        Put(hListTitle, x0, y + S(14), S(130), S(24)); { int sw = std::min(S(260), iw / 3); Put(hCount, x0 + S(134), y + S(17), iw - S(134) - sw - S(60) - (wide ? S(326) + S(208) : 0), S(20));
+          int lx = wide ? cw - x0 - sw - S(38) - S(518) : x0, ly = wide ? y : y + S(38);
+          Put(GetDlgItem(g_content, ID_WORN), lx, ly + S(10), S(176), S(30)); Put(hLimitLabel, lx + S(184), ly + S(17), S(42), S(20)); Put(hLimit, lx + S(228), ly + S(13), S(40), S(24)); Put(hLimitUnit, lx + S(272), ly + S(17), S(16), S(20)); Put(hFilter, wide ? cw - x0 - sw - S(38) - S(208) : cw - x0 - S(200), ly + S(13), S(200), S(300)); Put(hSearch, cw - x0 - sw - S(38), y + S(13), sw, S(24)); Put(GetDlgItem(g_content, ID_CLEAR), cw - x0 - S(32), y + S(10), S(32), S(30)); }
         HDC dc = GetDC(g_content); int lh = Legend(dc, iw, false); ReleaseDC(g_content, dc);
         Put(hList, M + 1, y + th, cw - 2 * M - 2, std::max(tableH - lh - S(18), S(40))); Put(hLegend, x0, y + th + tableH - lh - S(8), iw, lh);
         cards.push_back(c); y += th + tableH + S(14);
@@ -1163,6 +1182,7 @@ static void CreateControls() {
     hCount = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, 0); g_muted.insert(hCount);
     hSearch = Ctl(L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP, ID_SEARCH, -1, WS_EX_CLIENTEDGE); SendMessageW(hSearch, EM_SETLIMITTEXT, 60, 0);
     Ctl(L"BUTTON", L"\u00D7", BS_OWNERDRAW | WS_TABSTOP, ID_CLEAR);
+    hFilter = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_FILTER);
     TCtl(L"BUTTON", L"Tick unrepaired", BS_OWNERDRAW | WS_TABSTOP, ID_WORN);
     hLimitLabel = TCtl(L"STATIC", L"below", SS_RIGHT, 0); hLimitUnit = Ctl(L"STATIC", L"%", SS_LEFT, 0);
     hLimit = Ctl(L"EDIT", std::to_wstring(std::min(std::max(IniInt(L"ConditionLimit", 100), 1), 100)).c_str(), ES_NUMBER | ES_CENTER | WS_TABSTOP, ID_LIMIT, -1, WS_EX_CLIENTEDGE); SendMessageW(hLimit, EM_SETLIMITTEXT, 3, 0);
@@ -1385,8 +1405,9 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             if (HIWORD(wp) == CBN_SELCHANGE) IniSet(L"SaleRange", std::to_wstring(SendMessageW(hRange, CB_GETCURSEL, 0, 0)));
             if (HIWORD(wp) == CBN_CLOSEUP || (HIWORD(wp) == CBN_SELCHANGE && !SendMessageW(hRange, CB_GETDROPPEDSTATE, 0, 0))) Layout();
             break;
+        case ID_FILTER: if (HIWORD(wp) == CBN_SELCHANGE) Fill(Checked()); break;
         case ID_SEARCH: if (HIWORD(wp) == EN_CHANGE) Fill(Checked()); break;
-        case ID_CLEAR: SetWindowTextW(hSearch, L""); SetFocus(hSearch); break;
+        case ID_CLEAR: SendMessageW(hFilter, CB_SETCURSEL, 0, 0); SetWindowTextW(hSearch, L""); Fill(Checked()); SetFocus(hSearch); break;
         case IDCANCEL: if (GetFocus() == hSearch) SetWindowTextW(hSearch, L""); break;
         case ID_TELEPORT: StartTeleport(); break;
         case ID_SPAWN: StartSpawn(); break;

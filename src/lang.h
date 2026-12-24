@@ -39,7 +39,8 @@ static const LangTable GERMAN = {
     {L"Lock all {0} ticked vehicles", L"Alle {0} markierten Fahrzeuge sperren"}, {L"Unlock all vehicles", L"Alle Fahrzeuge entsperren"}, {L"All vehicles are unlocked.", L"Alle Fahrzeuge sind entsperrt."},
     {L"{0} is locked. Nothing changes it until you unlock it.", L"{0} ist gesperrt. Nichts \u00E4ndert es, bis du es entsperrst."}, {L"{0} is unlocked.", L"{0} ist entsperrt."},
     {L"{0} vehicles are locked. Nothing changes them until you unlock them.", L"{0} Fahrzeuge sind gesperrt. Nichts \u00E4ndert sie, bis du sie entsperrst."},
-    {L"new vehicle", L"Neuwagen"}, {L"editable", L"bearbeitbar"}, {L"for sale", L"zum Verkauf"}, {L"locked by you", L"von dir gesperrt"}, {L"not editable right now", L"derzeit nicht bearbeitbar"},
+    {L"new vehicle", L"Neuwagen"}, {L"New vehicles", L"Neuwagen"}, {L"Editable", L"Bearbeitbar"}, {L"For sale", L"Zum Verkauf"}, {L"Locked by you", L"Von dir gesperrt"}, {L"Not editable right now", L"Derzeit nicht bearbeitbar"},
+    {L"In the underground garage", L"In der Tiefgarage"}, {L"editable", L"bearbeitbar"}, {L"for sale", L"zum Verkauf"}, {L"locked by you", L"von dir gesperrt"}, {L"not editable right now", L"derzeit nicht bearbeitbar"},
     {L"Right-click a vehicle to lock or unlock it", L"Rechtsklick auf ein Fahrzeug: sperren oder entsperren"},
     {L"Buying", L"Kauf"}, {L"Selling", L"Verkauf"}, {L"Also applies online. The customer agrees within the chosen range.", L"Gilt auch online. Der Kunde stimmt innerhalb des gew\u00E4hlten Spielraums zu."},
     // search and sales, 0.19.0
