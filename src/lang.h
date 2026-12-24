@@ -43,7 +43,7 @@ static const LangTable GERMAN = {
     {L"In the underground garage", L"In der Tiefgarage"}, {L"editable", L"bearbeitbar"}, {L"for sale", L"zum Verkauf"}, {L"locked by you", L"von dir gesperrt"}, {L"not editable right now", L"derzeit nicht bearbeitbar"},
     {L"Right-click a vehicle to lock or unlock it", L"Rechtsklick auf ein Fahrzeug: sperren oder entsperren"},
     {L"Sell to customers on site automatically", L"Vor Ort automatisch verkaufen"}, {L"Sell to online customers automatically", L"Online automatisch verkaufen"},
-    {L"Haggling:", L"Feilschen:"}, {L"Get the best price", L"Besten Preis aushandeln"}, {L"Accept the first offer", L"Erstes Angebot annehmen"}, {L"I negotiate myself", L"Ich verhandle selbst"},
+    {L"Haggling:", L"Feilschen:"}, {L"Get the best price", L"Besten Preis aushandeln"}, {L"Accept the first offer", L"Erstes Angebot annehmen"}, {L"I negotiate myself", L"Ich verhandle selbst"}, {L"Enforce the ad price", L"Inseratspreis durchsetzen"},
     {L"Sold are only ads with a fixed price and online offers at the full price. Everyone who wants to negotiate is left to you.", L"Verkauft wird nur bei Inseraten mit festem Preis und online zum vollen Preis. Wer verhandeln will, bleibt bei dir."}, {L"Sell from", L"Verkaufen ab"}, {L"% of the value", L"% des Fahrzeugwerts"}, {L"automatic sale", L"automatischer Verkauf"},
     {L"Customers who pay less are turned down. Locked vehicles are not sold; leasing requests are left to you.", L"Wer weniger zahlt, wird abgewiesen. Gesperrte Fahrzeuge werden nicht verkauft, Leasinganfragen bleiben bei dir."},
     {L"Load and unload delivery trucks at once", L"Lieferwagen sofort ein- und ausladen"},

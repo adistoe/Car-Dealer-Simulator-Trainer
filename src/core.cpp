@@ -481,9 +481,9 @@ static void ApplyLanguage() {
     for (const wchar_t* x : {L"", L"1.5", L"2", L"3", L"5", L"10"}) SendMessageW(hTalk, CB_ADDSTRING, 0, (LPARAM)(*x ? T(L"Range \u00D7 {0}", {x}) : T(L"As in game")).c_str());
     SendMessageW(hTalk, CB_ADDSTRING, 0, (LPARAM)T(L"Every price is accepted").c_str());
     SendMessageW(hTalk, CB_SETCURSEL, f, 0);
-    f = (int)SendMessageW(hHaggle, CB_GETCURSEL, 0, 0); if (f < 0) f = std::min(std::max(IniInt(L"SellHaggling", 0), 0), 2);
+    f = (int)SendMessageW(hHaggle, CB_GETCURSEL, 0, 0); if (f < 0) f = std::min(std::max(IniInt(L"SellHaggling", 0), 0), 3);
     SendMessageW(hHaggle, CB_RESETCONTENT, 0, 0);
-    for (const wchar_t* x : {L"Get the best price", L"Accept the first offer", L"I negotiate myself"}) SendMessageW(hHaggle, CB_ADDSTRING, 0, (LPARAM)T(x).c_str());
+    for (const wchar_t* x : {L"Get the best price", L"Accept the first offer", L"I negotiate myself", L"Enforce the ad price"}) SendMessageW(hHaggle, CB_ADDSTRING, 0, (LPARAM)T(x).c_str());
     SendMessageW(hHaggle, CB_SETCURSEL, f, 0); ShowSellHint();
     ShowBalance();
     g_result.clear();

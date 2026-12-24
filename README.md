@@ -208,6 +208,7 @@ vehicles cannot be spawned.
   - **Get the best price** makes the usual number of offers, each just below the customer's hidden limit.
     This follows the rules of the game and does not use the setting under **Negotiations**.
   - **Accept the first offer** sells without haggling.
+  - **Enforce the ad price** makes every customer pay the full price of the ad.
   - **I negotiate myself** leaves these customers to you. Online, only offers at the full price are
     accepted. On site, only ads with a fixed price are sold, because the game does not show the customer's
     offer before the talk has started.

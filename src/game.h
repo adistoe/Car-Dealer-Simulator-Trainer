@@ -1754,7 +1754,7 @@ static void AppsTick() {
 // all. In the last round they also accept anything less than 100 above their own offer. The mod uses the usual number of
 // offers and the functions behind the buttons, so every price stays within what the player could reach.
 struct Sale { std::wstring id, name; double price = 0, value = 0; bool online = false, sold = false; };
-enum { BEST_PRICE, FIRST_OFFER, BY_PLAYER };                                // who negotiates, and how
+enum { BEST_PRICE, FIRST_OFFER, BY_PLAYER, AD_PRICE };                                // who negotiates, and how
 struct SellIn { bool onsite = false, online = false; int haggling = BEST_PRICE, minimum = 100; std::set<std::wstring> locked; };   // minimum: percent of the vehicle value
 
 static void Haggle(double asked, double tolerance, double last, double& npc, int attempts, bool falling, const std::function<bool(int32_t, bool, double&)>& place) {
@@ -1808,6 +1808,7 @@ static bool SellOnSite(const World& w, Obj pc, Obj pawn, const SellIn& in, std::
             if (in.haggling == BEST_PRICE && att <= 5) Haggle(asked, tol, last, npc, att, true, [&](int32_t offer, bool, double& now) {
                 Call p(comp, "PlacePriceOfferSell"); p.in("Offer", offer).run(); return p.ok && Get(comp, "NpcOffer", now);
             });
+            if (in.haggling == AD_PRICE && asked > npc && Set(comp, "NpcOffer", std::floor(asked))) npc = std::floor(asked);
             s.price = npc; s.sold = npc >= 1 && npc >= s.value * in.minimum / 100 - 0.5;
             Log("on-site customer: asked %.0f, first offer %.0f, now %.0f", asked, first, npc);
             bool quiet = !MenuOpen(pc) && Set(comp, "NegotiationsSellWidgetNEW", none);   // the window is closed here instead of by the game
@@ -1840,7 +1841,8 @@ static bool SellOnline(const World& w, Obj pawn, const SellIn& in, std::vector<S
         int32_t *used = r.field<int32_t>(i, "NegotiationAttemptCount"), *most = r.field<int32_t>(i, "MaxNegotiationAttempts");
         if (!client || !asked || !tol || !used || !most) { failed.insert(key); Log("online customer: negotiation not readable, left to the player"); return true; }
         if (in.haggling == BY_PLAYER && *client < *asked - 0.5) continue;       // wants to negotiate
-        double npc = *client, first = npc, want = *asked; int left = std::max(0, *most - *used);
+        double npc = *client, first = npc, want = *asked; if (in.haggling == AD_PRICE && want > npc) *client = npc = std::floor(want);
+        int left = std::max(0, *most - *used);
         if (in.haggling == BEST_PRICE && left && left <= 5) Haggle(want, *tol, want, npc, left, false, [&](int32_t offer, bool end, double& now) {
             Call p(on, end ? "HandleBuyerLastResponseToOffer" : "HandleBuyerResponseToOffer");
             p.in("PlayerOffer", (double)offer).in("NegotationID", FString{key.c_str(), (int)key.size() + 1, (int)key.size() + 1}).run();
