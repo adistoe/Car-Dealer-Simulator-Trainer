@@ -1796,11 +1796,13 @@ static bool SellOnSite(const World& w, Obj pc, Obj pawn, const SellIn& in, std::
             Sale s; if (!MaySell(info, pawn, in, s.id)) continue;
             s.name = CarName(w, info, s.id); s.value = VehicleValue(info);
             Call v(pc, "GetViewTarget"); v.run(); Obj view = v.out<Obj>("ReturnValue");
-            failed = c; retry = GetTickCount64() + 60000; Call(c, "Interact").run();
+            failed = c; retry = GetTickCount64() + 60000; Call(c, "SetIsWaiting").in("Set", false).run();
+            Obj hud = nullptr, none = nullptr; Get(pc, "MyHUD", hud);         // without the HUD the window does not take over the input; otherwise the game would forget all pressed keys
+            Set(pc, "MyHUD", none); Call(c, "Interact").run(); Set(pc, "MyHUD", hud);
             double asked = 0, tol = 0, last = 0, npc = 0; int32_t att = 0;
             open = GetBool(c, "IsInNegotiation", busy) && busy && Get(comp, "NegotiationsSellWidgetNEW", wd) && Alive(wd);
             if (!open || !Get(comp, "StartingValue", asked) || !Get(comp, "TolerancePrice", tol) || !Get(comp, "LastPlayerOffer", last) || !Get(comp, "NpcOffer", npc) || !Get(comp, "PlayerAttempts", att)) {
-                Log("on-site customer: negotiation not readable, left to the player"); return true;
+                Log("on-site customer: negotiation not readable"); if (open) Call(comp, "ButtonRejectNew").run(); return true;
             }
             double first = npc;
             if (in.haggling == BEST_PRICE && att <= 5) Haggle(asked, tol, last, npc, att, true, [&](int32_t offer, bool, double& now) {
@@ -1808,7 +1810,12 @@ static bool SellOnSite(const World& w, Obj pc, Obj pawn, const SellIn& in, std::
             });
             s.price = npc; s.sold = npc >= 1 && npc >= s.value * in.minimum / 100 - 0.5;
             Log("on-site customer: asked %.0f, first offer %.0f, now %.0f", asked, first, npc);
+            bool quiet = !MenuOpen(pc) && Set(comp, "NegotiationsSellWidgetNEW", none);   // the window is closed here instead of by the game
             Call(comp, s.sold ? "ButtonAcceptNew" : "ButtonRejectNew").run();
+            if (quiet && Alive(wd)) {
+                Obj hints = nullptr; if (Get(wd, "HintsToHideWidget", hints) && Alive(hints)) Call(hints, "SetVisibility").in("InVisibility", (uint8_t)3).run();
+                Call(wd, "RemoveFromParent").run();
+            }
             Call v2(pc, "GetViewTarget"); v2.run();                           // the game always returns to the walking player
             if (view && Alive(view) && v2.out<Obj>("ReturnValue") != view) Call(pc, "SetViewTargetWithBlend").in("NewViewTarget", view).run();
             SaleDone(w, s, out); failed = nullptr; return true;
