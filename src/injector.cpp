@@ -10,7 +10,7 @@ static const wchar_t* GAME = L"CarDealerSimulator-Win64-Shipping.exe";
 static const wchar_t* LOADER_DLL = L"CDTrainerLoader.dll";
 static const wchar_t* CORE_DLL = L"CDTrainerCore.dll";
 
-static int Msg(const wchar_t* t, UINT icon) { MessageBoxW(nullptr, t, L"Car Dealer Trainer", icon | MB_TOPMOST); return 1; }
+static int Msg(const wchar_t* t, UINT icon) { MessageBoxW(nullptr, t, L"Car Dealer Simulator Trainer", icon | MB_TOPMOST); return 1; }
 
 static DWORD FindGame() {
     HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);

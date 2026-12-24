@@ -8,7 +8,6 @@ typedef std::map<std::wstring, std::wstring> LangTable;
 
 static const LangTable GERMAN = {
     // window
-    {L"Car Dealer Simulator \u2013 Vehicle Trainer", L"Car Dealer Simulator \u2013 Fahrzeug-Trainer"},
     {L"Vehicle", L"Fahrzeug"}, {L"Year", L"Baujahr"}, {L"Distance", L"Entfernung"}, {L"Condition", L"Zustand"}, {L"Paint", L"Lack"},
     {L"Body", L"Karosserie"}, {L"Technical", L"Technik"}, {L"Parts", L"Teile"}, {L"Plates", L"Kennz."}, {L"km", L"km"}, {L"Value", L"Wert"},
     {L"Game rating", L"Spielwertung"}, {L"Photos", L"Fotos"}, {L"Status", L"Status"},

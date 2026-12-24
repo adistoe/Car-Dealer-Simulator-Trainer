@@ -76,7 +76,7 @@ static void LoadCore() {
     swprintf(g_corePath, MAX_PATH, L"%ls\\core_%lu_%lu.dll", tmpDir, GetCurrentProcessId(), GetTickCount());
     if (!CopyFileW(src, g_corePath, FALSE)) {
         MessageBoxW(nullptr, L"CDTrainerCore.dll was not found or is locked.\nIt must be in the same folder as CDTrainer.exe.",
-                    L"Car Dealer Trainer", MB_ICONERROR | MB_TOPMOST);
+                    L"Car Dealer Simulator Trainer", MB_ICONERROR | MB_TOPMOST);
         return;
     }
     g_core = LoadLibraryW(g_corePath);
@@ -85,7 +85,7 @@ static void LoadCore() {
         if (g_core) { FreeLibrary(g_core); g_core = nullptr; }
         DeleteFileW(g_corePath);
         MessageBoxW(nullptr, L"The mod could not be started (see CDTrainer.log; an antivirus program may also block it).",
-                    L"Car Dealer Trainer", MB_ICONERROR | MB_TOPMOST);
+                    L"Car Dealer Simulator Trainer", MB_ICONERROR | MB_TOPMOST);
     }
 }
 
@@ -106,7 +106,7 @@ static DWORD WINAPI LoaderThread(LPVOID) {
     FindCtx c{};
     for (int i = 0; i < 600 && !c.best; i++) { EnumWindows(FindGameWnd, (LPARAM)&c); if (!c.best) Sleep(100); }
     if (!c.best) {
-        MessageBoxW(nullptr, L"The game window was not found.", L"Car Dealer Trainer", MB_ICONERROR | MB_TOPMOST);
+        MessageBoxW(nullptr, L"The game window was not found.", L"Car Dealer Simulator Trainer", MB_ICONERROR | MB_TOPMOST);
         return 0;
     }
     g_api.gameWnd = c.best;

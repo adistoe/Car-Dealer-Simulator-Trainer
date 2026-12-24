@@ -429,7 +429,7 @@ static void ApplyLanguage() {
     if (sel > 0) code = LANGS[sel - 1].code;
     else RunOnMain([&] { code = game::GameLanguage(); }, 5000);
     SelectLanguage(code);
-    SetWindowTextW(g_wnd, (T(L"Car Dealer Simulator \u2013 Vehicle Trainer") + L" (" + VERSION + L")").c_str());
+    SetWindowTextW(g_wnd, (std::wstring(L"Car Dealer Simulator Trainer (") + VERSION + L")").c_str());
     for (auto& t : g_texts) SetWindowTextW(t.first, T(t.second).c_str());
     SetHeaders();
     RedrawWindow(hList, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
@@ -767,7 +767,7 @@ static void ShowBalance() {
 static void ChangeBalance() {
     wchar_t t[32] = L""; GetWindowTextW(hMoney, t, 32); double v = _wtof(t);
     if (!*t || v > 999999999) { Status(T(L"Enter an amount between 0 and 999'999'999.")); return; }
-    if (MessageBoxW(g_wnd, T(L"Change the balance from {0} to {1}?", {g_balance < 0 ? L"?" : Num(g_balance), Num(v)}).c_str(), L"Car Dealer Trainer", MB_YESNO | MB_ICONQUESTION) != IDYES) return;
+    if (MessageBoxW(g_wnd, T(L"Change the balance from {0} to {1}?", {g_balance < 0 ? L"?" : Num(g_balance), Num(v)}).c_str(), L"Car Dealer Simulator Trainer", MB_YESNO | MB_ICONQUESTION) != IDYES) return;
     std::string err; bool ok = false;
     if (!RunOnMain([&] { ok = game::SetMoney(v, err); })) { Status(T(L"The game is not responding right now (loading?). Try again in a moment.")); return; }
     Status(ok ? T(L"The balance is now {0}.", {Num(v)}) : T(game::W(err)));
@@ -784,7 +784,7 @@ static void ShowDeals() {
 }
 static void ChangeDeal(int k, int what) {
     if (!what && k < (int)g_deals.size() && g_deals[k].open && !g_deals[k].busy &&
-        MessageBoxW(g_wnd, T(L"{0}: replace the open offer with a new one now?", {T(DEAL_NAMES[k])}).c_str(), L"Car Dealer Trainer", MB_YESNO | MB_ICONQUESTION) != IDYES) return;
+        MessageBoxW(g_wnd, T(L"{0}: replace the open offer with a new one now?", {T(DEAL_NAMES[k])}).c_str(), L"Car Dealer Simulator Trainer", MB_YESNO | MB_ICONQUESTION) != IDYES) return;
     std::string err; bool ok = false; std::vector<game::TimedOffer> d;
     if (!RunOnMain([&] { ok = game::ChangeDeal(k, what, err); game::World w; std::string e; if (game::FindWorld(w, e)) game::DealTick(w, false, d); })) { Status(T(L"The game is not responding right now (loading?). Try again in a moment.")); return; }
     if (!d.empty()) { g_deals = d; ShowDeals(); }
@@ -836,7 +836,7 @@ static void Poll() {
 static void RunDiagnostics() {
     std::wstring p = std::wstring(g_api->dir) + L"CDTrainer-Diagnostics.txt";
     FILE* f = _wfopen(p.c_str(), L"w"); if (!f) { Status(T(L"The diagnostics file cannot be written.")); return; }
-    fprintf(f, "Car Dealer Trainer %ls\n", VERSION);
+    fprintf(f, "Car Dealer Simulator Trainer %ls\n", VERSION);
     bool ok = RunOnMain([&] { game::Diagnose(f); }, 30000);
     fclose(f);
     Status(T(ok ? L"Diagnostics saved: CDTrainer-Diagnostics.txt (in the trainer folder)" : L"The game is not responding right now (loading?). Try again in a moment."));
@@ -866,7 +866,7 @@ static int Arrange(int cw, int tableH, bool apply) {
     const int M = S(16), P = S(20), x0 = M + P, iw = std::max(cw - 2 * x0, S(600)), top = apply ? -g_scroll : 0;
     int y = top;
     // Title bar
-    Put(hTitle, M + S(2), y + S(12), S(240), S(32)); Put(hSub, M + S(3), y + S(44), S(240), S(18));
+    Put(hTitle, M + S(2), y + S(12), S(340), S(32)); Put(hSub, M + S(3), y + S(44), S(240), S(18));
     int bx = cw - M;
     bx -= S(116); Put(GetDlgItem(g_content, ID_RELOAD), bx, y + S(20), S(116), S(34));
     bx -= S(124); Put(GetDlgItem(g_content, ID_DIAG), bx, y + S(20), S(116), S(34));
@@ -1130,8 +1130,8 @@ static HWND Pill(const wchar_t* text, int id, int sec) { return TCtl(L"BUTTON", 
 
 static void CreateControls() {
     // Title bar
-    hTitle = Ctl(L"STATIC", L"Car Dealer Trainer", SS_LEFT | SS_NOPREFIX, 0); SendMessageW(hTitle, WM_SETFONT, (WPARAM)g_fontTitle, TRUE); g_onBg.insert(hTitle);
-    hSub = Ctl(L"STATIC", (std::wstring(L"Car Dealer Simulator \u00B7 ") + VERSION).c_str(), SS_LEFT | SS_NOPREFIX, 0); g_onBg.insert(hSub); g_muted.insert(hSub);
+    hTitle = Ctl(L"STATIC", L"Car Dealer Simulator Trainer", SS_LEFT | SS_NOPREFIX, 0); SendMessageW(hTitle, WM_SETFONT, (WPARAM)g_fontTitle, TRUE); g_onBg.insert(hTitle);
+    hSub = Ctl(L"STATIC", VERSION, SS_LEFT | SS_NOPREFIX, 0); g_onBg.insert(hSub); g_muted.insert(hSub);
     hLangLabel = TCtl(L"STATIC", L"Language:", SS_RIGHT, 0); g_onBg.insert(hLangLabel);
     hLang = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_LANG);
     g_onBg.insert(TCtl(L"BUTTON", L"Reset all", BS_OWNERDRAW | WS_TABSTOP, ID_RESET));
@@ -1296,7 +1296,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     case WM_SIZE: Layout(); return 0;
     case WM_GETMINMAXINFO: {
         MINMAXINFO* mm = (MINMAXINFO*)lp; MONITORINFO mi{}; mi.cbSize = sizeof(mi);
-        int w = S(880), ht = S(520);
+        int w = S(970), ht = S(520);
         if (GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mi)) { w = std::min(w, (int)(mi.rcWork.right - mi.rcWork.left)); ht = std::min(ht, (int)(mi.rcWork.bottom - mi.rcWork.top)); }
         mm->ptMinTrackSize = {w, ht}; return 0;
     }
@@ -1483,7 +1483,7 @@ static DWORD WINAPI UiThread(LPVOID ready) {
             g_api->winY = std::max((int)w.top, std::min((int)g_api->winY, (int)w.bottom - ch));
         }
     }
-    HWND w = CreateWindowExW(0, L"CDTrainerWnd", L"Car Dealer Trainer", st, g_api->winX, g_api->winY, cw, ch, nullptr, nullptr, g_self, nullptr);
+    HWND w = CreateWindowExW(0, L"CDTrainerWnd", L"Car Dealer Simulator Trainer", st, g_api->winX, g_api->winY, cw, ch, nullptr, nullptr, g_self, nullptr);
     ShowWindow(w, SW_SHOW); SetForegroundWindow(w);
     SetEvent((HANDLE)ready);
     MSG m;
