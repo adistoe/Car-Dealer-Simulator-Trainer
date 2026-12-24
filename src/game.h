@@ -828,6 +828,51 @@ static bool VehiclesClear(const World& w, FVector center, FVector half, double y
     bool hit = c.outBool("ReturnValue"); err = c.ok ? "Another vehicle is in the way" : c.err; return c.ok && !hit;
 }
 
+// Next to the player, with the driver's door in front of him. veh: the vehicle to be placed, or nullptr if it does not exist yet
+static bool FindNearPlayer(const World& w, Obj pawn, Obj veh, bool heavy, FVector& to, double& yaw, std::string& err) {
+    auto fail = [&](const char* e) { err = e; return false; }; double z = 0;
+    if (IsAName(pawn, "BP_VehicleBase_C")) return fail("Get out of your vehicle first");
+    FVector me; FRotator look; if (!Location(pawn, me) || !Rotation(pawn, look)) return fail("Player not found");
+    // Position of the driver's door relative to the vehicle: x forward, y right
+    double lx = 20, ly = -95; Obj door = nullptr;
+    if (veh && Get(veh, "DoorBox", door) && Alive(door)) {
+        Call d(door, "K2_GetComponentLocation"); d.run(); FVector p = d.out<FVector>("ReturnValue"), v; FRotator vr;
+        if (d.ok && Location(veh, v) && Rotation(veh, vr)) {
+            double c = std::cos(vr.yaw * RAD), s = std::sin(vr.yaw * RAD), dx = p.x - v.x, dy = p.y - v.y, x = dx * c + dy * s, y = -dx * s + dy * c;
+            if (std::fabs(y) > 50 && std::fabs(y) < 250 && std::fabs(x) < 300) { lx = x; ly = y; }
+        }
+    }
+    yaw = look.yaw + (ly < 0 ? -90 : 90);                                // the door side faces the player
+    double c = std::cos(yaw * RAD), s = std::sin(yaw * RAD), gap = 110;
+    to.x = me.x + std::cos(look.yaw * RAD) * gap - lx * c + ly * s;
+    to.y = me.y + std::sin(look.yaw * RAD) * gap - lx * s - ly * c;
+    to.z = me.z;
+    if (!GroundBelow(w, to, 150, 500, z)) return fail("Not enough space here");
+    to.z = z;
+    std::vector<Obj> ignore{pawn}; if (veh) ignore.push_back(veh);
+    if (!SpaceFree(w, {to.x, to.y, z + 110}, {heavy ? 450.0 : 240.0, heavy ? 130.0 : 95.0, 50}, yaw, ignore)) return fail("Not enough space here");
+    to.z += 5;
+    return true;
+}
+// The next free space of a parking area
+static bool FindSpace(const World& w, int zone, Obj veh, bool heavy, FVector& to, double& yaw, std::string& err) {
+    auto fail = [&](const char* e) { err = e; return false; }; double z = 0;
+    g_track.step(0);
+    const Slot* best = nullptr; bool any = false, loaded = false, known = false; auto slots = FindSlots(w, veh);
+    for (auto& s : slots) {
+        known |= s.type == zone;
+        if (s.type != zone || s.taken || (heavy && !s.heavy)) continue;
+        any = true;
+        if (!GroundBelow(w, s.pos, 100, 250, z)) continue;
+        loaded = true;
+        if (SlotClear(s.obj)) { best = &s; break; }
+    }
+    if (!best) return fail(!known || (any && !loaded) ? "This parking area is not loaded right now. Go closer to it." : "No free space in this area");
+    to = best->pos; yaw = best->yaw + 90;                                // same orientation the game uses
+    Log("  parking space %s", best->id.c_str());
+    return true;
+}
+
 static Result Teleport(const std::wstring& id, int zone) {
     Result r; World w; Info inf{}; r.kind = Result::FAILED;
     if (!FindWorld(w, r.err)) return r;
@@ -881,27 +926,7 @@ static Result Teleport(const std::wstring& id, int zone) {
     if (veh && !loaded) if (const char* why = MoveObstacle(veh, pawn, zone != PLACE_GARAGE && zone != PLACE_TRANSPORTER)) return fail(why);
     if (place) {
     } else if (zone == ZONE_POSITION) {
-        if (IsAName(pawn, "BP_VehicleBase_C")) return fail("Get out of your vehicle first");
-        FVector me; FRotator look; if (!Location(pawn, me) || !Rotation(pawn, look)) return fail("Player not found");
-        // Position of the driver's door relative to the vehicle: x forward, y right
-        double lx = 20, ly = -95; Obj door = nullptr;
-        if (veh && Get(veh, "DoorBox", door) && Alive(door)) {
-            Call d(door, "K2_GetComponentLocation"); d.run(); FVector p = d.out<FVector>("ReturnValue"), v; FRotator vr;
-            if (d.ok && Location(veh, v) && Rotation(veh, vr)) {
-                double c = std::cos(vr.yaw * RAD), s = std::sin(vr.yaw * RAD), dx = p.x - v.x, dy = p.y - v.y, x = dx * c + dy * s, y = -dx * s + dy * c;
-                if (std::fabs(y) > 50 && std::fabs(y) < 250 && std::fabs(x) < 300) { lx = x; ly = y; }
-            }
-        }
-        yaw = look.yaw + (ly < 0 ? -90 : 90);                                // the door side faces the player
-        double c = std::cos(yaw * RAD), s = std::sin(yaw * RAD), gap = 110;
-        to.x = me.x + std::cos(look.yaw * RAD) * gap - lx * c + ly * s;
-        to.y = me.y + std::sin(look.yaw * RAD) * gap - lx * s - ly * c;
-        to.z = me.z;
-        if (!GroundBelow(w, to, 150, 500, z)) return fail("Not enough space here");
-        to.z = z;
-        std::vector<Obj> ignore{pawn}; if (veh) ignore.push_back(veh);
-        if (!SpaceFree(w, {to.x, to.y, z + 110}, {heavy ? 450.0 : 240.0, heavy ? 130.0 : 95.0, 50}, yaw, ignore)) return fail("Not enough space here");
-        to.z += 5;
+        std::string e; if (!FindNearPlayer(w, pawn, veh, heavy, to, yaw, e)) return fail(e.c_str());
     } else if (zone == PLACE_GARAGE) {
         if (IsServiceVehicle(id, veh)) return fail("Tow vehicles cannot go into the garage");
         if (!w.garage || !Alive(veh)) return fail("The underground garage is not available");
@@ -940,19 +965,7 @@ static Result Teleport(const std::wstring& id, int zone) {
         if (!c.outBool("Success") || !OnTruck(truck, veh)) return fail("The game did not load the vehicle");
         r.kind = Result::DONE; Log("  loaded onto the transporter"); return r;
     } else {
-        g_track.step(0);
-        const Slot* best = nullptr; bool any = false, loaded = false, known = false; auto slots = FindSlots(w, veh);
-        for (auto& s : slots) {
-            known |= s.type == zone;
-            if (s.type != zone || s.taken || (heavy && !s.heavy)) continue;
-            any = true;
-            if (!GroundBelow(w, s.pos, 100, 250, z)) continue;
-            loaded = true;
-            if (SlotClear(s.obj)) { best = &s; break; }
-        }
-        if (!best) return fail(!known || (any && !loaded) ? "This parking area is not loaded right now. Go closer to it." : "No free space in this area");
-        to = best->pos; yaw = best->yaw + 90;                                // same orientation the game uses
-        Log("  parking space %s", best->id.c_str());
+        std::string e; if (!FindSpace(w, zone, veh, heavy, to, yaw, e)) return fail(e.c_str());
     }
     if (inf.garage) {
         Call c(w.gameMode, "SpawnCarFromUndergroundGarage");
