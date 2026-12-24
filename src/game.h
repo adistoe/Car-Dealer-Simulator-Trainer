@@ -14,10 +14,10 @@ enum PartsMode { PARTS_KEEP = 0, PARTS_STOCK = 1, PARTS_SPORT = 2, PARTS_RACE = 
 struct Options { bool wash = true, body = true, repair = true, plates = true, fuel = true, mileage = false; int parts = PARTS_KEEP; };
 
 // Reason why a vehicle must not be touched
-enum Lock { L_FREE, L_UNKNOWN, L_FOR_SALE, L_NOT_OWNED, L_CUSTOMER, L_IN_USE, L_NOT_ON_MAP, L_AUTOMATED };
+enum Lock { L_FREE, L_UNKNOWN, L_FOR_SALE, L_NOT_OWNED, L_CUSTOMER, L_IN_USE, L_NOT_ON_MAP, L_AUTOMATED, L_BY_USER };   // L_BY_USER is set by the window
 static const char* LockText(Lock l) {
     static const char* t[] = {"ready", "locked: status not readable", "FOR SALE - locked", "not owned by you", "customer vehicle - locked",
-                              "in use (lift, workshop ...)", "not on the map", "automation active - locked"};
+                              "in use (lift, workshop ...)", "not on the map", "automation active - locked", "locked by you (right-click to unlock)"};
     return t[l];
 }
 

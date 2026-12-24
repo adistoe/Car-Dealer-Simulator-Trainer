@@ -36,6 +36,10 @@ static const LangTable GERMAN = {
     {L"{0} was created, but not finished: ", L"{0} wurde erstellt, aber nicht fertig eingerichtet: "}, {L"{0} was created, but the game is not responding right now.", L"{0} wurde erstellt, aber das Spiel reagiert gerade nicht."},
     {L"The vehicle is already there. It is only being finished \u2026", L"Das Fahrzeug ist schon da. Es wird nur noch fertig eingerichtet \u2026"},
     {L"Choose a model and a color", L"W\u00E4hle ein Modell und eine Farbe"}, {L"The game did not create the vehicle", L"Das Spiel hat das Fahrzeug nicht erstellt"}, {L"The game created another model", L"Das Spiel hat ein anderes Modell erstellt"},
+    {L"locked by you (right-click to unlock)", L"von dir gesperrt (Rechtsklick zum Entsperren)"}, {L"Lock {0}", L"{0} sperren"}, {L"Unlock {0}", L"{0} entsperren"},
+    {L"Lock all {0} ticked vehicles", L"Alle {0} markierten Fahrzeuge sperren"}, {L"Unlock all vehicles", L"Alle Fahrzeuge entsperren"}, {L"All vehicles are unlocked.", L"Alle Fahrzeuge sind entsperrt."},
+    {L"{0} is locked. Nothing changes it until you unlock it.", L"{0} ist gesperrt. Nichts \u00E4ndert es, bis du es entsperrst."}, {L"{0} is unlocked.", L"{0} ist entsperrt."},
+    {L"{0} vehicles are locked. Nothing changes them until you unlock them.", L"{0} Fahrzeuge sind gesperrt. Nichts \u00E4ndert sie, bis du sie entsperrst."},
     {L"Buying", L"Kauf"}, {L"Selling", L"Verkauf"}, {L"Also applies online. The customer agrees within the chosen range.", L"Gilt auch online. Der Kunde stimmt innerhalb des gew\u00E4hlten Spielraums zu."},
     // search and sales, 0.19.0
     {L"Search \u2026", L"Suchen \u2026"}, {L"{0} of {1} found", L"{0} von {1} gefunden"}, {L" (+ {0} hidden, not included)", L" (+ {0} ausgeblendet, nicht ber\u00FCcksichtigt)"}, {L"FOR SALE: {0} $", L"ZUM VERKAUF: {0} $"},

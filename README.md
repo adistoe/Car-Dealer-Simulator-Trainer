@@ -17,6 +17,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Vehicles | |
 |---|---|
 | Vehicle table | Lists all your vehicles with condition, value, color, location and more; search, sort and tick many at once |
+| Lock vehicles | Protects vehicles such as your own car from everything the buttons do |
 | Repair | Washes, polishes, repairs bodywork, parts, fluids and tires, up to 100 % |
 | Parts | Keeps the existing parts or installs stock, sport or race parts |
 | Tank, plates, mileage | Fills the tank, replaces the license plates, sets the mileage to 0 |
@@ -93,6 +94,10 @@ runs, but malware uses the same technique. The files are also not signed and har
   the tow vehicles.
 - **Tick unrepaired:** ticks all vehicles in the list whose condition is below the percentage next to
   it; 100 means everything that is not perfect.
+- **Lock:** right-click a vehicle and choose **Lock**, for example for your own car or the one you use with
+  the trailer. A locked vehicle (orange) cannot be ticked, does not count as part of **All** and is not
+  changed by any button until you unlock it the same way. If the row is ticked, all ticked vehicles can be
+  locked at once. The extras for driving, such as endless fuel, still work in it.
 - **Vehicles for sale** (blue) can be ticked too, but only for changing or removing their ads. The
   check box in the header ticks them only if the list shows nothing else to tick.
 

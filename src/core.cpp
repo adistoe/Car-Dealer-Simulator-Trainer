@@ -119,6 +119,17 @@ static void SetPending(const std::wstring& id, int flags) {
     if (flags) g_pending[id] = {flags, 0}; else g_pending.erase(id);
     WritePrivateProfileStringW(L"FinishAfterGarage", id.c_str(), flags ? std::to_wstring(flags).c_str() : nullptr, g_iniPath);
 }
+// Vehicles the user has locked: nothing in this window changes or ticks them.
+static std::set<std::wstring> g_own;
+static void LoadOwn() {
+    std::vector<wchar_t> b(65536); GetPrivateProfileStringW(L"LockedVehicles", nullptr, L"", b.data(), (DWORD)b.size(), g_iniPath);
+    for (wchar_t* k = b.data(); *k; k += wcslen(k) + 1) g_own.insert(k);
+}
+static void SetOwn(const std::wstring& id, bool on) {
+    if (on) g_own.insert(id); else g_own.erase(id);
+    WritePrivateProfileStringW(L"LockedVehicles", id.c_str(), on ? L"1" : nullptr, g_iniPath);
+}
+static void MarkOwn(std::vector<game::Car>& cars) { for (auto& c : cars) if (g_own.count(c.id)) c.lock = game::L_BY_USER; }
 static void LoadPending() {
     std::vector<wchar_t> b(32768); GetPrivateProfileStringW(L"FinishAfterGarage", nullptr, L"", b.data(), (DWORD)b.size(), g_iniPath);
     for (wchar_t* k = b.data(); *k; k += wcslen(k) + 1) { int f = (int)GetPrivateProfileIntW(L"FinishAfterGarage", k, 0, g_iniPath); if (f) g_pending[k] = {f, 0}; }
@@ -193,6 +204,7 @@ static std::wstring PlaceName(const game::Car& c) {           // empty if the ve
 static std::wstring StateText(const game::Car& c) {
     if (c.lock == game::L_IN_USE && c.place >= 0) return T(L"in use");
     if (c.lock == game::L_FOR_SALE && c.offer > 0) return T(L"FOR SALE: {0} $", {Num(c.offer)});
+    if (c.lock == game::L_BY_USER && c.offer > 0) return T(L"FOR SALE: {0} $", {Num(c.offer)}) + L", " + T(game::W(game::LockText(c.lock)));
     if (c.lock != game::L_FREE) return T(game::W(game::LockText(c.lock)));
     auto res = g_result.find(c.id);
     if (res != g_result.end()) return res->second;
@@ -237,7 +249,7 @@ static void ApplySearch(const std::set<std::wstring>& keep) {
     }
 }
 static void Fill(const std::set<std::wstring>& keep) {
-    g_filling = true; ApplySearch(keep);
+    g_filling = true; ApplySearch(keep); bool recolor = false;
     int n = (int)g_rows.size(), have = ListView_GetItemCount(hList);
     while (have > n) ListView_DeleteItem(hList, --have);
     for (int i = 0; i < n; i++) {
@@ -249,10 +261,11 @@ static void Fill(const std::set<std::wstring>& keep) {
         }
         BOOL on = Tickable(c) && keep.count(c.id);
         if (!!ListView_GetCheckState(hList, i) != !!on) ListView_SetCheckState(hList, i, on);
-        LPARAM lock = c.lock != game::L_FREE; LVITEMW it{}; it.mask = LVIF_PARAM; it.iItem = i; ListView_GetItem(hList, &it);
-        if (it.lParam != lock) { it.lParam = lock; ListView_SetItem(hList, &it); ListView_RedrawItems(hList, i, i); }
+        LPARAM lock = c.lock; LVITEMW it{}; it.mask = LVIF_PARAM; it.iItem = i; ListView_GetItem(hList, &it);
+        if (it.lParam != lock) { it.lParam = lock; ListView_SetItem(hList, &it); recolor = true; }
     }
-    g_filling = false; ShowTicks();
+    g_filling = false; if (recolor) InvalidateRect(hList, nullptr, FALSE);
+    ShowTicks();
 }
 // Sorting by a column title: first click ascending, second descending, third back to the usual order (free vehicles first, nearest on top)
 static int g_sort = -1; static bool g_sortDown;
@@ -318,7 +331,7 @@ static bool Refresh(bool quiet = false) {
     std::set<std::wstring> keep = Checked();
     game::Snapshot s;
     if (!RunOnMain([&] { s = game::TakeSnapshot(); })) { Status(T(L"The game is not responding right now (loading?). Try again in a moment.")); return false; }
-    SortTable(s.cars); g_snap = s; g_live = GetTickCount();
+    MarkOwn(s.cars); SortTable(s.cars); g_snap = s; g_live = GetTickCount();
     Fill(keep); FillZones(); ShowCurrent();
     if (!s.err.empty()) { Log("%s", s.err.c_str()); Status(T(game::W(s.err))); return false; }
     int free = 0, garage = 0;
@@ -331,7 +344,7 @@ static bool Refresh(bool quiet = false) {
 // New data from the running game. The order stays as it is while the mouse is over the list.
 static void LiveUpdate(game::Snapshot& s) {
     if (!s.err.empty()) return;
-    std::set<std::wstring> keep = Checked();
+    MarkOwn(s.cars); std::set<std::wstring> keep = Checked();
     if (g_resultAt && GetTickCount() - g_resultAt > 60000) { g_result.clear(); g_resultAt = 0; }
     POINT p; RECT r; GetCursorPos(&p); GetWindowRect(hList, &r);
     if (PtInRect(&r, p) && GetForegroundWindow() == g_wnd) {
@@ -387,6 +400,24 @@ static LRESULT CALLBACK ListProc(HWND h, UINT m, WPARAM wp, LPARAM lp, UINT_PTR 
     g_filling = false; ShowTicks();
     if (!shift) { g_anchor = car; g_anchorOn = on; }
     return 0;
+}
+
+// Right-click on a vehicle: lock or unlock it, or all ticked ones
+static void LockMenu(int row) {
+    if (g_busy || row < 0 || row >= (int)g_rows.size()) return;
+    game::Car car = g_snap.cars[g_rows[row]]; std::set<std::wstring> ticked = Chosen(); bool own = g_own.count(car.id);
+    HMENU m = CreatePopupMenu(); POINT p; GetCursorPos(&p);
+    AppendMenuW(m, MF_STRING, 1, T(own ? L"Unlock {0}" : L"Lock {0}", {car.name}).c_str());
+    if (ticked.size() > 1 && ticked.count(car.id)) AppendMenuW(m, MF_STRING, 2, T(L"Lock all {0} ticked vehicles", {std::to_wstring(ticked.size())}).c_str());
+    if (g_own.size() > 1 && own) AppendMenuW(m, MF_STRING, 3, T(L"Unlock all vehicles").c_str());
+    SetForegroundWindow(g_wnd); int a = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, g_wnd, nullptr); DestroyMenu(m);
+    if (!a || g_busy) return;
+    if (a == 1) SetOwn(car.id, !own);
+    if (a == 2) for (auto& id : ticked) SetOwn(id, true);
+    if (a == 3) { std::set<std::wstring> all = g_own; for (auto& c : g_snap.cars) if (all.count(c.id)) SetOwn(c.id, false); }   // only those of this save
+    ListView_SetItemState(hList, -1, 0, LVIS_SELECTED); Refresh(true);   // the selection would hide the color
+    Status(a == 3 ? T(L"All vehicles are unlocked.") : a == 2 ? T(L"{0} vehicles are locked. Nothing changes them until you unlock them.", {std::to_wstring(ticked.size())})
+           : T(own ? L"{0} is unlocked." : L"{0} is locked. Nothing changes it until you unlock it.", {car.name}));
 }
 
 static void ShowBalance();
@@ -788,7 +819,7 @@ static void Poll() {
     for (auto& id : r.onMap) {
         Pending& p = g_pending[id];
         if (!p.seen) { p.seen = now | 1; continue; }
-        if (now - p.seen < 10000) continue;                    // let the game finish restoring the vehicle first
+        if (now - p.seen < 10000 || g_own.count(id)) continue;                    // let the game finish restoring the vehicle first
         game::Options o; o.wash = p.flags & 1; o.body = p.flags & 2; o.repair = p.flags & 4; o.plates = o.fuel = false;
         game::Result res;
         Log("after garage [%s]", game::A(id).c_str());
@@ -1296,13 +1327,15 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                 Status(T(L"This vehicle is not touched: ") + StateText(g_snap.cars[g_rows[v->iItem]])); return TRUE; }
         }
         if (n->code == LVN_ITEMCHANGED && !g_filling && (((NMLISTVIEW*)lp)->uChanged & LVIF_STATE)) ShowTicks();
+        if (n->code == NM_RCLICK) { LockMenu((int)((NMITEMACTIVATE*)lp)->iItem); return 0; }
         if (n->code == LVN_COLUMNCLICK) { if (!g_busy) SortBy(((NMLISTVIEW*)lp)->iSubItem); return 0; }
         if (n->code == NM_CUSTOMDRAW) {
             NMLVCUSTOMDRAW* d = (NMLVCUSTOMDRAW*)lp;
             if (d->nmcd.dwDrawStage == CDDS_PREPAINT) return CDRF_NOTIFYITEMDRAW;
             if (d->nmcd.dwDrawStage == CDDS_ITEMPREPAINT) {
                 size_t i = d->nmcd.dwItemSpec;
-                { int l = i < g_rows.size() ? g_snap.cars[g_rows[i]].lock : game::L_FREE; d->clrText = l == game::L_FREE ? C_TEXT : l == game::L_FOR_SALE ? RGB(38, 98, 150) : RGB(150, 155, 162); }
+                int l = i < g_rows.size() ? g_snap.cars[g_rows[i]].lock : game::L_FREE;
+                d->clrText = l == game::L_FOR_SALE ? RGB(38, 98, 150) : l == game::L_BY_USER ? RGB(165, 95, 0) : l != game::L_FREE ? RGB(150, 155, 162) : C_TEXT;
                 d->clrTextBk = i % 2 ? C_ROW : C_CARD;
                 return CDRF_DODEFAULT;
             }
@@ -1465,7 +1498,7 @@ extern "C" __declspec(dllexport) bool CoreStart(LoaderApi* api) {
     g_api = api; game::Log = Log;
     swprintf(g_logPath, MAX_PATH + 32, L"%lsCDTrainer.log", api->dir);
     FindSettings(api->dir);
-    g_lastId = IniStr(L"LastVehicle"); LoadPending();
+    g_lastId = IniStr(L"LastVehicle"); LoadPending(); LoadOwn();
     Log("Mod %ls started", VERSION);
     HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     g_uiThread = CreateThread(nullptr, 0, UiThread, ready, 0, nullptr);
