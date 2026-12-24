@@ -21,7 +21,8 @@ static HFONT g_font;
 static int g_dpi = 96;
 static int S(int v) { return MulDiv(v, g_dpi, 96); }
 static const COLORREF C_BG = RGB(243, 244, 246), C_CARD = RGB(255, 255, 255), C_LINE = RGB(223, 226, 231), C_TEXT = RGB(31, 35, 40),
-                      C_MUTED = RGB(98, 106, 116), C_ACCENT = RGB(0, 103, 192), C_ACCENT_DOWN = RGB(0, 78, 148), C_ACCENT_HOT = RGB(26, 124, 212), C_HOT = RGB(236, 243, 251), C_DOWN = RGB(217, 230, 244), C_ROW = RGB(248, 249, 251);
+                      C_MUTED = RGB(98, 106, 116), C_ACCENT = RGB(0, 103, 192), C_ACCENT_DOWN = RGB(0, 78, 148), C_ACCENT_HOT = RGB(26, 124, 212), C_HOT = RGB(236, 243, 251), C_DOWN = RGB(217, 230, 244), C_ROW = RGB(248, 249, 251),
+                      C_SALE = RGB(38, 98, 150), C_NEW = RGB(20, 125, 60), C_OWN = RGB(165, 95, 0), C_LOCKED = RGB(150, 155, 162);   // vehicles in the table
 static HBRUSH g_bgBrush, g_cardBrush;
 static HFONT g_fontBold, g_fontSec, g_fontTitle;
 static HWND g_content, g_bar, hTitle, hSub, hLangLabel, hListTitle, hCount, hCancel, hScope[3], hSec[6], hScopeLabel, hHeadRepair, hHeadTele, hHeadPaint,
@@ -859,6 +860,24 @@ static HDWP g_dwp;
 static void Put(HWND h, int x, int y, int w, int ht) { if (g_dwp) g_dwp = DeferWindowPos(g_dwp, h, nullptr, x, y, w, ht, SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW); }
 static void Hide(HWND h) { if (g_dwp) g_dwp = DeferWindowPos(g_dwp, h, nullptr, 0, 0, 0, 0, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_HIDEWINDOW); }
 
+// The colors of the table and how to lock a vehicle, below the table. Items that do not fit go to the next line.
+static HWND hLegend;
+static int Legend(HDC dc, int w, bool draw) {                  // returns the height
+    static const struct { COLORREF color; const wchar_t* text; } items[] = {{C_TEXT, L"editable"}, {C_NEW, L"new vehicle"}, {C_SALE, L"for sale"}, {C_OWN, L"locked by you"}, {C_LOCKED, L"not editable right now"},
+                                                                            {C_MUTED, L"Right-click a vehicle to lock or unlock it"}};
+    int x = 0, y = 0; HGDIOBJ of = SelectObject(dc, g_font); SetBkMode(dc, TRANSPARENT);
+    for (auto& i : items) {
+        std::wstring t = T(i.text); SIZE z{}; GetTextExtentPoint32W(dc, t.c_str(), (int)t.size(), &z);
+        int box = i.color == C_MUTED ? 0 : S(16); if (x && x + box + z.cx > w) { x = 0; y += S(20); }
+        if (draw) {
+            if (box) { RECT q{x, y + S(5), x + S(10), y + S(15)}; HBRUSH b = CreateSolidBrush(i.color); FillRect(dc, &q, b); DeleteObject(b); }
+            SetTextColor(dc, i.color); TextOutW(dc, x + box, y + (S(20) - z.cy) / 2, t.c_str(), (int)t.size());
+        }
+        x += box + z.cx + S(20);
+    }
+    SelectObject(dc, of); return y + S(20);
+}
+
 // Returns the height of everything for this width; places the controls only if apply is set.
 static int Arrange(int cw, int tableH, bool apply) {
     HDWP keep = g_dwp; if (!apply) g_dwp = nullptr;
@@ -881,7 +900,8 @@ static int Arrange(int cw, int tableH, bool apply) {
         Put(hListTitle, x0, y + S(14), S(130), S(24)); { int sw = std::min(S(260), iw / 3); Put(hCount, x0 + S(134), y + S(17), iw - S(134) - sw - S(60) - (wide ? S(326) : 0), S(20));
           int lx = wide ? cw - x0 - sw - S(38) - S(310) : x0, ly = wide ? y : y + S(38);
           Put(GetDlgItem(g_content, ID_WORN), lx, ly + S(10), S(176), S(30)); Put(hLimitLabel, lx + S(184), ly + S(17), S(42), S(20)); Put(hLimit, lx + S(228), ly + S(13), S(40), S(24)); Put(hLimitUnit, lx + S(272), ly + S(17), S(16), S(20)); Put(hSearch, cw - x0 - sw - S(38), y + S(13), sw, S(24)); Put(GetDlgItem(g_content, ID_CLEAR), cw - x0 - S(32), y + S(10), S(32), S(30)); }
-        Put(hList, M + 1, y + th, cw - 2 * M - 2, std::max(tableH - S(6), S(40)));
+        HDC dc = GetDC(g_content); int lh = Legend(dc, iw, false); ReleaseDC(g_content, dc);
+        Put(hList, M + 1, y + th, cw - 2 * M - 2, std::max(tableH - lh - S(18), S(40))); Put(hLegend, x0, y + th + tableH - lh - S(8), iw, lh);
         cards.push_back(c); y += th + tableH + S(14);
     }
     // Sections
@@ -991,7 +1011,7 @@ static void Layout() {
     for (int pass = 0; pass < 2; pass++) {                    // the scroll bar takes width, so measure again once it shows
         RECT cr; GetClientRect(g_content, &cr);
         int fixed = Arrange(cr.right, 0, false);
-        tableH = std::max(S(230), (int)cr.bottom - fixed); total = fixed + tableH; g_contentH = total;
+        tableH = std::max(S(260), (int)cr.bottom - fixed); total = fixed + tableH; g_contentH = total;
         g_scroll = std::max(0, std::min(g_scroll, total - (int)cr.bottom));
         SCROLLINFO si{}; si.cbSize = sizeof(si); si.fMask = SIF_RANGE | SIF_PAGE | SIF_POS | SIF_DISABLENOSCROLL; si.nMax = total - 1; si.nPage = (UINT)std::max(1L, cr.bottom); si.nPos = g_scroll;
         if (total <= cr.bottom) si.fMask &= ~SIF_DISABLENOSCROLL;
@@ -1148,6 +1168,7 @@ static void CreateControls() {
     hLimit = Ctl(L"EDIT", std::to_wstring(std::min(std::max(IniInt(L"ConditionLimit", 100), 1), 100)).c_str(), ES_NUMBER | ES_CENTER | WS_TABSTOP, ID_LIMIT, -1, WS_EX_CLIENTEDGE); SendMessageW(hLimit, EM_SETLIMITTEXT, 3, 0);
     hList = Ctl(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SHOWSELALWAYS | LVS_SINGLESEL | WS_TABSTOP, ID_LIST);
     pSetWindowSubclass(hList, ListProc, 3, 0);
+    hLegend = Ctl(L"STATIC", L"", SS_OWNERDRAW, 0);
     if (pSetWindowTheme) pSetWindowTheme(hList, L"Explorer", nullptr);
     ListView_SetExtendedListViewStyle(hList, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_HEADERDRAGDROP);
     static const int widths[COLUMNS] = {170, 82, 86, 98, 62, 58, 74, 66, 52, 74, 62, 56, 52, 62, 66, 84, 52, 176, 196};
@@ -1300,7 +1321,10 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         if (GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mi)) { w = std::min(w, (int)(mi.rcWork.right - mi.rcWork.left)); ht = std::min(ht, (int)(mi.rcWork.bottom - mi.rcWork.top)); }
         mm->ptMinTrackSize = {w, ht}; return 0;
     }
-    case WM_DRAWITEM: DrawButton((DRAWITEMSTRUCT*)lp); return TRUE;
+    case WM_DRAWITEM: {
+        DRAWITEMSTRUCT* d = (DRAWITEMSTRUCT*)lp; if (d->hwndItem != hLegend) { DrawButton(d); return TRUE; }
+        FillRect(d->hDC, &d->rcItem, g_cardBrush); Legend(d->hDC, d->rcItem.right, true); return TRUE;
+    }
     case WM_TIMER:
         if (g_closing && !g_shooting) { g_closing = false; PostMessageW(h, WM_CLOSE, 0, 0); return 0; }
         if (wp == TM_STEP) Step();
@@ -1336,7 +1360,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             if (d->nmcd.dwDrawStage == CDDS_ITEMPREPAINT) {
                 size_t i = d->nmcd.dwItemSpec; bool fresh = i < g_rows.size() && g_snap.cars[g_rows[i]].fresh;
                 int l = i < g_rows.size() ? g_snap.cars[g_rows[i]].lock : game::L_FREE;
-                d->clrText = l == game::L_FOR_SALE ? RGB(38, 98, 150) : l == game::L_BY_USER ? RGB(165, 95, 0) : l != game::L_FREE ? RGB(150, 155, 162) : fresh ? RGB(20, 125, 60) : C_TEXT;
+                d->clrText = l == game::L_FOR_SALE ? C_SALE : l == game::L_BY_USER ? C_OWN : l != game::L_FREE ? C_LOCKED : fresh ? C_NEW : C_TEXT;
                 d->clrTextBk = i % 2 ? C_ROW : C_CARD;
                 return CDRF_DODEFAULT;
             }

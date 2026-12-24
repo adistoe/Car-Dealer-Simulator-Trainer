@@ -94,6 +94,7 @@ runs, but malware uses the same technique. The files are also not signed and har
   the tow vehicles.
 - **Tick unrepaired:** ticks all vehicles in the list whose condition is below the percentage next to
   it; 100 means everything that is not perfect.
+- **Colors:** the legend below the table shows what they mean.
 - **Lock:** right-click a vehicle and choose **Lock**, for example for your own car or the one you use with
   the trailer. A locked vehicle (orange) cannot be ticked, does not count as part of **All** and is not
   changed by any button until you unlock it the same way. If the row is ticked, all ticked vehicles can be
