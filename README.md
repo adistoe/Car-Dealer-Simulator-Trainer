@@ -86,7 +86,8 @@ runs, but malware uses the same technique. The files are also not signed and har
   order (nearest vehicles first).
 - **Search:** shows only the vehicles that contain all words you type: name, type, color, plates,
   number, year, parts, location or status (`suv red front`). Ctrl+F jumps there, Esc clears it.
-  Hidden vehicles keep their ticks.
+  Hidden vehicles keep their ticks for later, but the buttons leave them alone: **Ticked** always means
+  the ticked vehicles you can see.
 - **Tick:** Ctrl+click ticks or unticks a row, Shift+click does the same for all rows between the last
   click and this one. The check box in the header ticks every vehicle found that can be edited, without
   the tow vehicles.

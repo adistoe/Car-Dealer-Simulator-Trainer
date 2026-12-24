@@ -38,7 +38,7 @@ static const LangTable GERMAN = {
     {L"Choose a model and a color", L"W\u00E4hle ein Modell und eine Farbe"}, {L"The game did not create the vehicle", L"Das Spiel hat das Fahrzeug nicht erstellt"}, {L"The game created another model", L"Das Spiel hat ein anderes Modell erstellt"},
     {L"Buying", L"Kauf"}, {L"Selling", L"Verkauf"}, {L"Also applies online. The customer agrees within the chosen range.", L"Gilt auch online. Der Kunde stimmt innerhalb des gew\u00E4hlten Spielraums zu."},
     // search and sales, 0.19.0
-    {L"Search \u2026", L"Suchen \u2026"}, {L"{0} of {1} found", L"{0} von {1} gefunden"}, {L", {0} of them hidden", L", {0} davon ausgeblendet"}, {L"FOR SALE: {0} $", L"ZUM VERKAUF: {0} $"},
+    {L"Search \u2026", L"Suchen \u2026"}, {L"{0} of {1} found", L"{0} von {1} gefunden"}, {L" (+ {0} hidden, not included)", L" (+ {0} ausgeblendet, nicht ber\u00FCcksichtigt)"}, {L"FOR SALE: {0} $", L"ZUM VERKAUF: {0} $"},
     {L"Put up for sale", L"Zum Verkauf anbieten"}, {L"Change ad", L"Inserat anpassen"}, {L"Take off sale", L"Vom Verkauf nehmen"}, {L"Load ad", L"Inserat laden"},
     {L"Own price", L"Eigener Preis"}, {L"Keep the price (when changing an ad)", L"Preis beibehalten (beim Anpassen)"}, {L"Enter a price first", L"Gib zuerst einen Preis ein"}, {L"A new ad needs a price", L"Ein neues Inserat braucht einen Preis"},
     {L"Change the ads of {0} vehicles?", L"Inserate von {0} Fahrzeugen anpassen?"}, {L"Take {0} vehicles off sale?", L"{0} Fahrzeuge vom Verkauf nehmen?"}, {L"None of the chosen vehicles is for sale.", L"Keines der gew\u00E4hlten Fahrzeuge steht zum Verkauf."},

@@ -40,7 +40,7 @@ static HANDLE g_uiThread;
 static wchar_t g_logPath[MAX_PATH + 32], g_iniPath[MAX_PATH + 32];
 static game::Snapshot g_snap;
 static std::vector<int> g_rows;                               // vehicle of each table row; the search hides the others
-static std::set<std::wstring> g_hiddenTicks;                  // ticked vehicles that the search hides
+static std::set<std::wstring> g_hiddenTicks;                  // ticks of vehicles that the search hides; they come back with them, but nothing is done to them
 static HWND hSearch, hRange, hRangeLabel, hSaleHint, hFixed, hLeasing, hOnline, hWarranty, hSalePark, hSalePhotos, hPrice, hLimit, hLimitLabel, hLimitUnit, hBuying, hSelling;
 static HWND hBrand, hModel, hNewColor, hNewZone, hSpawnHint, hBrandLabel, hModelLabel, hNewColorLabel, hNewZoneLabel;
 // Vehicles for sale can be ticked too, but only for changing or removing their ads; everything else still leaves them alone.
@@ -169,12 +169,13 @@ static void ShowCurrent() {                                   // shown on the th
     if (s != shown) { shown = s; if (hScope[2]) InvalidateRect(hScope[2], nullptr, FALSE); }
 }
 
-static std::set<std::wstring> Checked() {
-    std::set<std::wstring> r = g_hiddenTicks;
+static std::set<std::wstring> Chosen() {                      // the ticked vehicles in the list
+    std::set<std::wstring> r;
     for (int i = 0; i < ListView_GetItemCount(hList) && i < (int)g_rows.size(); i++)
         if (ListView_GetCheckState(hList, i)) r.insert(g_snap.cars[g_rows[i]].id);
     return r;
 }
+static std::set<std::wstring> Checked() { std::set<std::wstring> r = Chosen(); r.insert(g_hiddenTicks.begin(), g_hiddenTicks.end()); return r; }   // for restoring the ticks
 static std::wstring ZoneName(int z) {
     return T(z == game::ZONE_WAREHOUSE ? L"Warehouse parking" : z == game::ZONE_SIDE ? L"Side parking" : z == game::ZONE_FRONT ? L"Front parking"
              : z == game::ZONE_TUNING ? L"Tuning garage parking" : z == game::PLACE_TRANSPORTER ? L"Tow Transporter" : z == game::PLACE_GARAGE ? L"Underground garage" : z == game::PLACE_OFFICE ? L"Transporter place behind the office" : z == game::PLACE_WHOLESALER ? L"Transporter place at the wholesaler" : L"My position (next to the driver's door)");
@@ -215,8 +216,8 @@ static void ShowTicks() {                                     // the check box i
     WPARAM s = !any ? BST_UNCHECKED : on == can ? BST_CHECKED : BST_INDETERMINATE;
     if ((WPARAM)SendMessageW(hTick, BM_GETCHECK, 0, 0) != s) SendMessageW(hTick, BM_SETCHECK, s, 0);
     int garage = 0, free = 0; for (auto& c : g_snap.cars) { garage += c.garage; free += c.lock == game::L_FREE; }
-    std::wstring t = T(L"{0} vehicles \u00B7 {1} editable \u00B7 {2} in the underground garage \u00B7 {3} ticked", {std::to_wstring(g_snap.cars.size()), std::to_wstring(free), std::to_wstring(garage), std::to_wstring(any + g_hiddenTicks.size())});
-    if (g_rows.size() != g_snap.cars.size()) t = T(L"{0} of {1} found", {std::to_wstring(g_rows.size()), std::to_wstring(g_snap.cars.size())}) + L" \u00B7 " + T(L"{0} ticked", {std::to_wstring(any + g_hiddenTicks.size())}) + (g_hiddenTicks.empty() ? L"" : T(L", {0} of them hidden", {std::to_wstring(g_hiddenTicks.size())}));
+    std::wstring t = T(L"{0} vehicles \u00B7 {1} editable \u00B7 {2} in the underground garage \u00B7 {3} ticked", {std::to_wstring(g_snap.cars.size()), std::to_wstring(free), std::to_wstring(garage), std::to_wstring(any)});
+    if (g_rows.size() != g_snap.cars.size()) t = T(L"{0} of {1} found", {std::to_wstring(g_rows.size()), std::to_wstring(g_snap.cars.size())}) + L" \u00B7 " + T(L"{0} ticked", {std::to_wstring(any)}) + (g_hiddenTicks.empty() ? L"" : T(L" (+ {0} hidden, not included)", {std::to_wstring(g_hiddenTicks.size())}));
     wchar_t old[256] = L""; GetWindowTextW(hCount, old, 256); if (t != old) SetWindowTextW(hCount, t.c_str());
     RedrawHeads();
 }
@@ -354,7 +355,7 @@ static void TickAll(bool on) {
     std::set<std::wstring> keep = g_hiddenTicks;              // the search limits this to the vehicles found
     if (on) for (int i : g_rows) { auto& c = g_snap.cars[i]; if (c.lock == game::L_FREE && !c.service) keep.insert(c.id); }
     if (on && keep.size() == g_hiddenTicks.size()) for (int i : g_rows) if (g_snap.cars[i].lock == game::L_FOR_SALE) keep.insert(g_snap.cars[i].id);
-    Fill(keep); Status(T(L"{0} vehicles ticked.", {std::to_wstring(keep.size())}));
+    Fill(keep); Status(T(L"{0} vehicles ticked.", {std::to_wstring(Chosen().size())}));
 }
 
 // Ticks all vehicles in the list whose condition is below the limit
@@ -440,7 +441,7 @@ enum Target { TICKED, ALL, CURRENT };
 // Fills g_queue with the vehicles chosen under "Apply to". For all vehicles, question gets the number and asks first.
 static bool Collect(std::function<std::wstring(size_t)> question, bool ads = false) {
     const game::Lock want = ads ? game::L_FOR_SALE : game::L_FREE;
-    std::set<std::wstring> sel = Checked();
+    std::set<std::wstring> sel = Chosen();
     if (!Refresh(true)) return false;
     g_queue.clear();
     if (g_scope == CURRENT) {
@@ -516,7 +517,7 @@ static void StartSale(int mode) {
 // Fills the options with those of one existing ad, like "edit" on the computer
 static void SaveSettings();
 static void LoadAd() {
-    const game::Car* car = nullptr; int n = 0; std::set<std::wstring> sel = Checked();
+    const game::Car* car = nullptr; int n = 0; std::set<std::wstring> sel = Chosen();
     for (auto& c : g_snap.cars) if (c.lock == game::L_FOR_SALE && (g_scope == CURRENT ? c.id == g_lastId : sel.count(c.id) > 0)) { car = &c; n++; }
     if (n != 1) { Status(T(L"Choose exactly one vehicle that is for sale.")); return; }
     const struct { HWND h; bool on; } set[] = {{hFixed, car->adFixed}, {hLeasing, car->adLeasing}, {hOnline, car->adOnline}, {hWarranty, car->adWarranty}};
@@ -1030,7 +1031,7 @@ static LRESULT CALLBACK PanelProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
 static std::wstring ScopeText(int i);
 static const wchar_t* const SECTIONS[6] = {L"Edit vehicles", L"Trading and balance", L"Contracts and offers", L"Player and extras", L"Put up for sale", L"Spawn a vehicle"};
 static std::wstring SectionSummary(int k) {
-    if (k == 0) { size_t n = Checked().size(); return n ? T(L"{0} ticked", {std::to_wstring(n)}) : L""; }
+    if (k == 0) { size_t n = Chosen().size(); return n ? T(L"{0} ticked", {std::to_wstring(n)}) : L""; }
     if (k == 1) { int f = (int)SendMessageW(hTalk, CB_GETCURSEL, 0, 0); if (f <= 0) return L""; wchar_t t[128] = L""; SendMessageW(hTalk, CB_GETLBTEXT, f, (LPARAM)t); if (!IsOn(hBuying) && !IsOn(hSelling)) return L""; return T(L"Negotiations:") + L" " + t + (IsOn(hBuying) && IsOn(hSelling) ? L"" : L" (" + T(IsOn(hBuying) ? L"Buying" : L"Selling") + L")"); }
     if (k == 4) return ScopeText(g_scope);
     if (k == 5) { int m = SpawnModel(); return m < 0 ? L"" : std::wstring(game::MODELS[m].brand) + L" " + game::MODELS[m].name; }
@@ -1039,7 +1040,7 @@ static std::wstring SectionSummary(int k) {
     return n ? T(L"{0} active", {std::to_wstring(n)}) : L"";
 }
 static std::wstring ScopeText(int i) {
-    if (i == 0) return T(L"Ticked ({0})", {std::to_wstring(Checked().size())});
+    if (i == 0) return T(L"Ticked ({0})", {std::to_wstring(Chosen().size())});
     if (i == 1) { int n = 0; for (auto& c : g_snap.cars) n += c.lock == game::L_FREE && !c.service; return T(L"All ({0})", {std::to_wstring(n)}); }
     std::wstring n = g_lastId.empty() ? L"" : NameById(g_lastId);
     return n.empty() ? T(L"Current/last vehicle: unknown") : T(g_sitting ? L"Current: {0}" : L"Last: {0}", {n});
