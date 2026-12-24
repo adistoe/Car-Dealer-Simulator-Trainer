@@ -1642,14 +1642,16 @@ enum { APP_CARS, APP_UPGRADES, APP_AUTOMATION };
 struct FText { uint64_t v[2]; };
 static FString Wide(const wchar_t* s) { int n = (int)wcslen(s) + 1; return {s, n, n}; }
 
-// The same order on both devices, row by row: the names of the icons on the tablet and the computer, or one of EXTRA_APPS
+// The same order on both devices, row by row: the names of the icons on the tablet and the computer, or one of EXTRA_APPS.
+// Icons that only one device has come last in their row, so that they do not shift the others.
 static const struct { int row; const char *tablet, *computer; int tabletApp, computerApp; } APP_ORDER[] = {
     {0, "Icon_Mails", "Icon_Mail", -1, -1}, {0, nullptr, "Icon_CarShop", APP_CARS, -1}, {0, nullptr, "Icon_Upgrades", APP_UPGRADES, -1}, {0, "Icon_Bank", "Icon_Bank", -1, -1},
     {0, "Icon_OnlineShop", "Icon_ShopOnline", -1, -1}, {0, "Icon_Autofleet", "Icon_Autofleet", -1, -1}, {0, "Icon_JunkApp", "Icon_JunkApp", -1, -1}, {0, "Icon_MissionLog", "Icon_MissionLog", -1, -1},
+    {0, "Icon_Automation", nullptr, -1, APP_AUTOMATION},
     {0, "Icon_Camera", nullptr, -1, -1}, {0, "Icon_Map", nullptr, -1, -1},
     {1, "Icon_Wholesale", "Icon_Wholesale", -1, -1}, {1, "Icon_Workers", "Icon_Workers", -1, -1}, {1, "Icon_ResetCars", "Icon_ListOfCars", -1, -1}, {1, "Icon_Tutorials", "Icon_Tutorials", -1, -1},
     {1, "Icon_CarStatistics", "Icon_CarStatistics", -1, -1}, {1, "Icon_ShoppingList", "Icon_ShoppingList", -1, -1}, {1, "Icon_Dealership", "Icon_Dealership", -1, -1}, {1, "Icon_Marketing", "Icon_Marketing", -1, -1},
-    {1, "Icon_Automation", nullptr, -1, APP_AUTOMATION}, {1, "Icon_Refuel", "Icon_Brand", -1, -1}};
+    {1, "Icon_Refuel", nullptr, -1, -1}, {1, nullptr, "Icon_Brand", -1, -1}};
 static Obj FindApp(Obj icons, const wchar_t* cls) {                          // the icon of an additional app
     MapView m(FindProp(ClassOf(icons), "DlcApplications"), icons); if (!m.ok || PropSize(m.valProp) != 40) return nullptr;
     for (auto& i : m.items) if (NameStr(*(FName*)(i.second + 16)) == A(cls)) return *(Obj*)i.first;
@@ -1663,21 +1665,23 @@ static bool Children(Obj box, std::vector<Obj>& r) {
 }
 // Returns false if the icons had to be moved or are not known; the caller limits how often that is tried.
 static bool SortApps(Obj icons, bool computer) {
-    Obj box[2] = {}; std::vector<Obj> now[2], want[2];                       // upper and lower row
+    Obj box[2] = {}; std::vector<Obj> now[2], want[2], last[2];                       // upper and lower row
     if (!Get(icons, "HorizontalBox_1", box[0]) || !Get(icons, "HorizontalBox", box[1]) || !Alive(box[0]) || !Alive(box[1]) || !Children(box[0], now[0]) || !Children(box[1], now[1])) {
         Log("apps: icons of the %s not readable, order unchanged", computer ? "computer" : "tablet"); return false;
     }
     auto shown = [&](Obj o) { return std::count(now[0].begin(), now[0].end(), o) || std::count(now[1].begin(), now[1].end(), o); };
-    auto placed = [&](Obj o) { return std::count(want[0].begin(), want[0].end(), o) || std::count(want[1].begin(), want[1].end(), o); };
+    auto placed = [&](Obj o) { for (auto* l : {&want[0], &want[1], &last[0], &last[1]}) if (std::count(l->begin(), l->end(), o)) return true; return false; };
     for (auto& a : APP_ORDER) {
         const char* name = computer ? a.computer : a.tablet; int extra = computer ? a.computerApp : a.tabletApp; Obj o = nullptr;
         if (name) {
             if (!Get(icons, name, o)) for (auto& row : now) for (Obj i : row) if (NameStr(NameOf(i)) == name) o = i;   // not every icon is a variable of the widget
         } else if (extra >= 0) o = FindApp(icons, EXTRA_APPS[extra].name);
-        if (o && shown(o) && !placed(o)) want[a.row].push_back(o);
+        bool both = (a.tablet || a.tabletApp >= 0) && (a.computer || a.computerApp >= 0);
+        if (o && shown(o) && !placed(o)) (both ? want : last)[a.row].push_back(o);
     }
     if (want[0].size() + want[1].size() < 6) { Log("apps: icons of the %s unknown, order unchanged", computer ? "computer" : "tablet"); return false; }
-    for (int r = 0; r < 2; r++) for (Obj o : now[r]) if (!placed(o)) want[r].push_back(o);   // anything else stays in its row, at the end
+    for (int r = 0; r < 2; r++) for (Obj o : now[r]) if (!placed(o)) want[r].push_back(o);   // apps of other DLCs stay in their row
+    for (int r = 0; r < 2; r++) want[r].insert(want[r].end(), last[r].begin(), last[r].end());
     if (want[0] == now[0] && want[1] == now[1]) return true;
     for (int r = 0; r < 2; r++) if (!Call(box[r], "AddChild").ok) return false;
     struct Icon { Obj o; bool enabled = true, focus = false; uint8_t news = 1; }; std::vector<Icon> all;   // adding an icon again resets these
