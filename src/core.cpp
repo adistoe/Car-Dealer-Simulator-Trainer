@@ -83,7 +83,7 @@ static const wchar_t* DEAL_NAMES[game::DEALS] = {L"Dealer contract", L"B2B contr
 
 static const UINT WM_TRAINER_STOP = WM_APP + 0x3B0;
 enum { ID_SPAWN = 60, ID_BRAND, ID_MODEL, ID_NEWCOLOR, ID_NEWZONE, ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 3, ID_HOLD = ID_STEP + 6, ID_DEAL, ID_COLOR = ID_DEAL + 3 * game::DEALS, ID_PAINT, ID_TICKALL, ID_SCOPE, ID_SECTION = ID_SCOPE + 3, ID_RESET = ID_SECTION + 6, ID_SEARCH, ID_CLEAR, ID_SALE, ID_SALEOPT, ID_RANGE, ID_EDITAD, ID_OFFSALE, ID_LOADAD, ID_PRICE, ID_WORN, ID_LIMIT };   // ID_STEP: minus and plus of each number field; ID_DEAL: less, more and new for each offer
-enum { TM_STEP = 1, TM_AFTER, TM_POLL };
+enum { TM_STEP = 1, TM_AFTER, TM_POLL, TM_APPS };
 static const int COLUMNS = 19;
 
 static void Log(const char* fmt, ...) {
@@ -762,7 +762,7 @@ static void SaveSettings();
 static void Poll() {
     DWORD now = GetTickCount();
     if (g_busy || (int)(now - g_nextPoll) < 0) return;
-    game::PollIn in; in.odometer = IsOn(hOdo); in.tablet = IsOn(hTablet); for (auto& p : g_pending) in.pending.push_back(p.first);
+    game::PollIn in; in.odometer = IsOn(hOdo); for (auto& p : g_pending) in.pending.push_back(p.first);
     int f = (int)SendMessageW(hTalk, CB_GETCURSEL, 0, 0); in.factor = f >= 0 && f < 7 ? FACTORS[f] : 1; in.buying = IsOn(hBuying); in.selling = IsOn(hSelling);
     if (now - g_typed > 600) { HWND h[3] = {hRep, hSpeed, hJump}; for (int i = 0; i < 3; i++) g_times[i] = Times(h[i]); if (g_typed) { g_typed = 0; SaveSettings(); } }        // not while a number is being typed
     in.extras.fuel = IsOn(hEndless); in.extras.wash = IsOn(hSoap); in.extras.accel = IsOn(hAccel);
@@ -1258,7 +1258,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         g_content = CreateWindowExW(WS_EX_CONTROLPARENT, L"CDTrainerPanel", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_CLIPCHILDREN, 0, 0, 10, 10, h, nullptr, g_self, nullptr);
         g_bar = CreateWindowExW(WS_EX_CONTROLPARENT, L"CDTrainerPanel", L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0, 10, 10, h, nullptr, g_self, nullptr);
         CreateControls();
-        SetTimer(h, TM_AFTER, 100, nullptr); SetTimer(h, TM_POLL, 300, nullptr);
+        SetTimer(h, TM_AFTER, 100, nullptr); SetTimer(h, TM_POLL, 300, nullptr); SetTimer(h, TM_APPS, 100, nullptr);
         return 0;
     case WM_SIZE: Layout(); return 0;
     case WM_GETMINMAXINFO: {
@@ -1272,6 +1272,10 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         if (g_closing && !g_shooting) { g_closing = false; PostMessageW(h, WM_CLOSE, 0, 0); return 0; }
         if (wp == TM_STEP) Step();
         else if (wp == TM_POLL) { if (!g_first) Poll(); }
+        else if (wp == TM_APPS) {                             // independent of running jobs
+            static DWORD next; if (g_first || !IsOn(hTablet) || (int)(GetTickCount() - next) < 0) return 0;
+            if (!RunOnMain([] { game::AppsTick(); }, 300)) next = GetTickCount() + 3000;   // main menu or loading: check less often
+        }
         else if (wp == TM_AFTER) {
             KillTimer(h, TM_AFTER);
             if (g_busy) return 0;
@@ -1396,7 +1400,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         }
         return 0;
     }
-    case WM_DESTROY: for (int t : {TM_STEP, TM_AFTER, TM_POLL}) KillTimer(h, t); PostQuitMessage(0); return 0;
+    case WM_DESTROY: for (int t : {TM_STEP, TM_AFTER, TM_POLL, TM_APPS}) KillTimer(h, t); PostQuitMessage(0); return 0;
     }
     return DefWindowProcW(h, m, wp, lp);
 }

@@ -1630,7 +1630,8 @@ static Result TakeOffSale(const std::wstring& id, SaleNeed& need) {
 
 // ------------------------------------------------------------------ The same apps on the tablet and the office computer
 // Both can show additional apps, which the game itself uses for its DLC. For the apps that one of them lacks, the mod hands
-// it such an entry each time it is opened; the game then creates the icon and opens the app itself. Map, camera and
+// it such an entry; the game then creates the icon and opens the app itself. The game builds the icons anew each time a
+// device is opened, so the mod looks at what is there instead of remembering what it did. Map, camera and
 // emergency refuel are actions of the player rather than apps, so they stay on the tablet.
 static const struct { const wchar_t *path, *name, *title, *plain; wchar_t icon; float color[4]; const wchar_t *image, *imageName; } EXTRA_APPS[] = {
     {L"/Game/CarDealerSim/UI/InGame/CarShop/WBP_CarShopApplicationWidget", L"WBP_CarShopApplicationWidget_C", L"TOOLTIP_CARSHOP", L"Car Shop", 0xF1B9, {0.1384f, 0.2831f, 0.0343f, 1}, nullptr, nullptr},
@@ -1640,12 +1641,17 @@ enum { APP_CARS, APP_UPGRADES, APP_AUTOMATION };
 struct FText { uint64_t v[2]; };
 static FString Wide(const wchar_t* s) { int n = (int)wcslen(s) + 1; return {s, n, n}; }
 
+static Obj FindApp(Obj icons, const wchar_t* cls) {                          // the icon of an additional app
+    MapView m(FindProp(ClassOf(icons), "DlcApplications"), icons); if (!m.ok || PropSize(m.valProp) != 40) return nullptr;
+    for (auto& i : m.items) if (NameStr(*(FName*)(i.second + 16)) == A(cls)) return *(Obj*)i.first;
+    return nullptr;
+}
+
 static void AddApp(const World& w, Obj icons, int k) {
     auto& a = EXTRA_APPS[k]; auto fail = [&](const std::string& e) { Log("apps: %ls not added: %s", a.plain, e.c_str()); };
     FName path{}, name{}, table{};
     if (!MakeName(w, A(a.path), path) || !MakeName(w, A(a.name), name) || !MakeName(w, "/Game/CarDealerSim/Core/LOCKIT_KEYS.LOCKIT_KEYS", table)) return fail("names");
     MapView have(FindProp(ClassOf(icons), "DlcApplications"), icons); if (!have.ok || PropSize(have.valProp) != 40) return fail("app list not readable");
-    for (auto& i : have.items) if (((FName*)(i.second + 16))->id == name.id) return;                       // already there, for example after "Reload"
     Obj cls = FindClass("DLCComputerApplicationSupportDataAsset"); if (!cls || !w.gameplay || !w.textLib) return fail("class not found");
     Call mk(w.gameplay, "SpawnObject"); mk.in("ObjectClass", cls).in("Outer", icons).run(); Obj d = mk.out<Obj>("ReturnValue"); if (!mk.ok || !Alive(d)) return fail(mk.err);
     // Texts are moved over as they are; the reference the game counted for the result now belongs to the entry.
@@ -1660,27 +1666,30 @@ static void AddApp(const World& w, Obj icons, int k) {
     Call add(icons, "AddDlcAppIcon"); add.in("DLCApplication", d).run(); if (!add.ok) return fail(add.err);
     Log("apps: %ls added", a.plain);
 }
-static void TabletTick(const World& w, Obj pawn, bool on) {
-    static Weak done; Obj tab = nullptr, icons = nullptr;
-    if (!on || !pawn || !Get(pawn, "TabletWidget", tab) || !Alive(tab) || (done.o == tab && done.alive())) return;
-    if (!Get(tab, "WBP_TabletIcons", icons) || !Alive(icons)) return;
-    done.set(tab); for (int k : {APP_CARS, APP_UPGRADES}) AddApp(w, icons, k);
+// One open device. tries: how often in a row something was missing, so that a game version in which
+// this does not work is left alone.
+struct Device { Obj widget = nullptr; int tries = 0; };
+static void DeviceTick(const World& w, Device& d, Obj widget, const char* iconsName, const std::vector<int>& apps) {
+    Obj icons = nullptr; if (!widget || !Alive(widget)) { d = {}; return; }
+    if (d.widget != widget) d = {widget, 0};
+    if (d.tries >= 8 || !Get(widget, iconsName, icons) || !Alive(icons)) return;
+    bool complete = true;
+    for (int k : apps) if (!FindApp(icons, EXTRA_APPS[k].name)) { complete = false; AddApp(w, icons, k); }
+    if (complete) d.tries = 0; else d.tries++;
 }
-// The computer keeps its desktop, but removes the additional icons each time it is opened.
-static void ComputerTick(const World& w, bool on) {
-    bool robots = false; if (!on || !g_track.economy.alive() || !GetBool(g_track.economy.o, "HasAutomationRobtics", robots) || !robots) return;
-    for (auto& k : g_track.computers) {
-        Obj desk = nullptr, icons = nullptr; if (!k.alive() || !Get(k.o, "WidgetInstance", desk) || !Alive(desk)) continue;
-        static Weak failed; if (failed.o == desk && failed.alive()) continue;   // did not work once: do not try again and again
-        Call v(desk, "IsInViewport"); v.run(); if (!v.outBool("ReturnValue") || !v.ok) continue;
-        if (!Get(desk, "WBP_TaskbarWidget", icons) || !Alive(icons)) continue;
-        AddApp(w, icons, APP_AUTOMATION);
-        MapView now(FindProp(ClassOf(icons), "DlcApplications"), icons); if (now.items.empty()) failed.set(desk);
-    }
+// Called ten times per second, so that the icons are there practically as soon as a device opens.
+static void AppsTick() {
+    static Device tablet; static std::map<Obj, Device> computers;
+    World w; std::string err; if (!FindWorld(w, err)) return;
+    Obj pawn = PlayerPawn(w), tab = nullptr; if (pawn) Get(pawn, "TabletWidget", tab);
+    DeviceTick(w, tablet, tab, "WBP_TabletIcons", {APP_CARS, APP_UPGRADES});
+    bool robots = false; if (g_track.economy.alive()) GetBool(g_track.economy.o, "HasAutomationRobtics", robots);
+    std::vector<int> apps; if (robots) apps.push_back(APP_AUTOMATION);       // the tablet shows it only then, too
+    for (auto& k : g_track.computers) if (k.alive()) { Obj desk = nullptr; Get(k.o, "WidgetInstance", desk); DeviceTick(w, computers[k.o], desk, "WBP_TaskbarWidget", apps); }
 }
 
 // ------------------------------------------------------------------ Regular check (a few times per second)
-struct PollIn { bool buying = true, selling = true, tablet = false, odometer = false, live = false, hold = false; double factor = 1; Extras extras; std::vector<std::wstring> pending; };
+struct PollIn { bool buying = true, selling = true, odometer = false, live = false, hold = false; double factor = 1; Extras extras; std::vector<std::wstring> pending; };
 struct PollOut { bool ok = false; std::wstring current; std::vector<std::wstring> onMap; bool odometerActive = false, fresh = false; Snapshot snap; NegotiationOut talk; double money = -1; std::vector<TimedOffer> deals; };
 static Reader g_reader;
 
@@ -1694,7 +1703,7 @@ static PollOut Poll(const PollIn& in) {
         if (g_reader.step(4000)) { r.fresh = true; r.snap = g_reader.snap; }
     }
     Obj pawn = PlayerPawn(w);
-    TabletTick(w, pawn, in.tablet); ComputerTick(w, in.tablet); ReleaseAreaTick();
+    ReleaseAreaTick();
     ExtrasTick(w, pawn, in.extras, r.money); DealTick(w, in.hold, r.deals);
     if (pawn && IsAName(pawn, "BP_VehicleBase_C")) {                         // the player is sitting in a vehicle
         Obj info = nullptr; if (Get(pawn, "VehicleInfoObject", info) && Alive(info)) r.current = CarId(info);
