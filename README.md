@@ -10,7 +10,7 @@ window is available in English and German.
 This is a fan project and has no connection to the developer or publisher of the game. Changes to
 vehicles, money and contracts become part of your save, so make a backup of it first.
 
-![The trainer window with the vehicle table and the sections for editing and selling](docs/screenshot.png)
+![The trainer window with the vehicle table and the sections for editing, selling and extras](docs/screenshot.png)
 
 ## Features
 
