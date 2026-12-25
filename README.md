@@ -87,7 +87,8 @@ runs, but malware uses the same technique. The files are also not signed and har
 ### Vehicle table
 
 - **Sort:** click a column title once for ascending, twice for descending, a third time for the usual
-  order (nearest vehicles first).
+  order (nearest vehicles first). With Shift, the next column is added, so that you can sort by type,
+  then by color, and so on; the numbers in the titles show the order.
 - **Search:** shows only the vehicles that contain all words you type: name, type, color, plates,
   number, year, parts, location or status (`suv red front`). Ctrl+F jumps there, Esc clears it.
   Hidden vehicles keep their ticks for later, but the buttons leave them alone: **Ticked** always means

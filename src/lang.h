@@ -41,6 +41,7 @@ static const LangTable GERMAN = {
     {L"{0} vehicles are locked. Nothing changes them until you unlock them.", L"{0} Fahrzeuge sind gesperrt. Nichts \u00E4ndert sie, bis du sie entsperrst."},
     {L"new vehicle", L"Neuwagen"}, {L"New vehicles", L"Neuwagen"}, {L"Editable", L"Bearbeitbar"}, {L"For sale", L"Zum Verkauf"}, {L"Locked by you", L"Von dir gesperrt"}, {L"Not editable right now", L"Derzeit nicht bearbeitbar"},
     {L"In the underground garage", L"In der Tiefgarage"}, {L"editable", L"bearbeitbar"}, {L"for sale", L"zum Verkauf"}, {L"locked by you", L"von dir gesperrt"}, {L"not editable right now", L"derzeit nicht bearbeitbar"},
+    {L"Shift+click a title to sort by several columns", L"Umschalt+Klick auf Titel: nach mehreren Spalten sortieren"},
     {L"Right-click a vehicle to lock or unlock it", L"Rechtsklick auf ein Fahrzeug: sperren oder entsperren"},
     {L"Sell to customers on site automatically", L"Vor Ort automatisch verkaufen"}, {L"Sell to online customers automatically", L"Online automatisch verkaufen"},
     {L"Haggling:", L"Feilschen:"}, {L"Get the best price", L"Besten Preis aushandeln"}, {L"Accept the first offer", L"Erstes Angebot annehmen"}, {L"I negotiate myself", L"Ich verhandle selbst"}, {L"Enforce the ad price", L"Inseratspreis durchsetzen"},

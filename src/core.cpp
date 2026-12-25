@@ -115,7 +115,7 @@ static void FindSettings(const wchar_t* trainerDir) {
 }
 static int IniInt(const wchar_t* key, int def) { return (int)GetPrivateProfileIntW(L"Settings", key, def, g_iniPath); }
 static void IniSet(const wchar_t* key, const std::wstring& v) { WritePrivateProfileStringW(L"Settings", key, v.c_str(), g_iniPath); }
-static std::wstring IniStr(const wchar_t* key) { wchar_t b[128]; GetPrivateProfileStringW(L"Settings", key, L"", b, 128, g_iniPath); return b; }
+static std::wstring IniStr(const wchar_t* key) { wchar_t b[512]; GetPrivateProfileStringW(L"Settings", key, L"", b, 512, g_iniPath); return b; }
 static void SetPending(const std::wstring& id, int flags) {
     if (flags) g_pending[id] = {flags, 0}; else g_pending.erase(id);
     WritePrivateProfileStringW(L"FinishAfterGarage", id.c_str(), flags ? std::to_wstring(flags).c_str() : nullptr, g_iniPath);
@@ -287,34 +287,48 @@ static void Fill(const std::set<std::wstring>& keep) {
     ShowTicks();
 }
 // Sorting by a column title: first click ascending, second descending, third back to the usual order (free vehicles first, nearest on top)
-static int g_sort = -1; static bool g_sortDown;
+// Shift+click adds a column that decides between rows that are the same so far.
+struct SortKey { int column; bool down; };
+static std::vector<SortKey> g_sort;
 static const wchar_t* const TITLES[COLUMNS] = {L"Vehicle", L"Safe", L"Type", L"Color", L"Plates", L"No.", L"Year", L"Distance", L"Condition", L"Paint", L"Body", L"Technical", L"Parts", L"Fuel", L"km", L"Value", L"Game rating", L"Photos", L"Location", L"Status"};
+static std::wstring SortMark(int column) {
+    for (size_t k = 0; k < g_sort.size(); k++) if (g_sort[k].column == column) return (g_sort[k].down ? L"\u2193" : L"\u2191") + (g_sort.size() > 1 ? std::to_wstring(k + 1) : L"") + L" ";
+    return L"";
+}
 static void SetHeaders() {
     for (int i = 0; i < COLUMNS; i++) {
-        std::wstring t = (i ? L"" : L"       ") + std::wstring(i == g_sort ? g_sortDown ? L"\u2193 " : L"\u2191 " : L"") + T(TITLES[i]);
+        std::wstring t = (i ? L"" : L"       ") + SortMark(i) + T(TITLES[i]);
         LVCOLUMNW c{}; c.mask = LVCF_TEXT; c.pszText = (wchar_t*)t.c_str(); ListView_SetColumn(hList, i, &c);
     }
 }
 static void SortTable(std::vector<game::Car>& cars) {
-    if (g_sort < 0) return;
-    struct Key { double n; std::wstring s; int at; };
+    if (g_sort.empty()) return;
+    struct Value { double n; std::wstring s; }; struct Key { std::vector<Value> v; int at; };
     std::vector<Key> keys;
     for (auto& c : cars) {
-        std::wstring t[COLUMNS]; RowText(c, t); Key k{0, L"", (int)keys.size()};
-        switch (g_sort) {
-        case 1: k.n = -c.safes; break;                        // first click: vehicles with a safe on top
-        case 6: k.n = c.year; break;       case 7: k.n = c.dist; break;    case 8: k.n = c.condition; break; case 9: k.n = c.paint; break;
-        case 10: k.n = c.body; break;       case 11: k.n = c.parts; break;   case 13: k.n = c.fuel; break;     case 14: k.n = c.km; break;
-        case 15: k.n = c.value; break;     case 16: k.n = c.rating; break;     case 17: k.n = c.photos; break;
-        default: k.s = t[g_sort];
+        std::wstring t[COLUMNS]; RowText(c, t); Key key{{}, (int)keys.size()};
+        for (auto& by : g_sort) {
+            Value k{0, L""};
+            switch (by.column) {
+            case 1: k.n = -c.safes; break;                        // first click: vehicles with a safe on top
+            case 6: k.n = c.year; break;       case 7: k.n = c.dist; break;    case 8: k.n = c.condition; break; case 9: k.n = c.paint; break;
+            case 10: k.n = c.body; break;       case 11: k.n = c.parts; break;   case 13: k.n = c.fuel; break;     case 14: k.n = c.km; break;
+            case 15: k.n = c.value; break;     case 16: k.n = c.rating; break;     case 17: k.n = c.photos; break;
+            default: k.s = t[by.column];
+            }
+            key.v.push_back(k);
         }
-        keys.push_back(k);
+        keys.push_back(key);
     }
     std::stable_sort(keys.begin(), keys.end(), [](const Key& a, const Key& b) {
-        if (g_sort == 7 && (a.n < 0) != (b.n < 0)) return b.n < 0;          // without a distance (garage): always at the end
-        if (a.n != b.n) return g_sortDown ? a.n > b.n : a.n < b.n;
-        int c = CompareStringW(LOCALE_USER_DEFAULT, NORM_IGNORECASE | SORT_DIGITSASNUMBERS, a.s.c_str(), -1, b.s.c_str(), -1) - CSTR_EQUAL;
-        return g_sortDown ? c > 0 : c < 0; });
+        for (size_t i = 0; i < g_sort.size(); i++) {
+            const Value &x = a.v[i], &y = b.v[i]; const bool down = g_sort[i].down;
+            if (g_sort[i].column == 7 && (x.n < 0) != (y.n < 0)) return y.n < 0;        // without a distance (garage): always at the end
+            if (x.n != y.n) return down ? x.n > y.n : x.n < y.n;
+            int c = CompareStringW(LOCALE_USER_DEFAULT, NORM_IGNORECASE | SORT_DIGITSASNUMBERS, x.s.c_str(), -1, y.s.c_str(), -1) - CSTR_EQUAL;
+            if (c) return down ? c > 0 : c < 0;
+        }
+        return false; });
     std::vector<game::Car> r; for (auto& k : keys) r.push_back(cars[k.at]);
     cars.swap(r);
 }
@@ -375,12 +389,18 @@ static void LiveUpdate(game::Snapshot& s) {
     g_snap = s; Fill(keep); FillZones(); ShowCurrent();
 }
 
-static void SortBy(int column) {
+// A click sorts by one column: ascending, descending, off. Shift+click does the same for one more column.
+static void SortBy(int column, bool more) {
     if (column < 0 || column >= COLUMNS) return;
-    if (g_sort != column) { g_sort = column; g_sortDown = false; } else if (!g_sortDown) g_sortDown = true; else g_sort = -1;
-    IniSet(L"SortBy", g_sort < 0 ? L"" : TITLES[g_sort]); IniSet(L"SortDown", std::to_wstring(g_sortDown));
+    auto at = std::find_if(g_sort.begin(), g_sort.end(), [&](const SortKey& k) { return k.column == column; });
+    if (!more && !(g_sort.size() == 1 && at != g_sort.end())) g_sort = {{column, false}};
+    else if (at == g_sort.end()) g_sort.push_back({column, false});
+    else if (!at->down) at->down = true;
+    else g_sort.erase(at);
+    std::wstring by, down; for (auto& k : g_sort) { by += (by.empty() ? L"" : L"|") + std::wstring(TITLES[k.column]); down += k.down ? L"1" : L"0"; }
+    IniSet(L"SortBy", by); IniSet(L"SortDown", down.empty() ? L"0" : down);
     std::set<std::wstring> keep = Checked();
-    if (g_sort < 0) game::SortCars(g_snap.cars); else SortTable(g_snap.cars);
+    if (g_sort.empty()) game::SortCars(g_snap.cars); else SortTable(g_snap.cars);
     SetHeaders(); Fill(keep);
 }
 // All vehicles that can be edited, or none. The tow vehicles are left out here like everywhere else where "all" is meant.
@@ -920,7 +940,7 @@ static void Hide(HWND h) { if (g_dwp) g_dwp = DeferWindowPos(g_dwp, h, nullptr, 
 static HWND hLegend;
 static int Legend(HDC dc, int w, bool draw) {                  // returns the height
     static const struct { COLORREF color; const wchar_t* text; } items[] = {{C_TEXT, L"editable"}, {C_NEW, L"new vehicle"}, {C_SALE, L"for sale"}, {C_OWN, L"locked by you"}, {C_LOCKED, L"not editable right now"},
-                                                                            {C_MUTED, L"Right-click a vehicle to lock or unlock it"}};
+                                                                            {C_MUTED, L"Right-click a vehicle to lock or unlock it"}, {C_MUTED, L"Shift+click a title to sort by several columns"}};
     int x = 0, y = 0; HGDIOBJ of = SelectObject(dc, g_font); SetBkMode(dc, TRANSPARENT);
     for (auto& i : items) {
         std::wstring t = T(i.text); SIZE z{}; GetTextExtentPoint32W(dc, t.c_str(), (int)t.size(), &z);
@@ -1355,8 +1375,8 @@ static void CreateControls() {
     hBar = Ctl(PROGRESS_CLASSW, L"", 0, 0, -1, 0, g_bar); ShowWindow(hBar, SW_HIDE);
     hCancel = Ctl(L"BUTTON", L"", BS_OWNERDRAW | WS_TABSTOP, ID_CANCEL_JOB, -1, 0, g_bar); g_texts.push_back({hCancel, L"Cancel"}); ShowWindow(hCancel, SW_HIDE);
 
-    std::wstring by = IniStr(L"SortBy"); for (int i = 0; i < COLUMNS; i++) if (by == TITLES[i]) g_sort = i;
-    g_sortDown = IniInt(L"SortDown", 0) != 0;
+    { std::wstring by = IniStr(L"SortBy") + L"|", down = IniStr(L"SortDown"); size_t a = 0, b;
+      while ((b = by.find(L'|', a)) != by.npos) { for (int i = 0; i < COLUMNS; i++) if (by.substr(a, b - a) == TITLES[i]) g_sort.push_back({i, g_sort.size() < down.size() && down[g_sort.size()] == L'1'}); a = b + 1; } }
     g_scope = std::min(std::max(IniInt(L"Scope", 0), 0), 2);
     for (int k = 0; k < 6; k++) g_open[k] = IniInt((L"Open" + std::to_wstring(k)).c_str(), k == 0 || k == 4) != 0;
     const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hPhoto, L"Photos", 0}, {hKm, L"Mileage", 0}, {hOdo, L"UnlimitedOdometer", 0}, {hEndless, L"EndlessFuel", 0}, {hSoap, L"StrongWash", 0}, {hAccel, L"InstantAcceleration", 0}, {hHold, L"HoldOffers", 0}, {hTablet, L"TabletApps", 1}, {hSafes, L"TakeSafes", 0}, {hPicks, L"KeepLockpicks", 0}, {hUnlock, L"InstantUnlock", 0}, {hTrucks, L"UnloadTrucks", 0}, {hSellSite, L"SellOnSite", 0}, {hSellOnline, L"SellOnline", 0}, {hBuying, L"NegotiateBuying", 1}, {hSelling, L"NegotiateSelling", 1}, {hFixed, L"SaleFixed", 0}, {hLeasing, L"SaleLeasing", 0}, {hOnline, L"SaleOnline", 0}, {hWarranty, L"SaleWarranty", 0}, {hSalePark, L"SaleParking", 1}, {hSalePhotos, L"SalePhotos", 1}};
@@ -1435,7 +1455,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         }
         if (n->code == LVN_ITEMCHANGED && !g_filling && (((NMLISTVIEW*)lp)->uChanged & LVIF_STATE)) ShowTicks();
         if (n->code == NM_RCLICK) { LockMenu((int)((NMITEMACTIVATE*)lp)->iItem); return 0; }
-        if (n->code == LVN_COLUMNCLICK) { if (!g_busy) SortBy(((NMLISTVIEW*)lp)->iSubItem); return 0; }
+        if (n->code == LVN_COLUMNCLICK) { if (!g_busy) SortBy(((NMLISTVIEW*)lp)->iSubItem, GetKeyState(VK_SHIFT) < 0); return 0; }
         if (n->code == NM_CUSTOMDRAW) {
             NMLVCUSTOMDRAW* d = (NMLVCUSTOMDRAW*)lp;
             if (d->nmcd.dwDrawStage == CDDS_PREPAINT) return CDRF_NOTIFYITEMDRAW;
