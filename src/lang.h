@@ -54,7 +54,7 @@ static const LangTable GERMAN = {
     {L"Inventory and storage", L"Inventar & Lager"}, {L"Inventory", L"Inventar"}, {L"Storage", L"Lager"}, {L"Car parts", L"Autoteile"}, {L"Components", L"Zubeh\u00F6r"}, {L"Consumables", L"Verbrauchsmaterial"},
     {L"Other", L"Sonstiges"}, {L"Decoration", L"Dekoration"}, {L"Valuables", L"Wertsachen"}, {L"Safes", L"Tresore"}, {L"Lockpicks", L"Dietriche"}, {L"Item", L"Gegenstand"}, {L"Kind", L"Art"}, {L"Number", L"Anzahl"}, {L"Price", L"Preis"},
     {L"{0} items, {1} of {2} slots used", L"{0} St\u00FCck, {1} von {2} Pl\u00E4tzen belegt"}, {L"No save loaded", L"Kein Spielstand geladen"}, {L"Number:", L"Anzahl:"}, {L"Condition:", L"Zustand:"},
-    {L"Delete", L"L\u00F6schen"}, {L"Add", L"Hinzuf\u00FCgen"}, {L"Customers:", L"Kundschaft:"},
+    {L"Delete", L"L\u00F6schen"}, {L"Add", L"Hinzuf\u00FCgen"}, {L"Customers:", L"Kundschaft:"}, {L"Tow Transporter:", L"Tow Transporter:"},
    
     {L"This cannot be undone without loading a save.", L"Das l\u00E4sst sich nur durch Laden eines Spielstands r\u00FCckg\u00E4ngig machen."},
     {L"Delete {0} x {1}?", L"{0} x {1} l\u00F6schen?"}, {L"Delete {0} items from {1} rows?", L"{0} St\u00FCck aus {1} Zeilen l\u00F6schen?"}, {L"Items added: {0}.", L"{0} St\u00FCck hinzugef\u00FCgt."}, {L"New item:", L"Neu:"},

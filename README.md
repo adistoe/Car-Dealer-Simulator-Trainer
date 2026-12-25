@@ -49,6 +49,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Movement | Changes walking speed and jump height, with full speed at once if you like |
 | Reputation | Multiplies the reputation you gain |
 | Customers | Multiplies how many customers come, on site and online |
+| Tow Transporter | Shortens the trips of the employee who picks up vehicles, down to about a second per vehicle |
 
 | Trainer | |
 |---|---|
@@ -271,6 +272,10 @@ still run, or when the next one arrives.
   are not multiplied. Very high walking speeds are hard to control.
 - **Customers:** a multiplier from 1 to 99 for how often customers come during the opening hours and how
   often someone answers your online ads. The number of customers at the same time grows too, up to 40.
+- **Tow Transporter:** a multiplier from 1 to 99 for the trips on which your employee picks up vehicles: your own
+  on the map, new ones from the dealer, car fleets and those from the junkyard. At 2, a trip takes half as long.
+  From about 40, only one second per vehicle is left, because the game loads one vehicle per second at most.
+  The drive from the parking space to the exit is cut short as well, but takes at least 5 seconds.
 
 Do not use the same option in another mod at the same time. The extras are put back to normal when they
 are switched off or the mod is closed. **Reset all** switches every option off. What was already
