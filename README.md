@@ -41,6 +41,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | All apps everywhere | Adds the missing apps to the tablet and the office computer, in the same order on both |
 | Delivery trucks | Puts deliveries into the storage and loads parts for sale at once |
 | Safes and locks | Shows which vehicles contain a safe, takes safes into the inventory, and picks locks at once without breaking lockpicks |
+| Items | Changes the condition of items in the inventory and the storage, adds and deletes them |
 | Odometer | Lets you turn the mileage back as often as you like |
 | Endless fuel | Keeps the tank of the vehicle you are driving full |
 | Stronger tools | Washes, waxes and polishes with ten times the strength |
@@ -264,6 +265,19 @@ still run, or when the next one arrives.
 Do not use the same option in another mod at the same time. The extras are put back to normal when they
 are switched off or the mod is closed. **Reset all** switches every option off. What was already
 changed in the save (vehicles, balance, contracts) stays.
+
+### Inventory and storage
+
+- Choose the inventory or the storage. Items of the same kind and condition share one row; click a title to
+  sort.
+- **Condition** and **number:** click the value in the table, type the new one and press Enter. Esc cancels.
+  A higher number adds items, a lower one deletes some.
+- **Delete** removes the row, and so does the Del key. Deleted items only come back with an older save.
+- If you select several rows with Ctrl or Shift, a change to one of them applies to all of them.
+- **New item** adds any item. Not in the list are items that do something as soon as they are added
+  (upgrades, robots, packs, trophies) and items of a DLC you do not own.
+- The game sets fuses back to 100 % when it loads a save, and employees who sell parts also sell the ones
+  you add.
 
 ### Never touched
 

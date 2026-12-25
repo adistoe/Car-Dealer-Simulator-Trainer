@@ -25,11 +25,11 @@ static const COLORREF C_BG = RGB(243, 244, 246), C_CARD = RGB(255, 255, 255), C_
                       C_SALE = RGB(38, 98, 150), C_NEW = RGB(20, 125, 60), C_OWN = RGB(165, 95, 0), C_LOCKED = RGB(150, 155, 162);   // vehicles in the table
 static HBRUSH g_bgBrush, g_cardBrush;
 static HFONT g_fontBold, g_fontSec, g_fontTitle;
-static HWND g_content, g_bar, hTitle, hSub, hLangLabel, hListTitle, hCount, hCancel, hScope[3], hSec[6], hScopeLabel, hHeadRepair, hHeadTele, hHeadPaint,
+static HWND g_content, g_bar, hTitle, hSub, hLangLabel, hListTitle, hCount, hCancel, hScope[3], hSec[7], hScopeLabel, hHeadRepair, hHeadTele, hHeadPaint,
             hPartsLabel, hZoneLabel, hColorLabel, hColorNote, hTalkLabel, hTalkHint, hExtraHint, hDealName[game::DEALS], hTimesLabel[4], hTimesX[4];
-static std::vector<HWND> g_secCtl[6];                         // controls of each section, hidden while it is folded
+static std::vector<HWND> g_secCtl[7];                         // controls of each section, hidden while it is folded
 static std::set<HWND> g_onBg, g_muted;                        // texts on the window background / in grey
-static bool g_open[6] = {true, true, true, true, true, true};
+static bool g_open[7] = {true, true, true, true, true, true, true};
 static int g_scope, g_scroll, g_contentH;                     // which vehicles the actions use: ticked, all, current/last
 struct Card { RECT r; int head; std::vector<int> lines; };    // white area; head: height of its title row; lines: dividers
 static std::vector<Card> g_cards;
@@ -83,7 +83,8 @@ static std::vector<game::TimedOffer> g_deals;
 static const wchar_t* DEAL_NAMES[game::DEALS] = {L"Dealer contract", L"B2B contract", L"Car fleet", L"Junkyard fleet", L"Pawn shop requests"};
 
 static const UINT WM_TRAINER_STOP = WM_APP + 0x3B0;
-enum { ID_SPAWN = 60, ID_BRAND, ID_MODEL, ID_NEWCOLOR, ID_NEWZONE, ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_HAGGLE, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 4, ID_HOLD = ID_STEP + 8, ID_DEAL, ID_COLOR = ID_DEAL + 3 * game::DEALS, ID_PAINT, ID_TICKALL, ID_SCOPE, ID_SECTION = ID_SCOPE + 3, ID_RESET = ID_SECTION + 6, ID_SEARCH, ID_CLEAR, ID_SALE, ID_SALEOPT, ID_RANGE, ID_EDITAD, ID_OFFSALE, ID_LOADAD, ID_PRICE, ID_WORN, ID_LIMIT, ID_FILTER, ID_AUTO, ID_SELLMIN };   // ID_STEP: minus and plus of each number field; ID_DEAL: less, more and new for each offer
+enum { ID_SPAWN = 60, ID_BRAND, ID_MODEL, ID_NEWCOLOR, ID_NEWZONE, ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_HAGGLE, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 4, ID_HOLD = ID_STEP + 8, ID_DEAL, ID_COLOR = ID_DEAL + 3 * game::DEALS, ID_PAINT, ID_TICKALL, ID_SCOPE, ID_SECTION = ID_SCOPE + 3, ID_RESET = ID_SECTION + 7, ID_SEARCH, ID_CLEAR, ID_SALE, ID_SALEOPT, ID_RANGE, ID_EDITAD, ID_OFFSALE, ID_LOADAD, ID_PRICE, ID_WORN, ID_LIMIT, ID_FILTER, ID_AUTO, ID_SELLMIN,
+       ID_ITEMS, ID_WHERE, ID_ITEMSEARCH = ID_WHERE + 2, ID_NEWKIND, ID_NEWITEM, ID_ITEMADD };   // ID_STEP: minus and plus of each number field; ID_DEAL: less, more and new for each offer
 enum { TM_STEP = 1, TM_AFTER, TM_POLL, TM_APPS };
 static const int COLUMNS = 20;
 
@@ -469,6 +470,54 @@ static void ShowSellHint() {
                               : h == game::BY_PLAYER ? L"Sold are only ads with a fixed price and online offers at the full price. Everyone who wants to negotiate is left to you."
                               : L"Customers who pay less are turned down. Locked vehicles are not sold; leasing requests are left to you.").c_str());
 }
+// ---------------------------------------------------------------- Inventory and storage
+static HWND hItems, hCell, hItemHint, hItemSearch, hItemCount, hNewKind, hNewItem, hNewNum, hNewCond, hItemText[4];   // hCell: the field over a cell while it is edited
+static game::ItemList g_items; static std::vector<int> g_itemRows; static std::vector<game::CatalogItem> g_catalog;
+static int g_itemSort, g_where; static bool g_itemDown; static DWORD g_itemsAt;
+enum { COL_NAME, COL_KIND, COL_CONDITION, COL_NUMBER, COL_PRICE, COL_DELETE, ITEM_COLUMNS };
+static const wchar_t* const KIND_NAMES[game::KINDS] = {L"Car parts", L"Components", L"Consumables", L"Other", L"Decoration", L"Valuables", L"Safes", L"Lockpicks", L"Tuning"};
+static const wchar_t* const ITEM_TITLES[ITEM_COLUMNS] = {L"Item", L"Kind", L"Condition", L"Number", L"Price", L""};
+static int Where() { return g_where; }
+static int Field(HWND h, int empty, int least, int most) { wchar_t t[8] = L""; GetWindowTextW(h, t, 8); return *t ? std::min(std::max(_wtoi(t), least), most) : empty; }
+static std::wstring ItemKey(const game::Item& i) { return i.name + L"|" + game::W(i.id.c_str()) + L"|" + std::to_wstring(i.percent); }
+static void ItemHeaders() {
+    for (int i = 0; i < ITEM_COLUMNS; i++) { std::wstring t = (i == g_itemSort ? g_itemDown ? L"\u2193 " : L"\u2191 " : L"") + (*ITEM_TITLES[i] ? T(ITEM_TITLES[i]) : L""); LVCOLUMNW c{}; c.mask = LVCF_TEXT; c.pszText = (wchar_t*)t.c_str(); ListView_SetColumn(hItems, i, &c); }
+}
+static void FillItems() {                                     // rows are reused and the selection is kept
+    if (hCell) return;                                        // not while a cell is being edited
+    std::set<std::wstring> chosen; for (int i = -1; (i = ListView_GetNextItem(hItems, i, LVNI_SELECTED)) >= 0;) { LVITEMW it{}; it.mask = LVIF_PARAM; it.iItem = i; ListView_GetItem(hItems, &it); if (it.lParam) chosen.insert((const wchar_t*)it.lParam); }
+    static std::vector<std::wstring> keys;                    // the rows point to these
+    wchar_t t[64] = L""; GetWindowTextW(hItemSearch, t, 64); std::wstring find = Lower(t);
+    g_itemRows.clear(); for (size_t i = 0; i < g_items.rows.size(); i++) { auto& r = g_items.rows[i]; if (find.empty() || Lower(r.name + L"\n" + T(KIND_NAMES[r.kind])).find(find) != find.npos) g_itemRows.push_back((int)i); }
+    std::stable_sort(g_itemRows.begin(), g_itemRows.end(), [](int x, int y) {
+        auto &a = g_items.rows[x], &b = g_items.rows[y]; auto text = [](const std::wstring& p, const std::wstring& q) { return CompareStringW(LOCALE_USER_DEFAULT, NORM_IGNORECASE | SORT_DIGITSASNUMBERS, p.c_str(), -1, q.c_str(), -1) - CSTR_EQUAL; };
+        double d = g_itemSort == 1 ? text(T(KIND_NAMES[a.kind]), T(KIND_NAMES[b.kind])) : g_itemSort == 2 ? a.percent - b.percent : g_itemSort == 3 ? a.count - b.count : g_itemSort == 4 ? a.price - b.price : 0;
+        if (d == 0) d = text(a.name, b.name);
+        if (d == 0 && a.percent != b.percent) return a.percent > b.percent;
+        return g_itemDown ? d > 0 : d < 0; });
+    std::map<std::wstring, std::set<std::string>> same; for (auto& r : g_items.rows) same[r.name].insert(r.id);      // some variants of a part have the same name
+    std::vector<std::wstring> now; for (int i : g_itemRows) now.push_back(ItemKey(g_items.rows[i])); keys.swap(now);
+    SendMessageW(hItems, WM_SETREDRAW, FALSE, 0); int have = ListView_GetItemCount(hItems), n = (int)g_itemRows.size();
+    while (have > n) ListView_DeleteItem(hItems, --have);
+    for (int i = 0; i < n; i++) {
+        auto& r = g_items.rows[g_itemRows[i]]; LVITEMW it{}; it.mask = LVIF_PARAM; it.iItem = i; it.lParam = (LPARAM)keys[i].c_str();
+        if (i >= have) ListView_InsertItem(hItems, &it); else ListView_SetItem(hItems, &it);
+        std::wstring c[5] = {r.name + (same[r.name].size() > 1 && !r.id.empty() ? L" (" + game::W(r.id.c_str()) + L")" : L""), T(KIND_NAMES[r.kind]), std::to_wstring(r.percent) + L" %", std::to_wstring(r.count), Num(r.price)};
+        for (int k = 0; k < COL_DELETE; k++) { wchar_t old[256] = L""; ListView_GetItemText(hItems, i, k, old, 256); if (c[k] != old) ListView_SetItemText(hItems, i, k, (wchar_t*)c[k].c_str()); }
+        ListView_SetItemState(hItems, i, chosen.count(keys[i]) ? LVIS_SELECTED : 0, LVIS_SELECTED);
+    }
+    SendMessageW(hItems, WM_SETREDRAW, TRUE, 0); InvalidateRect(hItems, nullptr, FALSE);
+    int all = 0; for (auto& r : g_items.rows) all += r.count;
+    SetWindowTextW(hItemCount, g_items.ok ? T(L"{0} items, {1} of {2} slots used", {std::to_wstring(all), std::to_wstring(g_items.used), std::to_wstring(g_items.capacity)}).c_str() : T(L"No save loaded").c_str());
+}
+static void FillNewItems() {                                  // the items of the chosen kind
+    int kind = (int)SendMessageW(hNewKind, CB_GETCURSEL, 0, 0), old = (int)SendMessageW(hNewItem, CB_GETCURSEL, 0, 0), select = 0; LPARAM before = old >= 0 ? SendMessageW(hNewItem, CB_GETITEMDATA, old, 0) : -1;
+    SendMessageW(hNewItem, WM_SETREDRAW, FALSE, 0); SendMessageW(hNewItem, CB_RESETCONTENT, 0, 0);
+    std::vector<int> in; for (size_t i = 0; i < g_catalog.size(); i++) if (g_catalog[i].kind == kind) in.push_back((int)i);
+    std::sort(in.begin(), in.end(), [](int a, int b) { return CompareStringW(LOCALE_USER_DEFAULT, NORM_IGNORECASE | SORT_DIGITSASNUMBERS, g_catalog[a].name.c_str(), -1, g_catalog[b].name.c_str(), -1) == CSTR_LESS_THAN; });
+    for (int i : in) { int at = (int)SendMessageW(hNewItem, CB_ADDSTRING, 0, (LPARAM)g_catalog[i].name.c_str()); SendMessageW(hNewItem, CB_SETITEMDATA, at, i); if (i == before) select = at; }
+    SendMessageW(hNewItem, CB_SETCURSEL, select, 0); SendMessageW(hNewItem, WM_SETREDRAW, TRUE, 0); InvalidateRect(hNewItem, nullptr, TRUE);
+}
 static void ApplyLanguage() {
     int sel = (int)SendMessageW(hLang, CB_GETCURSEL, 0, 0);
     std::wstring code;
@@ -496,6 +545,10 @@ static void ApplyLanguage() {
     for (const wchar_t* t : FILTERS) SendMessageW(hFilter, CB_ADDSTRING, 0, (LPARAM)T(t).c_str());
     SendMessageW(hFilter, CB_SETCURSEL, std::max(p, 0), 0);
     SendMessageW(hSearch, 0x1501 /* EM_SETCUEBANNER */, TRUE, (LPARAM)T(L"Search \u2026").c_str());
+    p = (int)SendMessageW(hNewKind, CB_GETCURSEL, 0, 0); SendMessageW(hNewKind, CB_RESETCONTENT, 0, 0);
+    for (const wchar_t* t : KIND_NAMES) SendMessageW(hNewKind, CB_ADDSTRING, 0, (LPARAM)T(t).c_str());
+    SendMessageW(hNewKind, CB_SETCURSEL, std::max(p, 0), 0); ItemHeaders(); FillItems(); FillNewItems();
+    SendMessageW(hItemSearch, 0x1501, TRUE, (LPARAM)T(L"Search \u2026").c_str());
     SendMessageW(hLang, CB_RESETCONTENT, 0, 0);
     SendMessageW(hLang, CB_ADDSTRING, 0, (LPARAM)T(L"As in game").c_str());
     for (auto& l : LANGS) SendMessageW(hLang, CB_ADDSTRING, 0, (LPARAM)l.name);
@@ -861,6 +914,125 @@ static void ShowSafes(const game::SafeOut& s) {
     if (s.full && !full) Status(T(L"Not enough space for the safe from {0}: 8 slots of the inventory stay free, because the game needs them to open a safe.", {s.from}));
     if (s.full || s.taken) full = s.full;
 }
+// Changing the items in the inventory and in the storage; the list itself is further up.
+static void ReadItems() { game::ItemList l; int where = Where(); if (RunOnMain([&] { game::World w; std::string e; if (game::FindWorld(w, e)) l = game::ReadItems(w, where); }, 3000)) { g_items = l; FillItems(); } g_itemsAt = GetTickCount(); }
+static std::vector<game::Item> ChosenItems() {
+    std::vector<game::Item> r; for (int i = -1; (i = ListView_GetNextItem(hItems, i, LVNI_SELECTED)) >= 0 && i < (int)g_itemRows.size();) r.push_back(g_items.rows[g_itemRows[i]]);
+    return r;
+}
+// In parts, so that the game does not stop for long
+static bool EditInParts(std::vector<game::Item> picks, bool remove, int percent, int& done, int& failed, std::string& err) {
+    bool ok = true; int where = Where(); auto open = [&] { return std::any_of(picks.begin(), picks.end(), [](const game::Item& p) { return p.count > 0; }); };
+    while (ok && open()) if (!RunOnMain([&] { ok = game::EditItems(where, picks, remove, percent, 100, done, failed, err); })) { err = "The game is not responding right now (loading?). Try again in a moment"; ok = false; }
+    Log("items: %d %s in the %s, %d failed %s", done, remove ? "deleted" : "changed", where ? "storage" : "inventory", failed, err.c_str());
+    return ok;
+}
+static bool AddInParts(const std::string& id, int number, int percent, int& done, std::string& err) {
+    bool ok = true; int where = Where();
+    for (int left = number; left > 0 && ok; left -= 50) if (!RunOnMain([&] { ok = game::AddItems(where, id, std::min(left, 50), percent, done, err); })) { err = "The game is not responding right now (loading?). Try again in a moment"; ok = false; }
+    Log("items: %s: %d of %d added to the %s %s", id.c_str(), done, number, where ? "storage" : "inventory", err.c_str());
+    return ok;
+}
+static void ItemsChanged(const std::wstring& what, int failed, const std::string& err) {
+    RunOnMain([] { game::RefreshItemWindows(); }, 3000); ReadItems();
+    std::wstring t = what; if (failed) t += L" " + T(L"Not possible: {0}.", {std::to_wstring(failed)}); if (!err.empty()) t += (t.empty() ? L"" : L" ") + T(game::W(err.c_str())) + L".";
+    Status(t);
+}
+static void SetItemCondition(const std::vector<game::Item>& rows, int percent) {
+    std::vector<game::Item> picks; for (auto& r : rows) if (r.percent != percent) picks.push_back(r);
+    if (picks.empty()) return;
+    int done = 0, failed = 0; std::string err; EditInParts(picks, false, percent, done, failed, err); ItemsChanged(T(L"Condition changed: {0} items.", {std::to_wstring(done)}), failed, err);
+}
+static void DeleteItems(const std::vector<game::Item>& rows) {
+    int all = 0; for (auto& r : rows) all += r.count;
+    if (g_busy || !all) return;
+    if (all > 1) {
+        g_busy = true; std::wstring q = rows.size() == 1 ? T(L"Delete {0} x {1}?", {std::to_wstring(all), rows[0].name}) : T(L"Delete {0} items from {1} rows?", {std::to_wstring(all), std::to_wstring(rows.size())});
+        int a = MessageBoxW(g_wnd, (q + L"\n" + T(L"This cannot be undone without loading a save.")).c_str(), L"Car Dealer Simulator Trainer", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2); g_busy = false;
+        if (a != IDYES) return;
+    }
+    int done = 0, failed = 0; std::string err; EditInParts(rows, true, 0, done, failed, err); ItemsChanged(T(L"Items deleted: {0}.", {std::to_wstring(done)}), failed, err);
+}
+static void SetItemNumber(const std::vector<game::Item>& rows, int number) {   // adds or deletes until every row has this number
+    int added = 0, gone = 0, failed = 0; std::string err; std::vector<game::Item> less;
+    for (auto r : rows) if (r.count > number) { r.count -= number; less.push_back(r); }
+    bool ok = less.empty() || EditInParts(less, true, 0, gone, failed, err);
+    for (auto& r : rows) if (ok && r.count < number) ok = AddInParts(r.id, number - r.count, r.percent, added, err);
+    if (less.empty() && !added && err.empty()) return;
+    std::wstring t = added ? T(L"Items added: {0}.", {std::to_wstring(added)}) : L""; if (gone) t += (t.empty() ? L"" : L" ") + T(L"Items deleted: {0}.", {std::to_wstring(gone)});
+    ItemsChanged(t, failed, err);
+}
+
+// Editing in the table: a click on the condition or the number opens a field over the cell. Enter or a click elsewhere
+// takes the value over, Esc does not. If several rows are selected, it applies to all of them.
+static int g_cellColumn, g_cellRow; static std::vector<game::Item> g_cellRows;
+static void CloseCell(bool take) {
+    if (!hCell) return;
+    HWND h = hCell; wchar_t t[8] = L""; GetWindowTextW(h, t, 8); hCell = nullptr; DestroyWindow(h); ListView_RedrawItems(hItems, g_cellRow, g_cellRow);
+    if (!take || !*t || g_busy) return;
+    if (g_cellColumn == COL_CONDITION) SetItemCondition(g_cellRows, std::min(_wtoi(t), 100)); else SetItemNumber(g_cellRows, _wtoi(t));
+}
+static LRESULT CALLBACK CellProc(HWND h, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR) {
+    if (m == WM_NCDESTROY) pRemoveWindowSubclass(h, CellProc, id);
+    if (m == WM_GETDLGCODE) return DLGC_WANTALLKEYS | pDefSubclassProc(h, m, wp, lp);
+    if (m == WM_KEYDOWN && (wp == VK_RETURN || wp == VK_ESCAPE || wp == VK_TAB)) { HWND list = hItems; PostMessageW(list, WM_APP + 1, wp != VK_ESCAPE, 0); return 0; }
+    if (m == WM_CHAR && (wp == VK_RETURN || wp == VK_ESCAPE || wp == VK_TAB)) return 0;
+    if (m == WM_KILLFOCUS && h == hCell) PostMessageW(hItems, WM_APP + 1, 1, 0);
+    return pDefSubclassProc(h, m, wp, lp);
+}
+static RECT CellRect(int row, int column) {
+    RECT r{}; if (column) ListView_GetSubItemRect(hItems, row, column, LVIR_BOUNDS, &r); else ListView_GetItemRect(hItems, row, &r, LVIR_LABEL);
+    InflateRect(&r, -S(column == COL_DELETE ? 6 : 8), -S(2)); return r;
+}
+static void OpenCell(int row, int column) {
+    g_cellRows = ChosenItems(); if (g_busy || g_cellRows.empty() || row >= (int)g_itemRows.size()) return;
+    auto& r = g_items.rows[g_itemRows[row]]; RECT c = CellRect(row, column); g_cellColumn = column; g_cellRow = row;
+    int middle = (c.top + c.bottom) / 2; InflateRect(&c, -S(4), 0); c.top = middle - S(9); c.bottom = middle + S(9);
+    HWND h = CreateWindowExW(0, L"EDIT", std::to_wstring(column == COL_CONDITION ? r.percent : r.count).c_str(), WS_CHILD | WS_VISIBLE | ES_NUMBER | ES_CENTER | ES_AUTOHSCROLL, c.left, c.top, c.right - c.left, c.bottom - c.top, hItems, nullptr, g_self, nullptr);
+    SendMessageW(h, WM_SETFONT, (WPARAM)g_font, FALSE); SendMessageW(h, EM_SETLIMITTEXT, column == COL_CONDITION ? 3 : 4, 0); pSetWindowSubclass(h, CellProc, 4, 0);
+    hCell = h; SetFocus(h); SendMessageW(h, EM_SETSEL, 0, -1); ListView_RedrawItems(hItems, row, row);
+}
+static LRESULT CALLBACK ItemsProc(HWND h, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR) {
+    if (m == WM_NCDESTROY) pRemoveWindowSubclass(h, ItemsProc, id);
+    if (m == WM_APP + 1) { CloseCell(wp != 0); return 0; }
+    if (hCell && (m == WM_VSCROLL || m == WM_HSCROLL || m == WM_MOUSEWHEEL)) CloseCell(true);
+    if (m == WM_LBUTTONDOWN || m == WM_LBUTTONDBLCLK) {
+        if (hCell) CloseCell(true);
+        LVHITTESTINFO t{}; t.pt = {(short)LOWORD(lp), (short)HIWORD(lp)}; ListView_SubItemHitTest(h, &t); int row = t.iItem, col = t.iSubItem;
+        if (row >= 0 && !(wp & (MK_CONTROL | MK_SHIFT)) && (col == COL_CONDITION || col == COL_NUMBER || col == COL_DELETE)) {
+            SetFocus(h);
+            if (!ListView_GetItemState(h, row, LVIS_SELECTED)) { ListView_SetItemState(h, -1, 0, LVIS_SELECTED); ListView_SetItemState(h, row, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED); ListView_SetSelectionMark(h, row); }
+            if (col == COL_DELETE) DeleteItems(ChosenItems()); else OpenCell(row, col);
+            return 0;
+        }
+    }
+    if (m == WM_SETCURSOR && LOWORD(lp) == HTCLIENT && (HWND)wp == h) {
+        LVHITTESTINFO t{}; GetCursorPos(&t.pt); ScreenToClient(h, &t.pt); ListView_SubItemHitTest(h, &t);
+        if (t.iItem >= 0 && (t.iSubItem == COL_CONDITION || t.iSubItem == COL_NUMBER || t.iSubItem == COL_DELETE)) { SetCursor(LoadCursorW(nullptr, t.iSubItem == COL_DELETE ? IDC_HAND : IDC_IBEAM)); return TRUE; }
+    }
+    return pDefSubclassProc(h, m, wp, lp);
+}
+static LRESULT DrawItemCell(NMLVCUSTOMDRAW* d) {              // the cells that can be edited look like fields, the last one is a button
+    int row = (int)d->nmcd.dwItemSpec, col = d->iSubItem; HDC dc = d->nmcd.hdc; if (row >= (int)g_itemRows.size()) return CDRF_DODEFAULT;
+    RECT all; ListView_GetSubItemRect(hItems, row, col, LVIR_BOUNDS, &all); RECT c = CellRect(row, col);
+    bool chosen = ListView_GetItemState(hItems, row, LVIS_SELECTED); HBRUSH back = CreateSolidBrush(chosen ? C_DOWN : row % 2 ? C_ROW : C_CARD); FillRect(dc, &all, back); DeleteObject(back);
+    HPEN pen = CreatePen(PS_SOLID, 1, hCell && row == g_cellRow && col == g_cellColumn ? C_ACCENT : RGB(200, 205, 212)); HBRUSH br = CreateSolidBrush(C_CARD); HGDIOBJ op = SelectObject(dc, pen), ob = SelectObject(dc, br);
+    RoundRect(dc, c.left, c.top, c.right, c.bottom, S(6), S(6)); SelectObject(dc, op); SelectObject(dc, ob); DeleteObject(pen); DeleteObject(br);
+    auto& r = g_items.rows[g_itemRows[row]]; std::wstring t = col == COL_DELETE ? T(L"Delete") : col == COL_CONDITION ? std::to_wstring(r.percent) + L" %" : std::to_wstring(r.count);
+    HGDIOBJ of = SelectObject(dc, g_font); SetBkMode(dc, TRANSPARENT); SetTextColor(dc, col == COL_DELETE ? RGB(180, 40, 40) : C_TEXT); DrawTextW(dc, t.c_str(), -1, &c, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX); SelectObject(dc, of);
+    return CDRF_SKIPDEFAULT;
+}
+static void ItemWidths(int w) {                               // the name gets the remaining width
+    const int fixed[ITEM_COLUMNS] = {0, 170, 110, 110, 100, 110}; int rest = w - GetSystemMetrics(SM_CXVSCROLL) - S(4);
+    for (int i = 1; i < ITEM_COLUMNS; i++) { rest -= S(fixed[i]); if (ListView_GetColumnWidth(hItems, i) != S(fixed[i])) ListView_SetColumnWidth(hItems, i, S(fixed[i])); }
+    if (ListView_GetColumnWidth(hItems, 0) != std::max(rest, S(160))) ListView_SetColumnWidth(hItems, 0, std::max(rest, S(160)));
+}
+static void ChooseWhere(int k) { CloseCell(false); g_where = k; IniSet(L"ItemsIn", std::to_wstring(k)); ListView_SetItemState(hItems, -1, 0, LVIS_SELECTED); ReadItems(); for (int i = 0; i < 2; i++) InvalidateRect(GetDlgItem(g_content, ID_WHERE + i), nullptr, FALSE); }
+static void AddItem() {
+    int at = (int)SendMessageW(hNewItem, CB_GETCURSEL, 0, 0), i = at < 0 ? -1 : (int)SendMessageW(hNewItem, CB_GETITEMDATA, at, 0), number = Field(hNewNum, 1, 1, 999), percent = Field(hNewCond, 100, 0, 100), done = 0;
+    if (g_busy || i < 0 || i >= (int)g_catalog.size()) return;
+    std::string err; AddInParts(g_catalog[i].id, number, percent, done, err); ItemsChanged(done ? T(L"{0} x {1} added.", {std::to_wstring(done), g_catalog[i].name}) : L"", 0, err);
+}
 static void SaveSettings();
 static void Poll() {
     DWORD now = GetTickCount();
@@ -874,6 +1046,7 @@ static void Poll() {
     bool typing = GetFocus() == hSellMin;   // no sales while the limit is being typed
     in.sell.onsite = IsOn(hSellSite) && !typing; in.sell.online = IsOn(hSellOnline) && !typing; in.sell.haggling = Haggling(); in.sell.minimum = g_sellMin; in.sell.locked = g_own;
     in.live = !IsIconic(g_wnd) && now - g_live > 2000;
+    if (g_open[6] && !IsIconic(g_wnd) && now - g_itemsAt > 3000) { in.items = Where(); in.catalog = g_catalog.empty(); }
     game::PollOut r;
     if (!RunOnMain([&] { r = game::Poll(in); }, 500) || !r.ok) { g_nextPoll = GetTickCount() + 5000; return; }   // main menu or loading: check less often
     SetTimer(g_wnd, TM_POLL, r.talk.open ? 80 : 300, nullptr);
@@ -881,6 +1054,7 @@ static void Poll() {
     g_deals = r.deals; ShowDeals();
     if (!r.sales.empty()) Refresh(true);
     ShowSales(r); ShowSafes(r.safe);
+    if (in.items >= 0) { g_itemsAt = GetTickCount(); if (in.items == Where()) { g_items = r.items; FillItems(); } if (!r.catalog.empty()) { g_catalog = r.catalog; FillNewItems(); } }
     if (r.talk.accepted) Status(T(L"Negotiation: {0} is accepted.", {Num(r.talk.price)}));
     if (r.fresh) { g_live = GetTickCount(); LiveUpdate(r.snap); }
     bool sitting = !r.current.empty();
@@ -1075,6 +1249,19 @@ static int Arrange(int cw, int tableH, bool apply) {
         }
         return ry + (4 + m - 1) / m * S(42) + S(8) - b;
     });
+    section(6, [&](int b, Card&) {
+        int ry = b + S(14);
+        for (int k = 0; k < 2; k++) Put(GetDlgItem(g_content, ID_WHERE + k), x0 + k * S(138), ry, S(130), S(34));
+        Put(hItemSearch, x0 + S(292), ry + S(5), S(240), S(24)); Put(hItemCount, x0 + S(548), ry + S(8), iw - S(548), S(20)); ry += S(42);
+        Put(hItemHint, x0, ry, iw, S(20)); ry += S(26);
+        Put(hItems, x0, ry, iw, S(360)); ItemWidths(iw); ry += S(374);
+        Put(hItemText[0], x0, ry + S(8), S(120), S(20)); Put(hNewKind, x0 + S(124), ry + S(5), S(150), S(300)); Put(hNewItem, x0 + S(282), ry + S(5), S(300), S(420)); int x = x0 + S(598);
+        if (iw < S(1050)) { ry += S(42); x = x0 + S(124); }
+        Put(hItemText[1], x, ry + S(8), S(56), S(20)); Put(hNewNum, x + S(58), ry + S(4), S(56), S(26)); x += S(130);
+        Put(hItemText[2], x, ry + S(8), S(66), S(20)); Put(hNewCond, x + S(68), ry + S(4), S(44), S(26)); Put(hItemText[3], x + S(116), ry + S(8), S(16), S(20)); x += S(144);
+        Put(GetDlgItem(g_content, ID_ITEMADD), x, ry, S(150), S(34));
+        return ry + S(34) + S(18) - b;
+    });
     int total = y + S(4) - top;
     if (apply) g_cards = cards; else g_dwp = keep;
     return total;
@@ -1165,7 +1352,7 @@ static LRESULT CALLBACK PanelProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
 }
 
 static std::wstring ScopeText(int i);
-static const wchar_t* const SECTIONS[6] = {L"Edit vehicles", L"Trading and balance", L"Contracts and offers", L"Player and extras", L"Put up for sale", L"Spawn a vehicle"};
+static const wchar_t* const SECTIONS[7] = {L"Edit vehicles", L"Trading and balance", L"Contracts and offers", L"Player and extras", L"Put up for sale", L"Spawn a vehicle", L"Inventory and storage"};
 static std::wstring SectionSummary(int k) {
     if (k == 0) { size_t n = Chosen().size(); return n ? T(L"{0} ticked", {std::to_wstring(n)}) : L""; }
     if (k == 1) {
@@ -1176,6 +1363,7 @@ static std::wstring SectionSummary(int k) {
     }
     if (k == 4) return ScopeText(g_scope);
     if (k == 5) { int m = SpawnModel(); return m < 0 ? L"" : std::wstring(game::MODELS[m].brand) + L" " + game::MODELS[m].name; }
+    if (k == 6) return L"";
     if (k == 2) return IsOn(hHold) ? T(L"time is held") : L"";
     int n = IsOn(hTablet) + IsOn(hTrucks) + IsOn(hEndless) + IsOn(hSoap) + IsOn(hAccel) + IsOn(hOdo) + IsOn(hSafes) + IsOn(hPicks) + IsOn(hUnlock) + (g_times[0] > 1) + (g_times[1] > 1) + (g_times[2] > 1) + (g_times[3] > 1);
     return n ? T(L"{0} active", {std::to_wstring(n)}) : L"";
@@ -1190,7 +1378,7 @@ static void DrawButton(DRAWITEMSTRUCT* d) {
     int id = (int)d->CtlID; HDC dc = d->hDC; RECT r = d->rcItem;
     bool down = d->itemState & ODS_SELECTED, off = d->itemState & ODS_DISABLED, hot = !off && g_hot == d->hwndItem;
     FillRect(dc, &r, g_onBg.count(d->hwndItem) ? g_bgBrush : g_cardBrush); SetBkMode(dc, TRANSPARENT);
-    if (id >= ID_SECTION && id < ID_SECTION + 6) {
+    if (id >= ID_SECTION && id < ID_SECTION + 7) {
         int k = id - ID_SECTION; RECT a = r;
         if (hot || down) {
             HBRUSH b = CreateSolidBrush(down ? C_DOWN : C_HOT); HGDIOBJ ob = SelectObject(dc, b), op = SelectObject(dc, GetStockObject(NULL_PEN));
@@ -1210,7 +1398,7 @@ static void DrawButton(DRAWITEMSTRUCT* d) {
         SelectObject(dc, g_font); SetTextColor(dc, C_MUTED); a.left += sz.cx + S(24); a.right -= S(20);
         std::wstring s = SectionSummary(k); DrawTextW(dc, s.c_str(), -1, &a, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
     } else {                                                  // rounded buttons: blue for the main actions and the chosen vehicles, white for the rest
-        bool scope = id >= ID_SCOPE && id < ID_SCOPE + 3, on = scope ? g_scope == id - ID_SCOPE : id == ID_SEL || id == ID_TELEPORT || id == ID_PAINT || id == ID_SALE || id == ID_SPAWN;
+        bool scope = id >= ID_SCOPE && id < ID_SCOPE + 3, on = scope ? g_scope == id - ID_SCOPE : id == ID_WHERE + g_where || id == ID_SEL || id == ID_TELEPORT || id == ID_PAINT || id == ID_SALE || id == ID_SPAWN || id == ID_ITEMADD;
         COLORREF fill = off ? (on ? RGB(214, 218, 223) : C_BG) : on ? (down ? C_ACCENT_DOWN : hot ? C_ACCENT_HOT : C_ACCENT) : (down ? C_DOWN : hot ? C_HOT : C_CARD);
         HPEN pen = CreatePen(PS_SOLID, 1, on ? fill : off ? C_LINE : hot ? RGB(140, 170, 205) : RGB(200, 205, 212)); HBRUSH br = CreateSolidBrush(fill);
         HGDIOBJ op = SelectObject(dc, pen), ob = SelectObject(dc, br);
@@ -1273,7 +1461,7 @@ static void CreateControls() {
     RECT hr; GetClientRect(head, &hr);
     hTick = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | BS_3STATE, S(6), std::max(0, (int)(hr.bottom - S(13)) / 2), S(13), S(13), head, (HMENU)(INT_PTR)ID_TICKALL, g_self, nullptr);
     pSetWindowSubclass(head, HeaderProc, 1, 0);
-    for (int k = 0; k < 6; k++) hSec[k] = Ctl(L"BUTTON", L"", BS_OWNERDRAW | WS_TABSTOP, ID_SECTION + k);
+    for (int k = 0; k < 7; k++) hSec[k] = Ctl(L"BUTTON", L"", BS_OWNERDRAW | WS_TABSTOP, ID_SECTION + k);
 
     // 0: edit vehicles
     hScopeLabel = TCtl(L"STATIC", L"Apply to:", SS_LEFT, 0, 0);
@@ -1370,6 +1558,21 @@ static void CreateControls() {
         SetWindowTextW(*lists[i].h, std::to_wstring(std::min(std::max(IniInt(lists[i].key, 1), 1), 99)).c_str());
     }
 
+    // 6: inventory and storage
+    auto edit = [](const wchar_t* text, int id, DWORD st, int most) { HWND h = Ctl(L"EDIT", text, st | ES_AUTOHSCROLL | WS_TABSTOP, id, 6, WS_EX_CLIENTEDGE); SendMessageW(h, EM_SETLIMITTEXT, most, 0); return h; };
+    Pill(L"Inventory", ID_WHERE, 6); Pill(L"Storage", ID_WHERE + 1, 6); g_where = IniInt(L"ItemsIn", 0) == 1; hItemSearch = edit(L"", ID_ITEMSEARCH, 0, 60);
+    hItemCount = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, 0, 6); g_muted.insert(hItemCount);
+    hItemHint = TCtl(L"STATIC", L"Click a condition or a number in the table to change it. Several rows: select them with Ctrl or Shift, then change one of them.", SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, 0, 6); g_muted.insert(hItemHint);
+    hItems = Ctl(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SHOWSELALWAYS | WS_BORDER | WS_TABSTOP | WS_CLIPCHILDREN, ID_ITEMS, 6); pSetWindowSubclass(hItems, ItemsProc, 5, 0);
+    if (pSetWindowTheme) pSetWindowTheme(hItems, L"Explorer", nullptr);
+    ListView_SetExtendedListViewStyle(hItems, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
+    if (HMODULE cc = GetModuleHandleW(L"comctl32.dll")) if (auto make = (HIMAGELIST(WINAPI*)(int, int, UINT, int, int))GetProcAddress(cc, "ImageList_Create")) ListView_SetImageList(hItems, make(1, S(28), ILC_COLOR, 1, 1), LVSIL_SMALL);                   // sets the height of the rows; the list deletes it
+    for (int i = 0; i < ITEM_COLUMNS; i++) { LVCOLUMNW c{}; c.mask = LVCF_WIDTH | LVCF_TEXT | LVCF_FMT; c.fmt = i < COL_CONDITION ? LVCFMT_LEFT : i == COL_PRICE ? LVCFMT_RIGHT : LVCFMT_CENTER; c.pszText = (wchar_t*)L" "; c.cx = S(100); ListView_InsertColumn(hItems, i, &c); }
+    static const wchar_t* const words[4] = {L"New item:", L"Number:", L"Condition:", nullptr};
+    for (int i = 0; i < 4; i++) hItemText[i] = words[i] ? TCtl(L"STATIC", words[i], SS_LEFT, 0, 6) : Ctl(L"STATIC", L"%", SS_LEFT, 0, 6);
+    hNewKind = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_NEWKIND, 6); hNewItem = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_NEWITEM, 6);
+    hNewNum = edit(L"1", 0, ES_NUMBER | ES_CENTER, 3); hNewCond = edit(L"100", 0, ES_NUMBER | ES_CENTER, 3); Pill(L"Add", ID_ITEMADD, 6);
+
     // Status bar
     hStatus = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, 0, -1, 0, g_bar);
     hBar = Ctl(PROGRESS_CLASSW, L"", 0, 0, -1, 0, g_bar); ShowWindow(hBar, SW_HIDE);
@@ -1378,7 +1581,7 @@ static void CreateControls() {
     { std::wstring by = IniStr(L"SortBy") + L"|", down = IniStr(L"SortDown"); size_t a = 0, b;
       while ((b = by.find(L'|', a)) != by.npos) { for (int i = 0; i < COLUMNS; i++) if (by.substr(a, b - a) == TITLES[i]) g_sort.push_back({i, g_sort.size() < down.size() && down[g_sort.size()] == L'1'}); a = b + 1; } }
     g_scope = std::min(std::max(IniInt(L"Scope", 0), 0), 2);
-    for (int k = 0; k < 6; k++) g_open[k] = IniInt((L"Open" + std::to_wstring(k)).c_str(), k == 0 || k == 4) != 0;
+    for (int k = 0; k < 7; k++) g_open[k] = IniInt((L"Open" + std::to_wstring(k)).c_str(), k == 0 || k == 4) != 0;
     const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hPhoto, L"Photos", 0}, {hKm, L"Mileage", 0}, {hOdo, L"UnlimitedOdometer", 0}, {hEndless, L"EndlessFuel", 0}, {hSoap, L"StrongWash", 0}, {hAccel, L"InstantAcceleration", 0}, {hHold, L"HoldOffers", 0}, {hTablet, L"TabletApps", 1}, {hSafes, L"TakeSafes", 0}, {hPicks, L"KeepLockpicks", 0}, {hUnlock, L"InstantUnlock", 0}, {hTrucks, L"UnloadTrucks", 0}, {hSellSite, L"SellOnSite", 0}, {hSellOnline, L"SellOnline", 0}, {hBuying, L"NegotiateBuying", 1}, {hSelling, L"NegotiateSelling", 1}, {hFixed, L"SaleFixed", 0}, {hLeasing, L"SaleLeasing", 0}, {hOnline, L"SaleOnline", 0}, {hWarranty, L"SaleWarranty", 0}, {hSalePark, L"SaleParking", 1}, {hSalePhotos, L"SalePhotos", 1}};
     for (auto& b : boxes) SendMessageW(b.h, BM_SETCHECK, IniInt(b.key, b.def) ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(hLang, CB_ADDSTRING, 0, (LPARAM)L"");
@@ -1446,6 +1649,18 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         return 0;
     case WM_NOTIFY: {
         NMHDR* n = (NMHDR*)lp;
+        if (n->hwndFrom == hItems && n->code == LVN_COLUMNCLICK) { int c = ((NMLISTVIEW*)lp)->iSubItem; if (c == COL_DELETE) return 0; g_itemDown = c == g_itemSort && !g_itemDown; g_itemSort = c; ItemHeaders(); FillItems(); return 0; }
+        if (n->hwndFrom == hItems && n->code == LVN_KEYDOWN && ((NMLVKEYDOWN*)lp)->wVKey == VK_DELETE) { DeleteItems(ChosenItems()); return 0; }
+        if (n->hwndFrom == hItems && n->code == NM_CUSTOMDRAW) {
+            NMLVCUSTOMDRAW* d = (NMLVCUSTOMDRAW*)lp; DWORD st = d->nmcd.dwDrawStage;
+            if (st == CDDS_PREPAINT) return CDRF_NOTIFYITEMDRAW;
+            if (st == CDDS_ITEMPREPAINT) {
+                bool chosen = ListView_GetItemState(hItems, d->nmcd.dwItemSpec, LVIS_SELECTED); d->nmcd.uItemState &= ~(CDIS_SELECTED | CDIS_FOCUS | CDIS_HOT);   // one color for the whole row
+                d->clrText = C_TEXT; d->clrTextBk = chosen ? C_DOWN : d->nmcd.dwItemSpec % 2 ? C_ROW : C_CARD; return CDRF_NOTIFYSUBITEMDRAW;
+            }
+            if (st == (CDDS_ITEMPREPAINT | CDDS_SUBITEM) && (d->iSubItem == COL_CONDITION || d->iSubItem == COL_NUMBER || d->iSubItem == COL_DELETE)) return DrawItemCell(d);
+            return CDRF_DODEFAULT;
+        }
         if (n->hwndFrom != hList) break;
         if (n->code == LVN_ITEMCHANGING) {                    // locked vehicles cannot be ticked
             NMLISTVIEW* v = (NMLISTVIEW*)lp;
@@ -1491,6 +1706,10 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         case ID_SEARCH: if (HIWORD(wp) == EN_CHANGE) Fill(Checked()); break;
         case ID_CLEAR: SendMessageW(hFilter, CB_SETCURSEL, 0, 0); SetWindowTextW(hSearch, L""); Fill(Checked()); SetFocus(hSearch); break;
         case IDCANCEL: if (GetFocus() == hSearch) SetWindowTextW(hSearch, L""); break;
+        case ID_WHERE: case ID_WHERE + 1: ChooseWhere(id - ID_WHERE); break;
+        case ID_ITEMSEARCH: if (HIWORD(wp) == EN_CHANGE) FillItems(); break;
+        case ID_NEWKIND: if (HIWORD(wp) == CBN_SELCHANGE) FillNewItems(); break;
+        case ID_ITEMADD: AddItem(); break;
         case ID_TELEPORT: StartTeleport(); break;
         case ID_SPAWN: StartSpawn(); break;
         case ID_BRAND: case ID_MODEL:
@@ -1502,8 +1721,8 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         case ID_NEWZONE: if (int i = (int)SendMessageW(hNewZone, CB_GETCURSEL, 0, 0); HIWORD(wp) == CBN_SELCHANGE && i >= 0 && i < (int)g_newZones.size()) IniSet(L"SpawnTarget", std::to_wstring(g_newZones[i])); break;
         case ID_PAINT: StartPaint(); break;
         case ID_SCOPE: case ID_SCOPE + 1: case ID_SCOPE + 2: g_scope = id - ID_SCOPE; IniSet(L"Scope", std::to_wstring(g_scope)); break;
-        case ID_SECTION: case ID_SECTION + 1: case ID_SECTION + 2: case ID_SECTION + 3: case ID_SECTION + 4: case ID_SECTION + 5: {
-            int k = id - ID_SECTION; g_open[k] = !g_open[k]; IniSet((L"Open" + std::to_wstring(k)).c_str(), std::to_wstring(g_open[k])); Layout(); break;
+        case ID_SECTION: case ID_SECTION + 1: case ID_SECTION + 2: case ID_SECTION + 3: case ID_SECTION + 4: case ID_SECTION + 5: case ID_SECTION + 6: {
+            int k = id - ID_SECTION; CloseCell(false); g_open[k] = !g_open[k]; IniSet((L"Open" + std::to_wstring(k)).c_str(), std::to_wstring(g_open[k])); Layout(); break;
         }
         case ID_TICKALL: if (!g_busy) TickAll(SendMessageW(hTick, BM_GETCHECK, 0, 0) != BST_CHECKED); break;
         case ID_COLOR: if (HIWORD(wp) == CBN_SELCHANGE) IniSet(L"Color", std::to_wstring(SendMessageW(hColor, CB_GETCURSEL, 0, 0))); break;
