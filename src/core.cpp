@@ -84,7 +84,7 @@ static const wchar_t* DEAL_NAMES[game::DEALS] = {L"Dealer contract", L"B2B contr
 
 static const UINT WM_TRAINER_STOP = WM_APP + 0x3B0;
 enum { ID_SPAWN = 60, ID_BRAND, ID_MODEL, ID_NEWCOLOR, ID_NEWZONE, ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_HAGGLE, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 4, ID_HOLD = ID_STEP + 8, ID_DEAL, ID_COLOR = ID_DEAL + 3 * game::DEALS, ID_PAINT, ID_TICKALL, ID_SCOPE, ID_SECTION = ID_SCOPE + 3, ID_RESET = ID_SECTION + 7, ID_SEARCH, ID_CLEAR, ID_SALE, ID_SALEOPT, ID_RANGE, ID_EDITAD, ID_OFFSALE, ID_LOADAD, ID_PRICE, ID_WORN, ID_LIMIT, ID_FILTER, ID_AUTO, ID_SELLMIN,
-       ID_ITEMS, ID_WHERE, ID_ITEMSEARCH = ID_WHERE + 2, ID_NEWKIND, ID_NEWITEM, ID_ITEMADD };   // ID_STEP: minus and plus of each number field; ID_DEAL: less, more and new for each offer
+       ID_ITEMS, ID_WHERE, ID_ITEMSEARCH = ID_WHERE + 2, ID_NEWKIND, ID_NEWITEM, ID_ITEMADD, ID_SHOWBY, ID_SHOWMODEL, ID_SHOWCOLOR };   // ID_STEP: minus and plus of each number field; ID_DEAL: less, more and new for each offer
 enum { TM_STEP = 1, TM_AFTER, TM_POLL, TM_APPS };
 static const int COLUMNS = 20;
 
@@ -237,7 +237,7 @@ static void ShowTicks() {                                     // the check box i
     RedrawHeads();
 }
 // Filter next to the search field
-static HWND hFilter, hSellSite, hSellOnline, hHaggle, hHaggleLabel, hSellMin, hSellMinLabel, hSellMinUnit, hSellHint, hTrucks, hSafes, hPicks, hUnlock;
+static HWND hFilter, hSellSite, hSellOnline, hHaggle, hHaggleLabel, hSellMin, hSellMinLabel, hSellMinUnit, hSellHint, hShow, hShowBy, hShowModel, hShowColor, hShowLabel[3], hTrucks, hSafes, hPicks, hUnlock;
 static const wchar_t* const FILTERS[] = {L"All vehicles", L"Editable", L"New vehicles", L"For sale", L"Locked by you", L"Not editable right now", L"In the underground garage", L"With a safe"};
 static bool Shown(const game::Car& c, int filter) {
     bool sale = c.lock == game::L_FOR_SALE || c.offer > 0;
@@ -470,6 +470,21 @@ static void ShowSellHint() {
                               : h == game::BY_PLAYER ? L"Sold are only ads with a fixed price and online offers at the full price. Everyone who wants to negotiate is left to you."
                               : L"Customers who pay less are turned down. Locked vehicles are not sold; leasing requests are left to you.").c_str());
 }
+// ---------------------------------------------------------------- Showroom
+static std::wstring g_showModel;                              // preferred model, empty: any
+static void FillShowModels() {                                // the models of the own vehicles
+    std::set<std::wstring> names; for (auto& c : g_snap.cars) if (!c.service && c.lock != game::L_CUSTOMER && c.lock != game::L_NOT_OWNED) names.insert(c.name);
+    if (!g_showModel.empty()) names.insert(g_showModel);
+    SendMessageW(hShowModel, CB_RESETCONTENT, 0, 0); SendMessageW(hShowModel, CB_ADDSTRING, 0, (LPARAM)T(L"Any").c_str()); int at = 0, i = 0;
+    for (auto& n : names) { SendMessageW(hShowModel, CB_ADDSTRING, 0, (LPARAM)n.c_str()); i++; if (n == g_showModel) at = i; }
+    SendMessageW(hShowModel, CB_SETCURSEL, at, 0);
+}
+static void ShowChanged() {
+    int i = (int)SendMessageW(hShowModel, CB_GETCURSEL, 0, 0); g_showModel.clear();
+    if (i > 0) { std::wstring t((size_t)SendMessageW(hShowModel, CB_GETLBTEXTLEN, i, 0) + 1, 0); SendMessageW(hShowModel, CB_GETLBTEXT, i, (LPARAM)&t[0]); g_showModel = t.c_str(); }
+    IniSet(L"ShowroomModel", g_showModel); IniSet(L"ShowroomOrder", std::to_wstring((int)SendMessageW(hShowBy, CB_GETCURSEL, 0, 0))); IniSet(L"ShowroomColor", std::to_wstring((int)SendMessageW(hShowColor, CB_GETCURSEL, 0, 0)));
+}
+
 // ---------------------------------------------------------------- Inventory and storage
 static HWND hItems, hCell, hItemHint, hItemSearch, hItemCount, hNewKind, hNewItem, hNewNum, hNewCond, hItemText[4];   // hCell: the field over a cell while it is edited
 static game::ItemList g_items; static std::vector<int> g_itemRows; static std::vector<game::CatalogItem> g_catalog;
@@ -545,6 +560,14 @@ static void ApplyLanguage() {
     for (const wchar_t* t : FILTERS) SendMessageW(hFilter, CB_ADDSTRING, 0, (LPARAM)T(t).c_str());
     SendMessageW(hFilter, CB_SETCURSEL, std::max(p, 0), 0);
     SendMessageW(hSearch, 0x1501 /* EM_SETCUEBANNER */, TRUE, (LPARAM)T(L"Search \u2026").c_str());
+    p = (int)SendMessageW(hShowBy, CB_GETCURSEL, 0, 0); SendMessageW(hShowBy, CB_RESETCONTENT, 0, 0);
+    for (const wchar_t* t : {L"Highest value", L"Lowest value", L"Highest price in the ad", L"Best condition", L"Newest model year", L"Lowest mileage"}) SendMessageW(hShowBy, CB_ADDSTRING, 0, (LPARAM)T(t).c_str());
+    SendMessageW(hShowBy, CB_SETCURSEL, p < 0 ? std::min(std::max(IniInt(L"ShowroomOrder", 0), 0), game::SHOW_ORDERS - 1) : p, 0);
+    p = (int)SendMessageW(hShowColor, CB_GETCURSEL, 0, 0); SendMessageW(hShowColor, CB_RESETCONTENT, 0, 0); SendMessageW(hShowColor, CB_ADDSTRING, 0, (LPARAM)T(L"Any").c_str());
+    for (int i = 0; i < game::COLOR_CHOICES; i++) SendMessageW(hShowColor, CB_ADDSTRING, 0, (LPARAM)T(game::COLORS[i].name).c_str());
+    SendMessageW(hShowColor, CB_SETCURSEL, p < 0 ? std::min(std::max(IniInt(L"ShowroomColor", 0), 0), (int)game::COLOR_CHOICES) : p, 0);
+    if (p < 0) g_showModel = IniStr(L"ShowroomModel");
+    FillShowModels();
     p = (int)SendMessageW(hNewKind, CB_GETCURSEL, 0, 0); SendMessageW(hNewKind, CB_RESETCONTENT, 0, 0);
     for (const wchar_t* t : KIND_NAMES) SendMessageW(hNewKind, CB_ADDSTRING, 0, (LPARAM)T(t).c_str());
     SendMessageW(hNewKind, CB_SETCURSEL, std::max(p, 0), 0); ItemHeaders(); FillItems(); FillNewItems();
@@ -1045,6 +1068,7 @@ static void Poll() {
     in.hold = IsOn(hHold); in.trucks = IsOn(hTrucks); in.safe.take = IsOn(hSafes); in.safe.keep = IsOn(hPicks); in.safe.instant = IsOn(hUnlock); in.safe.locked = g_own;
     bool typing = GetFocus() == hSellMin;   // no sales while the limit is being typed
     in.sell.onsite = IsOn(hSellSite) && !typing; in.sell.online = IsOn(hSellOnline) && !typing; in.sell.haggling = Haggling(); in.sell.minimum = g_sellMin; in.sell.locked = g_own;
+    in.show.on = IsOn(hShow); in.show.order = std::max(0, (int)SendMessageW(hShowBy, CB_GETCURSEL, 0, 0)); in.show.color = (int)SendMessageW(hShowColor, CB_GETCURSEL, 0, 0) - 1; in.show.model = g_showModel; in.show.locked = g_own;
     in.live = !IsIconic(g_wnd) && now - g_live > 2000;
     if (g_open[6] && !IsIconic(g_wnd) && now - g_itemsAt > 3000) { in.items = Where(); in.catalog = g_catalog.empty(); }
     game::PollOut r;
@@ -1054,6 +1078,7 @@ static void Poll() {
     g_deals = r.deals; ShowDeals();
     if (!r.sales.empty()) Refresh(true);
     ShowSales(r); ShowSafes(r.safe);
+    if (!r.shown.empty()) { Status(T(L"Moved into the showroom: {0}.", {r.shown})); Refresh(true); }
     if (in.items >= 0) { g_itemsAt = GetTickCount(); if (in.items == Where()) { g_items = r.items; FillItems(); } if (!r.catalog.empty()) { g_catalog = r.catalog; FillNewItems(); } }
     if (r.talk.accepted) Status(T(L"Negotiation: {0} is accepted.", {Num(r.talk.price)}));
     if (r.fresh) { g_live = GetTickCount(); LiveUpdate(r.snap); }
@@ -1100,7 +1125,7 @@ static void SaveSettings() {
     IniSet(L"TakeSafes", std::to_wstring(IsOn(hSafes))); IniSet(L"KeepLockpicks", std::to_wstring(IsOn(hPicks))); IniSet(L"InstantUnlock", std::to_wstring(IsOn(hUnlock)));
     IniSet(L"NegotiateBuying", std::to_wstring(IsOn(hBuying))); IniSet(L"NegotiateSelling", std::to_wstring(IsOn(hSelling)));
     IniSet(L"SaleFixed", std::to_wstring(IsOn(hFixed))); IniSet(L"SaleLeasing", std::to_wstring(IsOn(hLeasing))); IniSet(L"SaleOnline", std::to_wstring(IsOn(hOnline))); IniSet(L"SaleWarranty", std::to_wstring(IsOn(hWarranty)));
-    IniSet(L"SaleParking", std::to_wstring(IsOn(hSalePark))); IniSet(L"SalePhotos", std::to_wstring(IsOn(hSalePhotos))); IniSet(L"ReputationTimes", std::to_wstring(Times(hRep))); IniSet(L"CustomerTimes", std::to_wstring(Times(hCrowd))); IniSet(L"WalkSpeedTimes", std::to_wstring(Times(hSpeed))); IniSet(L"JumpHeightTimes", std::to_wstring(Times(hJump)));
+    IniSet(L"SaleParking", std::to_wstring(IsOn(hSalePark))); IniSet(L"SalePhotos", std::to_wstring(IsOn(hSalePhotos))); IniSet(L"KeepShowroomFull", std::to_wstring(IsOn(hShow))); IniSet(L"ReputationTimes", std::to_wstring(Times(hRep))); IniSet(L"CustomerTimes", std::to_wstring(Times(hCrowd))); IniSet(L"WalkSpeedTimes", std::to_wstring(Times(hSpeed))); IniSet(L"JumpHeightTimes", std::to_wstring(Times(hJump)));
 }
 
 // ---------------------------------------------------------------- Layout and look
@@ -1195,7 +1220,11 @@ static int Arrange(int cw, int tableH, bool apply) {
         ry += S(46);
         HWND opt[6] = {hFixed, hLeasing, hOnline, hWarranty, hSalePark, hSalePhotos}; int n = std::max(1, std::min(4, iw / S(330))), colW = iw / n;
         for (int i = 0; i < 6; i++) Put(opt[i], x0 + (i % n) * colW, ry + (i / n) * S(28), colW - S(12), S(24));
-        return ry + (6 + n - 1) / n * S(28) + S(14) - b;
+        ry += (6 + n - 1) / n * S(28) + S(14);
+        Put(hShow, x0, ry + S(2), S(300), S(24)); int x = x0 + S(312); if (iw < S(1240)) { ry += S(34); x = x0; }
+        const int label[3] = {S(82), S(60), S(50)}, box[3] = {S(200), S(210), S(150)}; HWND b3[3] = {hShowBy, hShowModel, hShowColor};
+        for (int i = 0; i < 3; i++) { if (x + label[i] + box[i] > x0 + iw) { ry += S(34); x = x0; } Put(hShowLabel[i], x, ry + S(4), label[i], S(20)); Put(b3[i], x + label[i], ry, box[i], S(420)); x += label[i] + box[i] + S(16); }
+        return ry + S(30) + S(14) - b;
     });
     section(5, [&](int b, Card&) {
         int ry = b + S(14), gap = S(16), n = iw >= S(1000) ? 4 : 2, w = (iw - (n - 1) * gap) / n;
@@ -1361,7 +1390,7 @@ static std::wstring SectionSummary(int k) {
         if (IsOn(hSellSite) || IsOn(hSellOnline)) r += (r.empty() ? L"" : L" \u00B7 ") + T(L"automatic sale");
         return r;
     }
-    if (k == 4) return ScopeText(g_scope);
+    if (k == 4) return ScopeText(g_scope) + (IsOn(hShow) ? L" \u00B7 " + T(L"showroom") : L"");
     if (k == 5) { int m = SpawnModel(); return m < 0 ? L"" : std::wstring(game::MODELS[m].brand) + L" " + game::MODELS[m].name; }
     if (k == 6) return L"";
     if (k == 2) return IsOn(hHold) ? T(L"time is held") : L"";
@@ -1524,6 +1553,9 @@ static void CreateControls() {
     hWarranty = TCtl(L"BUTTON", L"Offer warranty (not for new vehicles)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 4);
     hSalePark = TCtl(L"BUTTON", L"Move to the front parking if needed", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 4);
     hSalePhotos = TCtl(L"BUTTON", L"Take photos if there are none", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 4);
+    hShow = TCtl(L"BUTTON", L"Keep the showroom full", BS_AUTOCHECKBOX | WS_TABSTOP, ID_AUTO, 4);
+    hShowLabel[0] = TCtl(L"STATIC", L"Prefer:", SS_LEFT, 0, 4); hShowLabel[1] = TCtl(L"STATIC", L"Model:", SS_LEFT, 0, 4); hShowLabel[2] = TCtl(L"STATIC", L"Color:", SS_LEFT, 0, 4);
+    hShowBy = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_SHOWBY, 4); hShowModel = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_SHOWMODEL, 4); hShowColor = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_SHOWCOLOR, 4);
     hPrice = Ctl(L"EDIT", L"", ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL | WS_TABSTOP, ID_PRICE, 4, WS_EX_CLIENTEDGE); SendMessageW(hPrice, EM_SETLIMITTEXT, 9, 0); SetWindowTextW(hPrice, IniStr(L"SalePrice").c_str());
     Pill(L"Put up for sale", ID_SALE, 4); Pill(L"Change ad", ID_EDITAD, 4); Pill(L"Take off sale", ID_OFFSALE, 4); Pill(L"Load ad", ID_LOADAD, 4);
 
@@ -1582,7 +1614,7 @@ static void CreateControls() {
       while ((b = by.find(L'|', a)) != by.npos) { for (int i = 0; i < COLUMNS; i++) if (by.substr(a, b - a) == TITLES[i]) g_sort.push_back({i, g_sort.size() < down.size() && down[g_sort.size()] == L'1'}); a = b + 1; } }
     g_scope = std::min(std::max(IniInt(L"Scope", 0), 0), 2);
     for (int k = 0; k < 7; k++) g_open[k] = IniInt((L"Open" + std::to_wstring(k)).c_str(), k == 0 || k == 4) != 0;
-    const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hPhoto, L"Photos", 0}, {hKm, L"Mileage", 0}, {hOdo, L"UnlimitedOdometer", 0}, {hEndless, L"EndlessFuel", 0}, {hSoap, L"StrongWash", 0}, {hAccel, L"InstantAcceleration", 0}, {hHold, L"HoldOffers", 0}, {hTablet, L"TabletApps", 1}, {hSafes, L"TakeSafes", 0}, {hPicks, L"KeepLockpicks", 0}, {hUnlock, L"InstantUnlock", 0}, {hTrucks, L"UnloadTrucks", 0}, {hSellSite, L"SellOnSite", 0}, {hSellOnline, L"SellOnline", 0}, {hBuying, L"NegotiateBuying", 1}, {hSelling, L"NegotiateSelling", 1}, {hFixed, L"SaleFixed", 0}, {hLeasing, L"SaleLeasing", 0}, {hOnline, L"SaleOnline", 0}, {hWarranty, L"SaleWarranty", 0}, {hSalePark, L"SaleParking", 1}, {hSalePhotos, L"SalePhotos", 1}};
+    const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hPhoto, L"Photos", 0}, {hKm, L"Mileage", 0}, {hOdo, L"UnlimitedOdometer", 0}, {hEndless, L"EndlessFuel", 0}, {hSoap, L"StrongWash", 0}, {hAccel, L"InstantAcceleration", 0}, {hHold, L"HoldOffers", 0}, {hTablet, L"TabletApps", 1}, {hSafes, L"TakeSafes", 0}, {hPicks, L"KeepLockpicks", 0}, {hUnlock, L"InstantUnlock", 0}, {hTrucks, L"UnloadTrucks", 0}, {hShow, L"KeepShowroomFull", 0}, {hSellSite, L"SellOnSite", 0}, {hSellOnline, L"SellOnline", 0}, {hBuying, L"NegotiateBuying", 1}, {hSelling, L"NegotiateSelling", 1}, {hFixed, L"SaleFixed", 0}, {hLeasing, L"SaleLeasing", 0}, {hOnline, L"SaleOnline", 0}, {hWarranty, L"SaleWarranty", 0}, {hSalePark, L"SaleParking", 1}, {hSalePhotos, L"SalePhotos", 1}};
     for (auto& b : boxes) SendMessageW(b.h, BM_SETCHECK, IniInt(b.key, b.def) ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(hLang, CB_ADDSTRING, 0, (LPARAM)L"");
     std::wstring lang = IniStr(L"Language"); int sel = 0;
@@ -1596,7 +1628,7 @@ static void ResetAll() {
     g_busy = true;
     int a = MessageBoxW(g_wnd, T(L"Switch off all options, so that the game runs as without the mod?\n\nVehicles that were already repaired, painted or moved, the balance and changed contracts stay as they are.").c_str(), T(L"Reset all").c_str(), MB_OKCANCEL | MB_ICONQUESTION);
     g_busy = false; if (a != IDOK) return;
-    for (HWND h : {hOdo, hEndless, hSoap, hAccel, hHold, hTablet, hTrucks, hSafes, hPicks, hUnlock, hSellSite, hSellOnline, hPhoto, hKm}) SendMessageW(h, BM_SETCHECK, BST_UNCHECKED, 0);
+    for (HWND h : {hOdo, hEndless, hSoap, hAccel, hHold, hTablet, hTrucks, hSafes, hPicks, hUnlock, hSellSite, hSellOnline, hShow, hPhoto, hKm}) SendMessageW(h, BM_SETCHECK, BST_UNCHECKED, 0);
     for (HWND h : {hWash, hBody, hRepair, hPlates, hFuel}) SendMessageW(h, BM_SETCHECK, BST_CHECKED, 0);
     for (HWND h : {hRep, hSpeed, hJump, hCrowd}) SetWindowTextW(h, L"1");
     for (int& t : g_times) t = 1;
@@ -1710,6 +1742,8 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         case ID_ITEMSEARCH: if (HIWORD(wp) == EN_CHANGE) FillItems(); break;
         case ID_NEWKIND: if (HIWORD(wp) == CBN_SELCHANGE) FillNewItems(); break;
         case ID_ITEMADD: AddItem(); break;
+        case ID_SHOWMODEL: if (HIWORD(wp) == CBN_DROPDOWN) FillShowModels(); else if (HIWORD(wp) == CBN_SELCHANGE) ShowChanged(); break;
+        case ID_SHOWBY: case ID_SHOWCOLOR: if (HIWORD(wp) == CBN_SELCHANGE) ShowChanged(); break;
         case ID_TELEPORT: StartTeleport(); break;
         case ID_SPAWN: StartSpawn(); break;
         case ID_BRAND: case ID_MODEL:

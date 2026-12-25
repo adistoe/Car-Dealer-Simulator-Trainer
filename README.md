@@ -30,6 +30,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Trading | |
 |---|---|
 | Put up for sale | Posts ads with the best price for the level of interest you choose |
+| Showroom | Fills free spaces of the showroom with your vehicles for sale, the ones you prefer first |
 | Change ads | Changes the price and options of ads, or takes vehicles off sale |
 | Negotiations | Makes customers accept a wider price range when buying, selling or both |
 | Contracts and offers | Shows and changes the time left, or fetches the next one right away |
@@ -191,6 +192,15 @@ repair and tuning workshops refuse vehicles painted in them. Existing photos kee
 
 Ads cannot be changed or removed while a customer is negotiating.
 
+**Keep the showroom full** moves vehicles that are for sale on an outside space into free spaces of the
+showroom, like the dialog at the turntables. As in the game, only vehicles with an ad can go there.
+
+- **Prefer** sets which vehicle comes first: value, price in the ad, condition, model year or mileage.
+  Vehicles of the chosen **model** and **color** go before all others.
+- Vehicles that a customer waits for or negotiates about, also online, stay where they are, and so do
+  vehicles locked by you. Vehicles that a customer is only on his way to are taken last.
+- It waits while you stand on the free space. The showroom has to be loaded, so you have to be near it.
+
 ### Spawn a vehicle
 
 Choose brand, model, color and destination (your position or a parking area) and click **Spawn now**.
@@ -282,7 +292,7 @@ changed in the save (vehicles, balance, contracts) stays.
 ### Never touched
 
 - Vehicles that are for sale, except for changing or removing the ad on request and for the automatic
-  sale, if you switch it on
+  sale and the showroom, if you switch them on
 - Vehicles you do not own and customer vehicles
 - Vehicles on the lift, in workshop zones, used by workers or with an automation job
 
