@@ -684,7 +684,7 @@ static void FindPlaces(const World& w, Snapshot& s) {
         bool own = !room.empty(); for (auto& r : room) own = own && !numbered(r.first).empty();
         for (size_t i = 0; i < room.size(); i++) { Obj v = nullptr; if (Get(room[i].second, "ParkingSlotVehicle", v) && v) at[v] = {PLACE_SHOWROOM, own ? numbered(room[i].first) : std::to_string(i + 1)}; }
         Area a{PLACE_SHOWROOM};
-        for (auto& r : room) { bool hidden = false; Obj on = nullptr; if (GetBool(r.second, "bHidden", hidden) && hidden) continue; a.total++; a.free += Get(r.second, "ParkingSlotVehicle", on) && !on; }
+        for (auto& r : room) { bool hidden = false; Obj on = nullptr; if (GetBool(r.second, "bHidden", hidden) && hidden) continue; a.total++; a.free += Get(r.second, "ParkingSlotVehicle", on) && !Alive(on); }
         s.areas.push_back(a);
     }
     Truck truck = FindTruck(w);
@@ -1949,8 +1949,8 @@ static void ShowroomTick(const World& w, const ShowIn& in, std::wstring& moved) 
     }
     std::vector<Obj> open; std::map<std::wstring, ULONGLONG> still;
     if (cars.empty() || room.empty()) { free.clear(); return; }
-    for (Obj slot : room) {
-        FString id{}; Obj on = nullptr; FVector p; bool hidden = true; if (!Get(slot, "ParkingID", id) || !Get(slot, "ParkingSlotVehicle", on) || on || !GetBool(slot, "bHidden", hidden) || hidden || !Location(slot, p)) continue;
+    for (Obj slot : room) {                                                  // a sold vehicle is deleted at once, but the space refers to it until the engine cleans up
+        FString id{}; Obj on = nullptr; FVector p; bool hidden = true; if (!Get(slot, "ParkingID", id) || !Get(slot, "ParkingSlotVehicle", on) || Alive(on) || !GetBool(slot, "bHidden", hidden) || hidden || !Location(slot, p)) continue;
         std::wstring key = Str(id); if (key.empty() || !SlotClear(slot)) continue;
         still[key] = free.count(key) ? free[key] : now; bool near_ = std::hypot(p.x - me.x, p.y - me.y) < 300 && std::fabs(p.z - me.z) < 400;
         if (now - still[key] < 400 || near_) continue;
