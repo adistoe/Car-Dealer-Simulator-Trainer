@@ -23,6 +23,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Tank, plates, mileage | Fills the tank, replaces the license plates, sets the mileage to 0 |
 | Underground garage | Repairs stored vehicles without driving them out |
 | Photos | Takes the studio pictures of many vehicles one after another |
+| Free spaces | Shows at a glance how many spaces are free in every parking area, the showroom, the garage and on the Tow Transporter |
 | Teleport | Moves vehicles to parking areas, the garage, the tow transporter or yourself |
 | Paint | Changes the color free of charge |
 | Spawn | Creates a new vehicle of any brand, model and color: condition 100 %, full tank, 0 km |
@@ -108,6 +109,9 @@ runs, but malware uses the same technique. The files are also not signed and har
   the tow vehicles.
 - **Tick unrepaired:** ticks all vehicles in the list whose condition is below the percentage next to
   it; 100 means everything that is not perfect.
+- **Free spaces:** the line above the table shows the free and the total number of spaces of every parking
+  area, the showroom, the underground garage and the Tow Transporter; a red 0 means it is full. An area that
+  is too far away to be loaded keeps the last known numbers in gray.
 - **Colors:** the legend below the table shows what they mean.
 - **Lock:** right-click a vehicle and choose **Lock**, for example for your own car or the one you use with
   the trailer. A locked vehicle (orange) cannot be ticked, does not count as part of **All** and is not

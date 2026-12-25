@@ -22,7 +22,8 @@ static int g_dpi = 96;
 static int S(int v) { return MulDiv(v, g_dpi, 96); }
 static const COLORREF C_BG = RGB(243, 244, 246), C_CARD = RGB(255, 255, 255), C_LINE = RGB(223, 226, 231), C_TEXT = RGB(31, 35, 40),
                       C_MUTED = RGB(98, 106, 116), C_ACCENT = RGB(0, 103, 192), C_ACCENT_DOWN = RGB(0, 78, 148), C_ACCENT_HOT = RGB(26, 124, 212), C_HOT = RGB(236, 243, 251), C_DOWN = RGB(217, 230, 244), C_ROW = RGB(248, 249, 251),
-                      C_SALE = RGB(38, 98, 150), C_NEW = RGB(20, 125, 60), C_OWN = RGB(165, 95, 0), C_LOCKED = RGB(150, 155, 162);   // vehicles in the table
+                      C_SALE = RGB(38, 98, 150), C_NEW = RGB(20, 125, 60), C_OWN = RGB(165, 95, 0), C_LOCKED = RGB(150, 155, 162),   // vehicles in the table
+                      C_FULL = RGB(190, 40, 40);
 static HBRUSH g_bgBrush, g_cardBrush;
 static HFONT g_fontBold, g_fontSec, g_fontTitle;
 static HWND g_content, g_bar, hTitle, hSub, hLangLabel, hListTitle, hCount, hCancel, hScope[3], hSec[7], hScopeLabel, hHeadRepair, hHeadTele, hHeadPaint,
@@ -339,13 +340,15 @@ static void SortTable(std::vector<game::Car>& cars) {
     std::vector<game::Car> r; for (auto& k : keys) r.push_back(cars[k.at]);
     cars.swap(r);
 }
+static void ShowSpaces();
 static void FillZones() {
+    ShowSpaces();
     auto fill = [](HWND box, std::vector<int>& known, std::vector<std::wstring>& shown, const wchar_t* key, bool parkingOnly) {
         if (SendMessageW(box, CB_GETDROPPEDSTATE, 0, 0)) return;
         int sel = (int)SendMessageW(box, CB_GETCURSEL, 0, 0), keep = sel >= 0 && sel < (int)known.size() ? known[sel] : IniInt(key, 0), now = 0;
         std::vector<int> zones{game::ZONE_POSITION}; std::vector<std::wstring> names{ZoneName(game::ZONE_POSITION)};
         for (auto& a : g_snap.areas) {
-            if (parkingOnly && a.type > game::ZONE_TUNING) continue;
+            if (a.type == game::PLACE_SHOWROOM || (parkingOnly && a.type > game::ZONE_TUNING)) continue;
             zones.push_back(a.type);
             names.push_back(ZoneName(a.type) + L" \u2013 " + (a.type >= game::PLACE_OFFICE ? T(a.free ? L"free" : L"occupied") : a.total ? T(L"{0} of {1} free", {std::to_wstring(a.free), std::to_wstring(a.total)}) : T(a.type == game::PLACE_TRANSPORTER ? L"without trailer" : a.remote ? L"far away, is loaded first" : L"too far away")));
         }
@@ -1159,6 +1162,47 @@ static int Legend(HDC dc, int w, bool draw) {                  // returns the he
     SelectObject(dc, of); return y + S(20);
 }
 
+// Free spaces of every parking area, above the table. An area that is not loaded keeps its last known numbers in gray.
+static HWND hSpaces;
+struct Space { game::Area area; bool known; };
+static std::vector<Space> g_spaces;
+static int g_spacesH;
+static int Spaces(HDC dc, int w, bool draw) {                  // returns the height
+    int x = 0, y = 0; HGDIOBJ of = SelectObject(dc, g_font); SetBkMode(dc, TRANSPARENT);
+    auto width = [&](const std::wstring& t) { SIZE z{}; GetTextExtentPoint32W(dc, t.c_str(), (int)t.size(), &z); return (int)z.cx; };
+    auto text = [&](int at, const std::wstring& t, COLORREF c) { if (draw) { RECT r{at, y, w, y + S(20)}; SetTextColor(dc, c); DrawTextW(dc, t.c_str(), -1, &r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX); } };
+    std::wstring head = T(L"Free spaces:"); text(0, head, C_MUTED); x = width(head) + S(16);
+    for (auto& s : g_spaces) {
+        const game::Area& a = s.area; std::wstring all = std::to_wstring(a.total), free = std::to_wstring(a.free);
+        std::wstring name = a.type == game::PLACE_GARAGE ? T(L"underground garage") : a.type == game::PLACE_SHOWROOM ? T(L"showroom") : ZoneName(a.type);
+        if (!name.empty()) name[0] = (wchar_t)towupper(name[0]);
+        std::wstring rest = a.total ? L" / " + all : T(a.type == game::PLACE_TRANSPORTER ? L"without trailer" : L"too far away");
+        SelectObject(dc, g_fontBold); int fw = a.total ? width(free) : 0, most = a.total ? width(all) : 0;   // room for the highest number, so that the line does not jump
+        SelectObject(dc, g_font); int nw = width(name) + S(6), rw = width(rest);
+        if (x && x + nw + most + rw > w) { x = 0; y += S(20); }
+        text(x, name, s.known ? C_TEXT : C_LOCKED);
+        if (a.total) { SelectObject(dc, g_fontBold); text(x + nw, free, !s.known ? C_LOCKED : a.free ? C_NEW : C_FULL); SelectObject(dc, g_font); }
+        text(x + nw + fw, rest, s.known ? C_MUTED : C_LOCKED);
+        x += nw + most + rw + S(24);
+    }
+    SelectObject(dc, of); return y + S(20);
+}
+static void ShowSpaces() {
+    std::vector<Space> now;
+    if (g_snap.err.empty()) for (auto& a : g_snap.areas) {
+        if (a.type == game::PLACE_OFFICE || a.type == game::PLACE_WHOLESALER) continue;
+        Space s{a, a.total > 0 || a.type == game::PLACE_TRANSPORTER};
+        if (!s.known) for (auto& o : g_spaces) if (o.area.type == a.type) s.area = o.area;
+        now.push_back(s);
+    }
+    bool same = std::equal(now.begin(), now.end(), g_spaces.begin(), g_spaces.end(), [](const Space& a, const Space& b) {
+        return a.known == b.known && a.area.type == b.area.type && a.area.total == b.area.total && a.area.free == b.area.free; });
+    if (same) return;
+    g_spaces = now;
+    RECT r; GetClientRect(hSpaces, &r); HDC dc = GetDC(hSpaces); int h = Spaces(dc, r.right, false); ReleaseDC(hSpaces, dc);
+    if (h != g_spacesH) Layout(); else InvalidateRect(hSpaces, nullptr, FALSE);
+}
+
 // Returns the height of everything for this width; places the controls only if apply is set.
 static int Arrange(int cw, int tableH, bool apply) {
     HDWP keep = g_dwp; if (!apply) g_dwp = nullptr;
@@ -1177,11 +1221,13 @@ static int Arrange(int cw, int tableH, bool apply) {
     // Vehicle table
     {
         bool wide = iw >= S(1180); int th = wide ? S(50) : S(88);
-        Card c{{M, y, cw - M, y + th + tableH}, th, {}};
+        HDC dc = GetDC(g_content); int lh = Legend(dc, iw, false), sh = Spaces(dc, iw, false); ReleaseDC(g_content, dc);
+        const int head = th, spaces = sh + S(18); th += spaces;
+        Card c{{M, y, cw - M, y + th + tableH}, head, {}};
         Put(hListTitle, x0, y + S(14), S(130), S(24)); { int sw = std::min(S(260), iw / 3); Put(hCount, x0 + S(134), y + S(17), iw - S(134) - sw - S(60) - (wide ? S(326) + S(208) : 0), S(20));
           int lx = wide ? cw - x0 - sw - S(38) - S(518) : x0, ly = wide ? y : y + S(38);
           Put(GetDlgItem(g_content, ID_WORN), lx, ly + S(10), S(176), S(30)); Put(hLimitLabel, lx + S(184), ly + S(17), S(42), S(20)); Put(hLimit, lx + S(228), ly + S(13), S(40), S(24)); Put(hLimitUnit, lx + S(272), ly + S(17), S(16), S(20)); Put(hFilter, wide ? cw - x0 - sw - S(38) - S(208) : cw - x0 - S(200), ly + S(13), S(200), S(300)); Put(hSearch, cw - x0 - sw - S(38), y + S(13), sw, S(24)); Put(GetDlgItem(g_content, ID_CLEAR), cw - x0 - S(32), y + S(10), S(32), S(30)); }
-        HDC dc = GetDC(g_content); int lh = Legend(dc, iw, false); ReleaseDC(g_content, dc);
+        Put(hSpaces, x0, y + head + S(9), iw, sh); if (apply) g_spacesH = sh;
         Put(hList, M + 1, y + th, cw - 2 * M - 2, std::max(tableH - lh - S(18), S(40))); Put(hLegend, x0, y + th + tableH - lh - S(8), iw, lh);
         cards.push_back(c); y += th + tableH + S(14);
     }
@@ -1481,7 +1527,7 @@ static void CreateControls() {
     hLimit = Ctl(L"EDIT", std::to_wstring(std::min(std::max(IniInt(L"ConditionLimit", 100), 1), 100)).c_str(), ES_NUMBER | ES_CENTER | WS_TABSTOP, ID_LIMIT, -1, WS_EX_CLIENTEDGE); SendMessageW(hLimit, EM_SETLIMITTEXT, 3, 0);
     hList = Ctl(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SHOWSELALWAYS | LVS_SINGLESEL | WS_TABSTOP, ID_LIST);
     pSetWindowSubclass(hList, ListProc, 3, 0);
-    hLegend = Ctl(L"STATIC", L"", SS_OWNERDRAW, 0);
+    hLegend = Ctl(L"STATIC", L"", SS_OWNERDRAW, 0); hSpaces = Ctl(L"STATIC", L"", SS_OWNERDRAW, 0);
     if (pSetWindowTheme) pSetWindowTheme(hList, L"Explorer", nullptr);
     ListView_SetExtendedListViewStyle(hList, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_HEADERDRAGDROP);
     static const int widths[COLUMNS] = {170, 56, 82, 86, 98, 62, 58, 74, 66, 52, 74, 62, 56, 52, 62, 66, 84, 52, 176, 196};
@@ -1665,8 +1711,9 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         mm->ptMinTrackSize = {w, ht}; return 0;
     }
     case WM_DRAWITEM: {
-        DRAWITEMSTRUCT* d = (DRAWITEMSTRUCT*)lp; if (d->hwndItem != hLegend) { DrawButton(d); return TRUE; }
-        FillRect(d->hDC, &d->rcItem, g_cardBrush); Legend(d->hDC, d->rcItem.right, true); return TRUE;
+        DRAWITEMSTRUCT* d = (DRAWITEMSTRUCT*)lp; if (d->hwndItem != hLegend && d->hwndItem != hSpaces) { DrawButton(d); return TRUE; }
+        FillRect(d->hDC, &d->rcItem, g_cardBrush); if (d->hwndItem == hSpaces) Spaces(d->hDC, d->rcItem.right, true); else Legend(d->hDC, d->rcItem.right, true);
+        return TRUE;
     }
     case WM_TIMER:
         if (g_closing && !g_shooting) { g_closing = false; PostMessageW(h, WM_CLOSE, 0, 0); return 0; }

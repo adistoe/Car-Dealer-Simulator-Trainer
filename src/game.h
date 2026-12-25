@@ -683,6 +683,9 @@ static void FindPlaces(const World& w, Snapshot& s) {
         std::sort(room.begin(), room.end());
         bool own = !room.empty(); for (auto& r : room) own = own && !numbered(r.first).empty();
         for (size_t i = 0; i < room.size(); i++) { Obj v = nullptr; if (Get(room[i].second, "ParkingSlotVehicle", v) && v) at[v] = {PLACE_SHOWROOM, own ? numbered(room[i].first) : std::to_string(i + 1)}; }
+        Area a{PLACE_SHOWROOM};
+        for (auto& r : room) { bool hidden = false; Obj on = nullptr; if (GetBool(r.second, "bHidden", hidden) && hidden) continue; a.total++; a.free += Get(r.second, "ParkingSlotVehicle", on) && !on; }
+        s.areas.push_back(a);
     }
     Truck truck = FindTruck(w);
     std::vector<Weak> all = g_track.places; all.insert(all.end(), g_track.zones.begin(), g_track.zones.end());
