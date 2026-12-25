@@ -11,7 +11,7 @@
 #include "game.h"
 #include "lang.h"
 
-static const wchar_t* VERSION = L"v0.27.0";
+static const wchar_t* VERSION = L"v1.0.0";
 static LoaderApi* g_api;
 static HINSTANCE g_self;
 static HWND g_wnd, hList, hStatus, hBar, hParts, hLang, hZone, hTalk, hColor, hTick;
