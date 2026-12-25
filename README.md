@@ -242,7 +242,7 @@ still run, or when the next one arrives.
 - **Load and unload delivery trucks at once:** does the work of the storage employee without waiting.
   Deliveries go into the storage as soon as the truck has parked; if the storage is full, the rest stays on
   the truck. The truck that picks up damaged parts only comes if an employee has this task, and gets the
-  parts up to the condition set there.
+  parts up to the condition set there. With 100 % there, it sells every part that is not locked.
 - **Take safes from vehicles into the inventory:** takes safes out of the trunks of your vehicles, wherever
   they are parked. 8 slots of the inventory stay free, because the game needs them to open a safe.
   Vehicles for sale, in use or locked by you are left alone, and so are those in the underground garage.
