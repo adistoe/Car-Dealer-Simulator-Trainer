@@ -236,7 +236,7 @@ static void ShowTicks() {                                     // the check box i
     RedrawHeads();
 }
 // Filter next to the search field
-static HWND hFilter, hSellSite, hSellOnline, hHaggle, hHaggleLabel, hSellMin, hSellMinLabel, hSellMinUnit, hSellHint, hTrucks, hSafes;
+static HWND hFilter, hSellSite, hSellOnline, hHaggle, hHaggleLabel, hSellMin, hSellMinLabel, hSellMinUnit, hSellHint, hTrucks, hSafes, hPicks, hUnlock;
 static const wchar_t* const FILTERS[] = {L"All vehicles", L"Editable", L"New vehicles", L"For sale", L"Locked by you", L"Not editable right now", L"In the underground garage", L"With a safe"};
 static bool Shown(const game::Car& c, int filter) {
     bool sale = c.lock == game::L_FOR_SALE || c.offer > 0;
@@ -850,7 +850,7 @@ static void Poll() {
     if (now - g_typed > 600) { g_sellMin = SellMinimum(); HWND h[3] = {hRep, hSpeed, hJump}; for (int i = 0; i < 3; i++) g_times[i] = Times(h[i]); if (g_typed) { g_typed = 0; SaveSettings(); } }        // not while a number is being typed
     in.extras.fuel = IsOn(hEndless); in.extras.wash = IsOn(hSoap); in.extras.accel = IsOn(hAccel);
     in.extras.reputation = g_times[0]; in.extras.speed = g_times[1]; in.extras.jump = g_times[2];
-    in.hold = IsOn(hHold); in.trucks = IsOn(hTrucks); in.safe.take = IsOn(hSafes); in.safe.locked = g_own;
+    in.hold = IsOn(hHold); in.trucks = IsOn(hTrucks); in.safe.take = IsOn(hSafes); in.safe.keep = IsOn(hPicks); in.safe.instant = IsOn(hUnlock); in.safe.locked = g_own;
     bool typing = GetFocus() == hSellMin;   // no sales while the limit is being typed
     in.sell.onsite = IsOn(hSellSite) && !typing; in.sell.online = IsOn(hSellOnline) && !typing; in.sell.haggling = Haggling(); in.sell.minimum = g_sellMin; in.sell.locked = g_own;
     in.live = !IsIconic(g_wnd) && now - g_live > 2000;
@@ -903,7 +903,7 @@ static void SaveSettings() {
     IniSet(L"HoldOffers", std::to_wstring(IsOn(hHold))); IniSet(L"TabletApps", std::to_wstring(IsOn(hTablet)));
     IniSet(L"SellOnSite", std::to_wstring(IsOn(hSellSite))); IniSet(L"SellOnline", std::to_wstring(IsOn(hSellOnline))); IniSet(L"SellHaggling", std::to_wstring(Haggling()));
     IniSet(L"SellMinimum", std::to_wstring(SellMinimum())); IniSet(L"UnloadTrucks", std::to_wstring(IsOn(hTrucks)));
-    IniSet(L"TakeSafes", std::to_wstring(IsOn(hSafes)));
+    IniSet(L"TakeSafes", std::to_wstring(IsOn(hSafes))); IniSet(L"KeepLockpicks", std::to_wstring(IsOn(hPicks))); IniSet(L"InstantUnlock", std::to_wstring(IsOn(hUnlock)));
     IniSet(L"NegotiateBuying", std::to_wstring(IsOn(hBuying))); IniSet(L"NegotiateSelling", std::to_wstring(IsOn(hSelling)));
     IniSet(L"SaleFixed", std::to_wstring(IsOn(hFixed))); IniSet(L"SaleLeasing", std::to_wstring(IsOn(hLeasing))); IniSet(L"SaleOnline", std::to_wstring(IsOn(hOnline))); IniSet(L"SaleWarranty", std::to_wstring(IsOn(hWarranty)));
     IniSet(L"SaleParking", std::to_wstring(IsOn(hSalePark))); IniSet(L"SalePhotos", std::to_wstring(IsOn(hSalePhotos))); IniSet(L"ReputationTimes", std::to_wstring(Times(hRep))); IniSet(L"WalkSpeedTimes", std::to_wstring(Times(hSpeed))); IniSet(L"JumpHeightTimes", std::to_wstring(Times(hJump)));
@@ -1042,9 +1042,9 @@ static int Arrange(int cw, int tableH, bool apply) {
     section(3, [&](int b, Card&) {
         int ry = b + S(14);
         Put(hExtraHint, x0, ry, iw, S(20)); ry += S(30);
-        HWND ex[7] = {hTablet, hTrucks, hEndless, hSoap, hAccel, hOdo, hSafes}; int n = std::max(1, std::min(4, iw / S(360))), colW = iw / n;
-        for (int i = 0; i < 7; i++) Put(ex[i], x0 + (i % n) * colW, ry + (i / n) * S(30), colW - S(12), S(24));
-        ry += (7 + n - 1) / n * S(30) + S(10);
+        HWND ex[9] = {hTablet, hTrucks, hEndless, hSoap, hAccel, hOdo, hSafes, hPicks, hUnlock}; int n = std::max(1, std::min(4, iw / S(360))), colW = iw / n;
+        for (int i = 0; i < 9; i++) Put(ex[i], x0 + (i % n) * colW, ry + (i / n) * S(30), colW - S(12), S(24));
+        ry += (9 + n - 1) / n * S(30) + S(10);
         int m = std::max(1, std::min(3, iw / S(310))), w3 = iw / m;
         for (int i = 0; i < 3; i++) {
             int x = x0 + (i % m) * w3, yy = ry + (i / m) * S(42);
@@ -1157,7 +1157,7 @@ static std::wstring SectionSummary(int k) {
     if (k == 4) return ScopeText(g_scope);
     if (k == 5) { int m = SpawnModel(); return m < 0 ? L"" : std::wstring(game::MODELS[m].brand) + L" " + game::MODELS[m].name; }
     if (k == 2) return IsOn(hHold) ? T(L"time is held") : L"";
-    int n = IsOn(hTablet) + IsOn(hTrucks) + IsOn(hEndless) + IsOn(hSoap) + IsOn(hAccel) + IsOn(hOdo) + IsOn(hSafes) + (g_times[0] > 1) + (g_times[1] > 1) + (g_times[2] > 1);
+    int n = IsOn(hTablet) + IsOn(hTrucks) + IsOn(hEndless) + IsOn(hSoap) + IsOn(hAccel) + IsOn(hOdo) + IsOn(hSafes) + IsOn(hPicks) + IsOn(hUnlock) + (g_times[0] > 1) + (g_times[1] > 1) + (g_times[2] > 1);
     return n ? T(L"{0} active", {std::to_wstring(n)}) : L"";
 }
 static std::wstring ScopeText(int i) {
@@ -1338,6 +1338,8 @@ static void CreateControls() {
     hAccel = TCtl(L"BUTTON", L"Full speed at once (on foot)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
     hOdo = TCtl(L"BUTTON", L"Unlimited odometer rollback (needle stays at zero)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_ODO, 3);
     hSafes = TCtl(L"BUTTON", L"Take safes from vehicles into the inventory", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
+    hPicks = TCtl(L"BUTTON", L"Lockpicks do not break", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
+    hUnlock = TCtl(L"BUTTON", L"Pick locks at once (safes and vehicles)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
     const struct { HWND* h; const wchar_t *text, *key; } lists[] = {{&hRep, L"Reputation:", L"ReputationTimes"}, {&hSpeed, L"Walking speed:", L"WalkSpeedTimes"}, {&hJump, L"Jump height:", L"JumpHeightTimes"}};
     for (int i = 0; i < 3; i++) {
         hTimesLabel[i] = TCtl(L"STATIC", lists[i].text, SS_LEFT, 0, 3);
@@ -1357,7 +1359,7 @@ static void CreateControls() {
     g_sortDown = IniInt(L"SortDown", 0) != 0;
     g_scope = std::min(std::max(IniInt(L"Scope", 0), 0), 2);
     for (int k = 0; k < 6; k++) g_open[k] = IniInt((L"Open" + std::to_wstring(k)).c_str(), k == 0 || k == 4) != 0;
-    const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hPhoto, L"Photos", 0}, {hKm, L"Mileage", 0}, {hOdo, L"UnlimitedOdometer", 0}, {hEndless, L"EndlessFuel", 0}, {hSoap, L"StrongWash", 0}, {hAccel, L"InstantAcceleration", 0}, {hHold, L"HoldOffers", 0}, {hTablet, L"TabletApps", 1}, {hSafes, L"TakeSafes", 0}, {hTrucks, L"UnloadTrucks", 0}, {hSellSite, L"SellOnSite", 0}, {hSellOnline, L"SellOnline", 0}, {hBuying, L"NegotiateBuying", 1}, {hSelling, L"NegotiateSelling", 1}, {hFixed, L"SaleFixed", 0}, {hLeasing, L"SaleLeasing", 0}, {hOnline, L"SaleOnline", 0}, {hWarranty, L"SaleWarranty", 0}, {hSalePark, L"SaleParking", 1}, {hSalePhotos, L"SalePhotos", 1}};
+    const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hPhoto, L"Photos", 0}, {hKm, L"Mileage", 0}, {hOdo, L"UnlimitedOdometer", 0}, {hEndless, L"EndlessFuel", 0}, {hSoap, L"StrongWash", 0}, {hAccel, L"InstantAcceleration", 0}, {hHold, L"HoldOffers", 0}, {hTablet, L"TabletApps", 1}, {hSafes, L"TakeSafes", 0}, {hPicks, L"KeepLockpicks", 0}, {hUnlock, L"InstantUnlock", 0}, {hTrucks, L"UnloadTrucks", 0}, {hSellSite, L"SellOnSite", 0}, {hSellOnline, L"SellOnline", 0}, {hBuying, L"NegotiateBuying", 1}, {hSelling, L"NegotiateSelling", 1}, {hFixed, L"SaleFixed", 0}, {hLeasing, L"SaleLeasing", 0}, {hOnline, L"SaleOnline", 0}, {hWarranty, L"SaleWarranty", 0}, {hSalePark, L"SaleParking", 1}, {hSalePhotos, L"SalePhotos", 1}};
     for (auto& b : boxes) SendMessageW(b.h, BM_SETCHECK, IniInt(b.key, b.def) ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(hLang, CB_ADDSTRING, 0, (LPARAM)L"");
     std::wstring lang = IniStr(L"Language"); int sel = 0;
@@ -1371,7 +1373,7 @@ static void ResetAll() {
     g_busy = true;
     int a = MessageBoxW(g_wnd, T(L"Switch off all options, so that the game runs as without the mod?\n\nVehicles that were already repaired, painted or moved, the balance and changed contracts stay as they are.").c_str(), T(L"Reset all").c_str(), MB_OKCANCEL | MB_ICONQUESTION);
     g_busy = false; if (a != IDOK) return;
-    for (HWND h : {hOdo, hEndless, hSoap, hAccel, hHold, hTablet, hTrucks, hSafes, hSellSite, hSellOnline, hPhoto, hKm}) SendMessageW(h, BM_SETCHECK, BST_UNCHECKED, 0);
+    for (HWND h : {hOdo, hEndless, hSoap, hAccel, hHold, hTablet, hTrucks, hSafes, hPicks, hUnlock, hSellSite, hSellOnline, hPhoto, hKm}) SendMessageW(h, BM_SETCHECK, BST_UNCHECKED, 0);
     for (HWND h : {hWash, hBody, hRepair, hPlates, hFuel}) SendMessageW(h, BM_SETCHECK, BST_CHECKED, 0);
     for (HWND h : {hRep, hSpeed, hJump}) SetWindowTextW(h, L"1");
     for (int& t : g_times) t = 1;

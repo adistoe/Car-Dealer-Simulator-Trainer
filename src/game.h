@@ -1379,8 +1379,9 @@ static void ExtrasTick(const World& w, Obj pawn, const Extras& x, double& money)
         }
     }
 }
+static void LocksOff();
 static void ExtrasOff() {
-    World w; std::string e; double m; FuelOff(); WashOff(); ReleaseArea();
+    World w; std::string e; double m; FuelOff(); WashOff(); LocksOff(); ReleaseArea();
     if (FindWorld(w, e)) ExtrasTick(w, PlayerPawn(w), Extras(), m);
     for (auto& t : std::vector<Tuned>(g_tuned)) Untune(t.prop.c_str());
 }
@@ -1964,8 +1965,8 @@ static void TruckTick(const World& w, TruckOut& out) {
     }
 }
 
-// ------------------------------------------------------------------ Safes
-struct SafeIn { bool take = false; std::set<std::wstring> locked; };
+// ------------------------------------------------------------------ Safes and locks
+struct SafeIn { bool take = false, keep = false, instant = false; std::set<std::wstring> locked; };
 struct SafeOut { int taken = 0; bool full = false; std::wstring from; };
 
 // Moves safes from the trunks of own vehicles into the inventory. Only what the mod may edit is touched.
@@ -1992,6 +1993,30 @@ static void SafeTick(const World& w, Obj pc, const std::set<std::wstring>& locke
     }
 }
 
+// Picking a lock takes LootTime seconds. The result is one roll: up to "Success" the lock opens, up to "Fail" nothing
+// happens, above that the lockpick breaks. With "Fail" at 1 it never breaks.
+static const char* const ODDS[] = {"CommonSuccessMap", "UncommonSuccessMap", "RareSuccessMap"};
+static Weak g_picker; static std::vector<double> g_odds;                      // the values of the game
+template <class F> static void EachOdds(Obj picker, F f) {
+    size_t n = 0;
+    for (const char* m : ODDS) {
+        MapView v(FindProp(ClassOf(picker), m), picker); Obj st = v.ok ? at<Obj>(v.valProp, g_ext) : nullptr, p = st ? FindProp(st, "Fail", true) : nullptr;
+        if (p && PropSize(p) == 8) for (auto& kv : v.items) f(n++, *(double*)(kv.second + PropOff(p)));
+    }
+}
+static void OddsOff() {
+    if (g_picker.alive()) EachOdds(g_picker.o, [](size_t n, double& v) { if (v == 1 && n < g_odds.size()) v = g_odds[n]; });
+    g_picker = Weak(); g_odds.clear();
+}
+static void LocksOff() { OddsOff(); Untune("LootTime"); }
+static void LockTick(Obj pc, bool keep, bool instant) {
+    Obj h = nullptr; if (!Get(pc, "BPC_LootHandler", h) || !Alive(h)) return;
+    if (!instant) Untune("LootTime"); else Tune(h, "LootTime", 0.01);
+    if (!keep) { OddsOff(); return; }
+    if (g_picker.o != h || !g_picker.alive()) { g_picker.set(h); g_odds.clear(); EachOdds(h, [](size_t, double& v) { g_odds.push_back(v); }); }
+    EachOdds(h, [](size_t, double& v) { v = 1; });
+}
+
 // ------------------------------------------------------------------ Regular check (a few times per second)
 struct PollIn { bool buying = true, selling = true, odometer = false, live = false, hold = false; double factor = 1; bool trucks = false; Extras extras; SellIn sell; SafeIn safe; std::vector<std::wstring> pending; };
 struct PollOut { bool ok = false; std::wstring current; std::vector<std::wstring> onMap; bool odometerActive = false, fresh = false; Snapshot snap; NegotiationOut talk; double money = -1; std::vector<TimedOffer> deals; std::vector<Sale> sales; TruckOut truck; SafeOut safe; };
@@ -2009,7 +2034,7 @@ static PollOut Poll(const PollIn& in) {
     if ((in.sell.onsite || in.sell.online) && !r.talk.open) SellTick(w, in.sell, r.sales);
     if (in.trucks) TruckTick(w, r.truck);
     Obj pawn = PlayerPawn(w), pc = nullptr;
-    if (in.safe.take && pawn && Get(pawn, "Controller", pc) && Alive(pc)) SafeTick(w, pc, in.safe.locked, r.safe);
+    if (pawn && Get(pawn, "Controller", pc) && Alive(pc)) { LockTick(pc, in.safe.keep, in.safe.instant); if (in.safe.take) SafeTick(w, pc, in.safe.locked, r.safe); }
     ReleaseAreaTick();
     ExtrasTick(w, pawn, in.extras, r.money); DealTick(w, in.hold, r.deals);
     if (pawn && IsAName(pawn, "BP_VehicleBase_C")) {                         // the player is sitting in a vehicle

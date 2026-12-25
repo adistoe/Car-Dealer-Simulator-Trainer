@@ -40,7 +40,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 |---|---|
 | All apps everywhere | Adds the missing apps to the tablet and the office computer, in the same order on both |
 | Delivery trucks | Puts deliveries into the storage and loads parts for sale at once |
-| Safes | Shows which vehicles contain a safe and takes safes into the inventory |
+| Safes and locks | Shows which vehicles contain a safe, takes safes into the inventory, and picks locks at once without breaking lockpicks |
 | Odometer | Lets you turn the mileage back as often as you like |
 | Endless fuel | Keeps the tank of the vehicle you are driving full |
 | Stronger tools | Washes, waxes and polishes with ten times the strength |
@@ -245,6 +245,10 @@ still run, or when the next one arrives.
 - **Take safes from vehicles into the inventory:** takes safes out of the trunks of your vehicles, wherever
   they are parked. 8 slots of the inventory stay free, because the game needs them to open a safe.
   Vehicles for sale, in use or locked by you are left alone, and so are those in the underground garage.
+- **Lockpicks do not break:** the attempt can still fail, but you keep the lockpick. Barns are different:
+  the game takes a lockpick for every attempt there.
+- **Pick locks at once:** no waiting when you open safes and vehicles. The chance stays the same. Barn doors
+  still take their time.
 - **Unlimited odometer rollback:** the wear needle of the odometer tool stays at zero. It takes effect
   as soon as you open the tool on a vehicle.
 - **Endless fuel:** keeps the tank of the vehicle you are driving full.
