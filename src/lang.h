@@ -234,7 +234,7 @@ static const LangTable GERMAN = {
      L"{0}: {1} bearbeitet, {2} unver\u00E4ndert oder gesperrt, {3} mit Fehlern. Wert\u00E4nderung: {4}."},
     {L"Finished after leaving the garage: ", L"Nach dem Herausfahren fertiggestellt: "},
     {L"Odometer: rollback without wear is active.", L"Tacho: Zur\u00FCckdrehen ohne Verschleiss ist aktiv."},
-    {L"Diagnostics saved: CDTrainer-Diagnostics.txt (in the trainer folder)", L"Diagnose gespeichert: CDTrainer-Diagnostics.txt (im Trainer-Ordner)"},
+    {L"Diagnostics saved: CDSTrainer-Diagnostics.txt (in the trainer folder)", L"Diagnose gespeichert: CDSTrainer-Diagnostics.txt (im Trainer-Ordner)"},
     {L"The diagnostics file cannot be written.", L"Die Diagnose-Datei l\u00E4sst sich nicht schreiben."},
 };
 static const LangTable ENGLISH = {};

@@ -1,19 +1,19 @@
-// Interface between CDTrainerLoader.dll (stays in the game) and CDTrainerCore.dll (replaceable).
+// Interface between CDSTrainerLoader.dll (stays in the game) and CDSTrainerCore.dll (replaceable).
 #pragma once
 #include <windows.h>
 #include <cstdint>
 
-#define CDTRAINER_LOADER_API_VERSION 1
+#define CDSTRAINER_LOADER_API_VERSION 1
 
 struct LoaderApi {
     uint32_t version;
     // Runs fn(ctx) on the game's main thread and waits for it.
     // Returns false on timeout; fn is then guaranteed not to run anymore.
     bool (*RunOnMain)(void (*fn)(void*), void* ctx, uint32_t timeoutMs);
-    // Asks the loader to unload the mod and load the current CDTrainerCore.dll again.
+    // Asks the loader to unload the mod and load the current CDSTrainerCore.dll again.
     void (*RequestReload)();
     HWND gameWnd;
-    wchar_t dir[MAX_PATH];   // folder of CDTrainer.exe / core / log, with trailing backslash
+    wchar_t dir[MAX_PATH];   // folder of CDSTrainer.exe / core / log, with trailing backslash
     int winX, winY;          // window position, survives a reload
 };
 

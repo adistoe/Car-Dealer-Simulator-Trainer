@@ -60,25 +60,28 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 
 ## Installation
 
-1. Put `CDTrainer.exe`, `CDTrainerLoader.dll` and `CDTrainerCore.dll` in the same folder.
+1. Put `CDSTrainer.exe`, `CDSTrainerLoader.dll` and `CDSTrainerCore.dll` in the same folder.
 2. Start the game, load your save and save once manually.
-3. Start `CDTrainer.exe`. The window lists your own vehicles and keeps itself up to date.
+3. Start `CDSTrainer.exe`. The window lists your own vehicles and keeps itself up to date.
 
-**Update without restarting the game:** copy the new `CDTrainerCore.dll` over the old one and click
-**Reload**, or start `CDTrainer.exe` again. Only a new `CDTrainerLoader.dll` needs a game restart.
+**Update without restarting the game:** copy the new `CDSTrainerCore.dll` over the old one and click
+**Reload**, or start `CDSTrainer.exe` again. Only a new `CDSTrainerLoader.dll` needs a game restart.
+
+**Update from version 0.26.0 or older:** the files were called `CDTrainer…` then. Replace all three, delete the old
+ones and restart the game once.
 
 **Settings** and the window position are stored in `%APPDATA%\Car Dealer Simulator Trainer`, so you can
-replace or move the trainer folder. Settings from version 0.20.0 or older are moved there from the
-trainer folder at the first start.
+replace or move the trainer folder. Settings from version 0.26.0 or older are taken over
+at the first start.
 
 **Closing the window** ends the mod: extras are switched off and offers run normally again. Start
-`CDTrainer.exe` to open it again. To keep the extras running, minimize the window instead. If the photo
+`CDSTrainer.exe` to open it again. To keep the extras running, minimize the window instead. If the photo
 studio is busy, the window closes when the current pictures are done and the vehicle is back.
 
 ## Antivirus warnings
 
 Your antivirus program may report the trainer, even if nothing is wrong with it. The reason is how it
-works: `CDTrainer.exe` loads a DLL into the running game, which is needed to change the game while it
+works: `CDSTrainer.exe` loads a DLL into the running game, which is needed to change the game while it
 runs, but malware uses the same technique. The files are also not signed and hardly known.
 
 - The trainer attaches only to `CarDealerSimulator-Win64-Shipping.exe` and contains no network code.
@@ -305,7 +308,7 @@ This is checked again right before every change. If the status cannot be read, t
 
 ### Something does not work?
 
-Click **Diagnostics** and add `CDTrainer-Diagnostics.txt` and `CDTrainer.log` to your issue. After a
+Click **Diagnostics** and add `CDSTrainer-Diagnostics.txt` and `CDSTrainer.log` to your issue. After a
 game update, the trainer may need an update too.
 
 ## Build

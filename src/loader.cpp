@@ -1,6 +1,6 @@
-// CDTrainerLoader.dll - stays in the game and loads the actual mod
-// (CDTrainerCore.dll) from a copy, so the mod can be replaced while the game is
-// running ("Reload" or start CDTrainer.exe again).
+// CDSTrainerLoader.dll - stays in the game and loads the actual mod
+// (CDSTrainerCore.dll) from a copy, so the mod can be replaced while the game is
+// running ("Reload" or start CDSTrainer.exe again).
 #define UNICODE
 #define _UNICODE
 #include <windows.h>
@@ -68,14 +68,14 @@ static void UnloadCore() {
 
 static void LoadCore() {
     wchar_t src[MAX_PATH + 32];
-    swprintf(src, MAX_PATH + 32, L"%lsCDTrainerCore.dll", g_api.dir);
+    swprintf(src, MAX_PATH + 32, L"%lsCDSTrainerCore.dll", g_api.dir);
     wchar_t tmpDir[MAX_PATH];
     GetTempPathW(MAX_PATH - 16, tmpDir);
-    wcscat(tmpDir, L"CDTrainer");
+    wcscat(tmpDir, L"CDSTrainer");
     CreateDirectoryW(tmpDir, nullptr);
     swprintf(g_corePath, MAX_PATH, L"%ls\\core_%lu_%lu.dll", tmpDir, GetCurrentProcessId(), GetTickCount());
     if (!CopyFileW(src, g_corePath, FALSE)) {
-        MessageBoxW(nullptr, L"CDTrainerCore.dll was not found or is locked.\nIt must be in the same folder as CDTrainer.exe.",
+        MessageBoxW(nullptr, L"CDSTrainerCore.dll was not found or is locked.\nIt must be in the same folder as CDSTrainer.exe.",
                     L"Car Dealer Simulator Trainer", MB_ICONERROR | MB_TOPMOST);
         return;
     }
@@ -84,7 +84,7 @@ static void LoadCore() {
     if (!start || !start(&g_api)) {
         if (g_core) { FreeLibrary(g_core); g_core = nullptr; }
         DeleteFileW(g_corePath);
-        MessageBoxW(nullptr, L"The mod could not be started (see CDTrainer.log; an antivirus program may also block it).",
+        MessageBoxW(nullptr, L"The mod could not be started (see CDSTrainer.log; an antivirus program may also block it).",
                     L"Car Dealer Simulator Trainer", MB_ICONERROR | MB_TOPMOST);
     }
 }
@@ -123,7 +123,7 @@ static DWORD WINAPI LoaderThread(LPVOID) {
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(inst);
-        g_api.version = CDTRAINER_LOADER_API_VERSION;
+        g_api.version = CDSTRAINER_LOADER_API_VERSION;
         g_api.RunOnMain = RunOnMain;
         g_api.RequestReload = RequestReload;
         g_api.winX = 80; g_api.winY = 80;
@@ -131,7 +131,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
         wchar_t* slash = wcsrchr(g_api.dir, L'\\');
         if (slash) slash[1] = 0;
         wchar_t name[64];
-        swprintf(name, 64, L"Local\\CDTrainerReload_%lu", GetCurrentProcessId());
+        swprintf(name, 64, L"Local\\CDSTrainerReload_%lu", GetCurrentProcessId());
         g_reloadEvent = CreateEventW(nullptr, FALSE, FALSE, name);   // auto-reset
         CloseHandle(CreateThread(nullptr, 0, LoaderThread, nullptr, 0, nullptr));
     }

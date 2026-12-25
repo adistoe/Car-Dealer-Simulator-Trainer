@@ -1,4 +1,4 @@
-// CDTrainerCore.dll - the mod window. Runs inside the game; the loader attaches and detaches it.
+// CDSTrainerCore.dll - the mod window. Runs inside the game; the loader attaches and detaches it.
 #define UNICODE
 #define _UNICODE
 #include <windows.h>
@@ -97,19 +97,25 @@ static void Log(const char* fmt, ...) {
 static void Trampoline(void* c) { (*(std::function<void()>*)c)(); }
 static bool RunOnMain(std::function<void()> fn, UINT ms = 15000) { return g_api->RunOnMain(Trampoline, &fn, ms); }
 
-// ---------------------------------------------------------------- Settings (CDTrainer.ini)
-// They are stored in the user's AppData folder, so that the trainer folder can be moved or replaced. Up to 0.20.0 they
-// were next to the trainer; that file is moved over once. If AppData cannot be used, they stay there.
+// ---------------------------------------------------------------- Settings (CDSTrainer.ini)
+// They are stored in the user's AppData folder, so that the trainer folder can be moved or replaced. Up to 0.26.0 the file
+// was called CDTrainer.ini, and up to 0.20.0 it was next to the trainer; it is moved over once. If AppData cannot be used,
+// the settings stay in the trainer folder.
 static void FindSettings(const wchar_t* trainerDir) {
-    std::wstring old = std::wstring(trainerDir) + L"CDTrainer.ini", path = old; wchar_t base[MAX_PATH] = L"";
+    auto exists = [](const std::wstring& f) { return GetFileAttributesW(f.c_str()) != INVALID_FILE_ATTRIBUTES; };
+    std::wstring here = trainerDir, path = here + L"CDSTrainer.ini"; wchar_t base[MAX_PATH] = L"";
+    if (!exists(path) && exists(here + L"CDTrainer.ini")) path = here + L"CDTrainer.ini";
     DWORD n = GetEnvironmentVariableW(L"APPDATA", base, MAX_PATH);
     if (n && n < MAX_PATH - 32) {
-        std::wstring dir = std::wstring(base) + L"\\Car Dealer Simulator Trainer", now = dir + L"\\CDTrainer.ini";
+        std::wstring dir = std::wstring(base) + L"\\Car Dealer Simulator Trainer", now = dir + L"\\CDSTrainer.ini";
         CreateDirectoryW(dir.c_str(), nullptr); DWORD a = GetFileAttributesW(dir.c_str());
         if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY)) {
-            bool have = GetFileAttributesW(now.c_str()) != INVALID_FILE_ATTRIBUTES, before = GetFileAttributesW(old.c_str()) != INVALID_FILE_ATTRIBUTES;
-            if (have || !before) path = now;
-            else if (CopyFileW(old.c_str(), now.c_str(), TRUE)) { path = now; DeleteFileW(old.c_str()); Log("Settings moved to AppData"); }
+            path = now;
+            if (!exists(now)) for (auto& old : {dir + L"\\CDTrainer.ini", here + L"CDSTrainer.ini", here + L"CDTrainer.ini"}) {
+                if (!exists(old)) continue;
+                if (CopyFileW(old.c_str(), now.c_str(), TRUE)) { DeleteFileW(old.c_str()); Log("Settings moved to CDSTrainer.ini in AppData"); } else path = old;
+                break;
+            }
         }
     }
     swprintf(g_iniPath, MAX_PATH + 32, L"%ls", path.c_str());
@@ -1107,12 +1113,12 @@ static void Poll() {
 }
 
 static void RunDiagnostics() {
-    std::wstring p = std::wstring(g_api->dir) + L"CDTrainer-Diagnostics.txt";
+    std::wstring p = std::wstring(g_api->dir) + L"CDSTrainer-Diagnostics.txt";
     FILE* f = _wfopen(p.c_str(), L"w"); if (!f) { Status(T(L"The diagnostics file cannot be written.")); return; }
     fprintf(f, "Car Dealer Simulator Trainer %ls\n", VERSION);
     bool ok = RunOnMain([&] { game::Diagnose(f); }, 30000);
     fclose(f);
-    Status(T(ok ? L"Diagnostics saved: CDTrainer-Diagnostics.txt (in the trainer folder)" : L"The game is not responding right now (loading?). Try again in a moment."));
+    Status(T(ok ? L"Diagnostics saved: CDSTrainer-Diagnostics.txt (in the trainer folder)" : L"The game is not responding right now (loading?). Try again in a moment."));
 }
 
 static void SaveSettings() {
@@ -1646,8 +1652,8 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     switch (m) {
     case WM_CREATE:
         g_wnd = h;
-        g_content = CreateWindowExW(WS_EX_CONTROLPARENT, L"CDTrainerPanel", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_CLIPCHILDREN, 0, 0, 10, 10, h, nullptr, g_self, nullptr);
-        g_bar = CreateWindowExW(WS_EX_CONTROLPARENT, L"CDTrainerPanel", L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0, 10, 10, h, nullptr, g_self, nullptr);
+        g_content = CreateWindowExW(WS_EX_CONTROLPARENT, L"CDSTrainerPanel", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_CLIPCHILDREN, 0, 0, 10, 10, h, nullptr, g_self, nullptr);
+        g_bar = CreateWindowExW(WS_EX_CONTROLPARENT, L"CDSTrainerPanel", L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0, 10, 10, h, nullptr, g_self, nullptr);
         CreateControls();
         SetTimer(h, TM_AFTER, 100, nullptr); SetTimer(h, TM_POLL, 300, nullptr); SetTimer(h, TM_APPS, 100, nullptr);
         return 0;
@@ -1798,7 +1804,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         RedrawHeads();
         return 0;
     }
-    // Closing the window ends the mod; the loader stays in the game, and starting CDTrainer.exe again loads the mod anew.
+    // Closing the window ends the mod; the loader stays in the game, and starting CDSTrainer.exe again loads the mod anew.
     case WM_CLOSE:
         if (g_shooting) { g_closing = true; Finish(L"Cancelled"); return 0; }   // the vehicle returns from the studio first, see WM_TIMER
         Log("Window closed"); [[fallthrough]];
@@ -1845,10 +1851,10 @@ static DWORD WINAPI UiThread(LPVOID ready) {
     lf.lfHeight = lf.lfHeight * 5 / 4; g_fontSec = CreateFontIndirectW(&lf);
     lf.lfHeight = ncm.lfMessageFont.lfHeight * 2; g_fontTitle = CreateFontIndirectW(&lf);
     g_bgBrush = CreateSolidBrush(C_BG); g_cardBrush = CreateSolidBrush(C_CARD);
-    WNDCLASSW wc{}; wc.lpfnWndProc = WndProc; wc.hInstance = g_self; wc.lpszClassName = L"CDTrainerWnd";
+    WNDCLASSW wc{}; wc.lpfnWndProc = WndProc; wc.hInstance = g_self; wc.lpszClassName = L"CDSTrainerWnd";
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW); wc.hbrBackground = g_bgBrush;
     RegisterClassW(&wc);
-    WNDCLASSW pc{}; pc.lpfnWndProc = PanelProc; pc.hInstance = g_self; pc.lpszClassName = L"CDTrainerPanel"; pc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    WNDCLASSW pc{}; pc.lpfnWndProc = PanelProc; pc.hInstance = g_self; pc.lpszClassName = L"CDSTrainerPanel"; pc.hCursor = LoadCursor(nullptr, IDC_ARROW);
     RegisterClassW(&pc);
     DWORD st = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
     int cw = std::max(IniInt(L"WindowW", S(1480)), S(880)), ch = std::max(IniInt(L"WindowH", S(1000)), S(520));
@@ -1865,21 +1871,21 @@ static DWORD WINAPI UiThread(LPVOID ready) {
             g_api->winY = std::max((int)w.top, std::min((int)g_api->winY, (int)w.bottom - ch));
         }
     }
-    HWND w = CreateWindowExW(0, L"CDTrainerWnd", L"Car Dealer Simulator Trainer", st, g_api->winX, g_api->winY, cw, ch, nullptr, nullptr, g_self, nullptr);
+    HWND w = CreateWindowExW(0, L"CDSTrainerWnd", L"Car Dealer Simulator Trainer", st, g_api->winX, g_api->winY, cw, ch, nullptr, nullptr, g_self, nullptr);
     ShowWindow(w, SW_SHOW); SetForegroundWindow(w);
     SetEvent((HANDLE)ready);
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) if (m.message == WM_KEYDOWN && m.wParam == L'F' && GetKeyState(VK_CONTROL) < 0) { SetFocus(hSearch); SendMessageW(hSearch, EM_SETSEL, 0, -1); } else if (!IsDialogMessageW(w, &m)) { TranslateMessage(&m); DispatchMessageW(&m); }
-    UnregisterClassW(L"CDTrainerWnd", g_self); UnregisterClassW(L"CDTrainerPanel", g_self);
+    UnregisterClassW(L"CDSTrainerWnd", g_self); UnregisterClassW(L"CDSTrainerPanel", g_self);
     for (HGDIOBJ o : {(HGDIOBJ)g_font, (HGDIOBJ)g_fontBold, (HGDIOBJ)g_fontSec, (HGDIOBJ)g_fontTitle, (HGDIOBJ)g_bgBrush, (HGDIOBJ)g_cardBrush}) DeleteObject(o);
     if (actx != INVALID_HANDLE_VALUE) { DeactivateActCtx(0, cookie); ReleaseActCtx(actx); }
     return 0;
 }
 
 extern "C" __declspec(dllexport) bool CoreStart(LoaderApi* api) {
-    if (!api || api->version != CDTRAINER_LOADER_API_VERSION) return false;
+    if (!api || api->version != CDSTRAINER_LOADER_API_VERSION) return false;
     g_api = api; game::Log = Log;
-    swprintf(g_logPath, MAX_PATH + 32, L"%lsCDTrainer.log", api->dir);
+    swprintf(g_logPath, MAX_PATH + 32, L"%lsCDSTrainer.log", api->dir);
     FindSettings(api->dir);
     g_lastId = IniStr(L"LastVehicle"); LoadPending(); LoadOwn();
     Log("Mod %ls started", VERSION);
