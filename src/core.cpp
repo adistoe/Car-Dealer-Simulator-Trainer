@@ -15,7 +15,7 @@ static const wchar_t* VERSION = L"v0.25.0";
 static LoaderApi* g_api;
 static HINSTANCE g_self;
 static HWND g_wnd, hList, hStatus, hBar, hParts, hLang, hZone, hTalk, hColor, hTick;
-static HWND hWash, hBody, hRepair, hPlates, hFuel, hKm, hOdo, hPhoto, hEndless, hSoap, hAccel, hRep, hSpeed, hJump, hMoney, hBalance, hHold, hTablet, hDeal[game::DEALS];
+static HWND hWash, hBody, hRepair, hPlates, hFuel, hKm, hOdo, hPhoto, hEndless, hSoap, hAccel, hRep, hSpeed, hJump, hCrowd, hMoney, hBalance, hHold, hTablet, hDeal[game::DEALS];
 static HFONT g_font;
 // Look: Windows 11 colors; sizes in pixels at 100 % display scaling, see S()
 static int g_dpi = 96;
@@ -26,7 +26,7 @@ static const COLORREF C_BG = RGB(243, 244, 246), C_CARD = RGB(255, 255, 255), C_
 static HBRUSH g_bgBrush, g_cardBrush;
 static HFONT g_fontBold, g_fontSec, g_fontTitle;
 static HWND g_content, g_bar, hTitle, hSub, hLangLabel, hListTitle, hCount, hCancel, hScope[3], hSec[6], hScopeLabel, hHeadRepair, hHeadTele, hHeadPaint,
-            hPartsLabel, hZoneLabel, hColorLabel, hColorNote, hTalkLabel, hTalkHint, hExtraHint, hDealName[game::DEALS], hTimesLabel[3], hTimesX[3];
+            hPartsLabel, hZoneLabel, hColorLabel, hColorNote, hTalkLabel, hTalkHint, hExtraHint, hDealName[game::DEALS], hTimesLabel[4], hTimesX[4];
 static std::vector<HWND> g_secCtl[6];                         // controls of each section, hidden while it is folded
 static std::set<HWND> g_onBg, g_muted;                        // texts on the window background / in grey
 static bool g_open[6] = {true, true, true, true, true, true};
@@ -68,7 +68,7 @@ static std::deque<std::pair<std::wstring, DWORD>> g_photos;   // vehicles to pho
 static int g_shots, g_noShots;
 static DWORD g_live, g_resultAt;                              // time of the last automatic update / last finished job
 static DWORD g_typed;                                         // last change of a number field
-static int g_times[3] = {1, 1, 1};                            // reputation, walking speed, jump height in use
+static int g_times[4] = {1, 1, 1, 1};                         // reputation, walking speed, jump height, customers in use
 static double g_balance = -1;
 static const double FACTORS[] = {1, 1.5, 2, 3, 5, 10, 0};      // negotiation range, see game.h
 static std::vector<int> g_zones;                              // areas in the order of the drop-down list
@@ -83,7 +83,7 @@ static std::vector<game::TimedOffer> g_deals;
 static const wchar_t* DEAL_NAMES[game::DEALS] = {L"Dealer contract", L"B2B contract", L"Car fleet", L"Junkyard fleet", L"Pawn shop requests"};
 
 static const UINT WM_TRAINER_STOP = WM_APP + 0x3B0;
-enum { ID_SPAWN = 60, ID_BRAND, ID_MODEL, ID_NEWCOLOR, ID_NEWZONE, ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_HAGGLE, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 3, ID_HOLD = ID_STEP + 6, ID_DEAL, ID_COLOR = ID_DEAL + 3 * game::DEALS, ID_PAINT, ID_TICKALL, ID_SCOPE, ID_SECTION = ID_SCOPE + 3, ID_RESET = ID_SECTION + 6, ID_SEARCH, ID_CLEAR, ID_SALE, ID_SALEOPT, ID_RANGE, ID_EDITAD, ID_OFFSALE, ID_LOADAD, ID_PRICE, ID_WORN, ID_LIMIT, ID_FILTER, ID_AUTO, ID_SELLMIN };   // ID_STEP: minus and plus of each number field; ID_DEAL: less, more and new for each offer
+enum { ID_SPAWN = 60, ID_BRAND, ID_MODEL, ID_NEWCOLOR, ID_NEWZONE, ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_HAGGLE, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 4, ID_HOLD = ID_STEP + 8, ID_DEAL, ID_COLOR = ID_DEAL + 3 * game::DEALS, ID_PAINT, ID_TICKALL, ID_SCOPE, ID_SECTION = ID_SCOPE + 3, ID_RESET = ID_SECTION + 6, ID_SEARCH, ID_CLEAR, ID_SALE, ID_SALEOPT, ID_RANGE, ID_EDITAD, ID_OFFSALE, ID_LOADAD, ID_PRICE, ID_WORN, ID_LIMIT, ID_FILTER, ID_AUTO, ID_SELLMIN };   // ID_STEP: minus and plus of each number field; ID_DEAL: less, more and new for each offer
 enum { TM_STEP = 1, TM_AFTER, TM_POLL, TM_APPS };
 static const int COLUMNS = 20;
 
@@ -867,9 +867,9 @@ static void Poll() {
     if (g_busy || (int)(now - g_nextPoll) < 0) return;
     game::PollIn in; in.odometer = IsOn(hOdo); for (auto& p : g_pending) in.pending.push_back(p.first);
     int f = (int)SendMessageW(hTalk, CB_GETCURSEL, 0, 0); in.factor = f >= 0 && f < 7 ? FACTORS[f] : 1; in.buying = IsOn(hBuying); in.selling = IsOn(hSelling);
-    if (now - g_typed > 600) { g_sellMin = SellMinimum(); HWND h[3] = {hRep, hSpeed, hJump}; for (int i = 0; i < 3; i++) g_times[i] = Times(h[i]); if (g_typed) { g_typed = 0; SaveSettings(); } }        // not while a number is being typed
+    if (now - g_typed > 600) { g_sellMin = SellMinimum(); HWND h[4] = {hRep, hSpeed, hJump, hCrowd}; for (int i = 0; i < 4; i++) g_times[i] = Times(h[i]); if (g_typed) { g_typed = 0; SaveSettings(); } }        // not while a number is being typed
     in.extras.fuel = IsOn(hEndless); in.extras.wash = IsOn(hSoap); in.extras.accel = IsOn(hAccel);
-    in.extras.reputation = g_times[0]; in.extras.speed = g_times[1]; in.extras.jump = g_times[2];
+    in.extras.reputation = g_times[0]; in.extras.speed = g_times[1]; in.extras.jump = g_times[2]; in.extras.customers = g_times[3];
     in.hold = IsOn(hHold); in.trucks = IsOn(hTrucks); in.safe.take = IsOn(hSafes); in.safe.keep = IsOn(hPicks); in.safe.instant = IsOn(hUnlock); in.safe.locked = g_own;
     bool typing = GetFocus() == hSellMin;   // no sales while the limit is being typed
     in.sell.onsite = IsOn(hSellSite) && !typing; in.sell.online = IsOn(hSellOnline) && !typing; in.sell.haggling = Haggling(); in.sell.minimum = g_sellMin; in.sell.locked = g_own;
@@ -926,7 +926,7 @@ static void SaveSettings() {
     IniSet(L"TakeSafes", std::to_wstring(IsOn(hSafes))); IniSet(L"KeepLockpicks", std::to_wstring(IsOn(hPicks))); IniSet(L"InstantUnlock", std::to_wstring(IsOn(hUnlock)));
     IniSet(L"NegotiateBuying", std::to_wstring(IsOn(hBuying))); IniSet(L"NegotiateSelling", std::to_wstring(IsOn(hSelling)));
     IniSet(L"SaleFixed", std::to_wstring(IsOn(hFixed))); IniSet(L"SaleLeasing", std::to_wstring(IsOn(hLeasing))); IniSet(L"SaleOnline", std::to_wstring(IsOn(hOnline))); IniSet(L"SaleWarranty", std::to_wstring(IsOn(hWarranty)));
-    IniSet(L"SaleParking", std::to_wstring(IsOn(hSalePark))); IniSet(L"SalePhotos", std::to_wstring(IsOn(hSalePhotos))); IniSet(L"ReputationTimes", std::to_wstring(Times(hRep))); IniSet(L"WalkSpeedTimes", std::to_wstring(Times(hSpeed))); IniSet(L"JumpHeightTimes", std::to_wstring(Times(hJump)));
+    IniSet(L"SaleParking", std::to_wstring(IsOn(hSalePark))); IniSet(L"SalePhotos", std::to_wstring(IsOn(hSalePhotos))); IniSet(L"ReputationTimes", std::to_wstring(Times(hRep))); IniSet(L"CustomerTimes", std::to_wstring(Times(hCrowd))); IniSet(L"WalkSpeedTimes", std::to_wstring(Times(hSpeed))); IniSet(L"JumpHeightTimes", std::to_wstring(Times(hJump)));
 }
 
 // ---------------------------------------------------------------- Layout and look
@@ -1065,15 +1065,15 @@ static int Arrange(int cw, int tableH, bool apply) {
         HWND ex[9] = {hTablet, hTrucks, hEndless, hSoap, hAccel, hOdo, hSafes, hPicks, hUnlock}; int n = std::max(1, std::min(4, iw / S(360))), colW = iw / n;
         for (int i = 0; i < 9; i++) Put(ex[i], x0 + (i % n) * colW, ry + (i / n) * S(30), colW - S(12), S(24));
         ry += (9 + n - 1) / n * S(30) + S(10);
-        int m = std::max(1, std::min(3, iw / S(310))), w3 = iw / m;
-        for (int i = 0; i < 3; i++) {
+        int m = std::max(1, iw >= S(1240) ? 4 : std::min(2, iw / S(310))), w3 = iw / m;
+        for (int i = 0; i < 4; i++) {
             int x = x0 + (i % m) * w3, yy = ry + (i / m) * S(42);
             Put(hTimesLabel[i], x, yy + S(8), S(124), S(20)); Put(hTimesX[i], x + S(126), yy + S(8), S(14), S(20));
             Put(GetDlgItem(g_content, ID_STEP + 2 * i), x + S(144), yy + S(1), S(34), S(32));
             Put(GetDlgItem(g_content, ID_TIMES + i), x + S(182), yy + S(3), S(50), S(28));
             Put(GetDlgItem(g_content, ID_STEP + 2 * i + 1), x + S(236), yy + S(1), S(34), S(32));
         }
-        return ry + (3 + m - 1) / m * S(42) + S(8) - b;
+        return ry + (4 + m - 1) / m * S(42) + S(8) - b;
     });
     int total = y + S(4) - top;
     if (apply) g_cards = cards; else g_dwp = keep;
@@ -1177,7 +1177,7 @@ static std::wstring SectionSummary(int k) {
     if (k == 4) return ScopeText(g_scope);
     if (k == 5) { int m = SpawnModel(); return m < 0 ? L"" : std::wstring(game::MODELS[m].brand) + L" " + game::MODELS[m].name; }
     if (k == 2) return IsOn(hHold) ? T(L"time is held") : L"";
-    int n = IsOn(hTablet) + IsOn(hTrucks) + IsOn(hEndless) + IsOn(hSoap) + IsOn(hAccel) + IsOn(hOdo) + IsOn(hSafes) + IsOn(hPicks) + IsOn(hUnlock) + (g_times[0] > 1) + (g_times[1] > 1) + (g_times[2] > 1);
+    int n = IsOn(hTablet) + IsOn(hTrucks) + IsOn(hEndless) + IsOn(hSoap) + IsOn(hAccel) + IsOn(hOdo) + IsOn(hSafes) + IsOn(hPicks) + IsOn(hUnlock) + (g_times[0] > 1) + (g_times[1] > 1) + (g_times[2] > 1) + (g_times[3] > 1);
     return n ? T(L"{0} active", {std::to_wstring(n)}) : L"";
 }
 static std::wstring ScopeText(int i) {
@@ -1360,8 +1360,8 @@ static void CreateControls() {
     hSafes = TCtl(L"BUTTON", L"Take safes from vehicles into the inventory", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
     hPicks = TCtl(L"BUTTON", L"Lockpicks do not break", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
     hUnlock = TCtl(L"BUTTON", L"Pick locks at once (safes and vehicles)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
-    const struct { HWND* h; const wchar_t *text, *key; } lists[] = {{&hRep, L"Reputation:", L"ReputationTimes"}, {&hSpeed, L"Walking speed:", L"WalkSpeedTimes"}, {&hJump, L"Jump height:", L"JumpHeightTimes"}};
-    for (int i = 0; i < 3; i++) {
+    const struct { HWND* h; const wchar_t *text, *key; } lists[] = {{&hRep, L"Reputation:", L"ReputationTimes"}, {&hSpeed, L"Walking speed:", L"WalkSpeedTimes"}, {&hJump, L"Jump height:", L"JumpHeightTimes"}, {&hCrowd, L"Customers:", L"CustomerTimes"}};
+    for (int i = 0; i < 4; i++) {
         hTimesLabel[i] = TCtl(L"STATIC", lists[i].text, SS_LEFT, 0, 3);
         hTimesX[i] = Ctl(L"STATIC", L"\u00D7", SS_LEFT, 0, 3); g_muted.insert(hTimesX[i]);
         Ctl(L"BUTTON", L"\u2212", BS_OWNERDRAW | WS_TABSTOP, ID_STEP + i * 2, 3);
@@ -1395,7 +1395,7 @@ static void ResetAll() {
     g_busy = false; if (a != IDOK) return;
     for (HWND h : {hOdo, hEndless, hSoap, hAccel, hHold, hTablet, hTrucks, hSafes, hPicks, hUnlock, hSellSite, hSellOnline, hPhoto, hKm}) SendMessageW(h, BM_SETCHECK, BST_UNCHECKED, 0);
     for (HWND h : {hWash, hBody, hRepair, hPlates, hFuel}) SendMessageW(h, BM_SETCHECK, BST_CHECKED, 0);
-    for (HWND h : {hRep, hSpeed, hJump}) SetWindowTextW(h, L"1");
+    for (HWND h : {hRep, hSpeed, hJump, hCrowd}) SetWindowTextW(h, L"1");
     for (int& t : g_times) t = 1;
     g_typed = 0;
     SendMessageW(hTalk, CB_SETCURSEL, 0, 0); IniSet(L"Negotiation", L"0"); SendMessageW(hParts, CB_SETCURSEL, 0, 0); IniSet(L"Parts", L"0");
@@ -1516,14 +1516,14 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         case ID_CHECK: case ID_ODO: case ID_HOLD: case ID_AUTO: SaveSettings(); if (id == ID_AUTO) RedrawHeads(); break;
         case ID_SELLMIN: if (HIWORD(wp) == EN_CHANGE) g_typed = GetTickCount(); break;
         case ID_EXTRA: if (HIWORD(wp) == BN_CLICKED || HIWORD(wp) == CBN_SELCHANGE) SaveSettings(); break;
-        case ID_TIMES: case ID_TIMES + 1: case ID_TIMES + 2:
+        case ID_TIMES: case ID_TIMES + 1: case ID_TIMES + 2: case ID_TIMES + 3:
             g_typed = GetTickCount();
             if (HIWORD(wp) == EN_KILLFOCUS) {                 // an empty field or 0 becomes 1
                 HWND e = (HWND)lp; wchar_t t[8] = L""; GetWindowTextW(e, t, 8); std::wstring v = std::to_wstring(Times(e)); if (v != t) SetWindowTextW(e, v.c_str());
                 SaveSettings();
             }
             break;
-        case ID_STEP: case ID_STEP + 1: case ID_STEP + 2: case ID_STEP + 3: case ID_STEP + 4: case ID_STEP + 5: {
+        case ID_STEP: case ID_STEP + 1: case ID_STEP + 2: case ID_STEP + 3: case ID_STEP + 4: case ID_STEP + 5: case ID_STEP + 6: case ID_STEP + 7: {
             int k = id - ID_STEP; HWND e = GetDlgItem(g_content, ID_TIMES + k / 2);
             SetWindowTextW(e, std::to_wstring(std::min(std::max(Times(e) + (k % 2 ? 1 : -1), 1), 99)).c_str()); SaveSettings();
             g_times[k / 2] = Times(e);

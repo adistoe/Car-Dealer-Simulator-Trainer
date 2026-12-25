@@ -48,6 +48,7 @@ static const LangTable GERMAN = {
     {L"Haggling usually ends 5 to 15 % below the ad price. Customers who then pay less than your limit are turned down.", L"Feilschen endet meist 5 bis 15 % unter dem Inseratspreis. Wer dann weniger als deine Grenze zahlt, wird abgewiesen."},
     {L"Sold are only ads with a fixed price and online offers at the full price. Everyone who wants to negotiate is left to you.", L"Verkauft wird nur bei Inseraten mit festem Preis und online zum vollen Preis. Wer verhandeln will, bleibt bei dir."}, {L"Sell from", L"Verkaufen ab"}, {L"% of the value", L"% des Fahrzeugwerts"}, {L"automatic sale", L"automatischer Verkauf"},
     {L"Customers who pay less are turned down. Locked vehicles are not sold; leasing requests are left to you.", L"Wer weniger zahlt, wird abgewiesen. Gesperrte Fahrzeuge werden nicht verkauft, Leasinganfragen bleiben bei dir."},
+    {L"Customers:", L"Kundschaft:"},
     {L"Take safes from vehicles into the inventory", L"Tresore aus Autos ins Inventar nehmen"}, {L"Lockpicks do not break", L"Dietriche gehen nicht kaputt"},
     {L"Pick locks at once (safes and vehicles)", L"Schl\u00F6sser sofort knacken (Tresore und Autos)"}, {L"Safe", L"Tresor"}, {L"With a safe", L"Mit Tresor"},
     {L"Safe taken into the inventory: {0}.", L"Tresor ins Inventar genommen: {0}."},

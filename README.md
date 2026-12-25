@@ -46,6 +46,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Stronger tools | Washes, waxes and polishes with ten times the strength |
 | Movement | Changes walking speed and jump height, with full speed at once if you like |
 | Reputation | Multiplies the reputation you gain |
+| Customers | Multiplies how many customers come, on site and online |
 
 | Trainer | |
 |---|---|
@@ -257,6 +258,8 @@ still run, or when the next one arrives.
 - **Full speed at once:** no speeding up or slowing down on foot.
 - **Reputation, walking speed, jump height:** a multiplier from 1 to 99; 1 is normal. Reputation losses
   are not multiplied. Very high walking speeds are hard to control.
+- **Customers:** a multiplier from 1 to 99 for how often customers come during the opening hours and how
+  often someone answers your online ads. The number of customers at the same time grows too, up to 40.
 
 Do not use the same option in another mod at the same time. The extras are put back to normal when they
 are switched off or the mod is closed. **Reset all** switches every option off. What was already

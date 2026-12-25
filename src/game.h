@@ -1266,7 +1266,7 @@ static void OnlineTick(const World& w, double f, bool buying, bool selling, Nego
 }
 
 // ------------------------------------------------------------------ Extras (player, fuel, reputation, money)
-struct Extras { bool fuel = false, wash = false, accel = false; double speed = 1, jump = 1, reputation = 1; };
+struct Extras { bool fuel = false, wash = false, accel = false; double speed = 1, jump = 1, reputation = 1, customers = 1; };
 
 // Changed values are remembered so that they can be put back when an option is switched off or the mod is unloaded
 struct Tuned { Weak obj; std::string prop; double original, written; };
@@ -1339,10 +1339,25 @@ static bool SetMoney(double target, std::string& err) {
     if (!c.ok || !Get(eco, "PlayerMoney", after) || std::fabs(after - target) > 1) { err = "The game did not change the balance"; return false; }
     Log("balance: %.0f -> %.0f", now, after); return true;
 }
+// The game sends one customer every 15 minutes of its clock while the office is open, up to a limit, and once an hour it
+// looks for a buyer for the online ads. This does the same more often, with the same functions.
+static void CustomerTick(const World& w, Obj eco, double factor) {
+    static int64_t last = -1; static double onsite, online; int64_t t = 0; bool loaded = false, open = false; const int64_t minute = 600000000;
+    if (factor <= 1 || !eco || !GetBool(eco, "Loaded", loaded) || !loaded || !Get(eco, "GameDateTime", t)) { last = -1; onsite = online = 0; return; }
+    if (last < 0 || t < last || t - last > 120 * minute) { last = t; return; }                    // just started, or the night was skipped
+    double passed = (double)(t - last) / minute; last = t;
+    onsite = std::min(onsite + passed / 15 * (factor - 1), factor); online = std::min(online + passed / 60 * (factor - 1), factor);
+    Obj cs = nullptr, on = nullptr; int hour = (int)(t / (60 * minute) % 24); FArray now{};
+    if (onsite >= 1 && GetBool(w.gameMode, "IsOfficeOpen", open) && open && hour >= 7 && hour <= 19 && Get(w.gameMode, "CustomerSystem", cs) && Alive(cs) && Get(cs, "CurrentClients", now)) {
+        Call m(cs, "GetClientMaxAmount"); m.run(); int most = m.ok ? (int)std::min(40.0, m.out<int32_t>("Amount") * factor) : 0;
+        if (now.num < most) { Call(cs, "SpawnClient").run(); onsite -= 1; }
+    }
+    if (online >= 1 && Get(w.gameMode, "BPC_OnlineNegotiations", on) && Alive(on)) { Call(on, "CheckForInterestedBuyer").run(); online -= 1; }
+}
 static void ExtrasTick(const World& w, Obj pawn, const Extras& x, double& money) {
     Obj eco = Economy(w); money = -1; bool loaded = false;
     if (eco && GetBool(eco, "Loaded", loaded) && loaded) Get(eco, "PlayerMoney", money);
-    ReputationTick(w, eco, x.reputation);
+    ReputationTick(w, eco, x.reputation); CustomerTick(w, eco, x.customers);
 
     bool car = pawn && IsAName(pawn, "BP_VehicleBase_C"), walker = pawn && IsAName(pawn, "BP_PlayerCharacter_C");
     if (g_fuelCar.o && (!x.fuel || !car || g_fuelCar.o != pawn || !g_fuelCar.alive())) FuelOff();
