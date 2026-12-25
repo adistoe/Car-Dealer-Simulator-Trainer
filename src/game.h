@@ -28,6 +28,7 @@ struct Car {
     Lock lock = L_UNKNOWN;
     bool garage = false, service = false, plate = false, fresh = false; // service = tow truck / transporter, fresh = new from an authorised dealership
     int year = 0, race = 0, sport = 0, slots = 0, place = -1; // place: where it is parked, see PLACE_*
+    int safes = 0;                                            // unopened safes in the trunk
     int photos = -1;                                          // pictures on the office computer; -1: not known yet
     std::string spot;                                         // number of the parking space, if it has one
     uint8_t *info = nullptr, *veh = nullptr;                  // only valid while the list is being read
@@ -319,6 +320,25 @@ static bool IsServiceVehicle(const std::wstring& id, Obj veh) {
     return id == L"TowTruckBig" || (Alive(veh) && (IsAName(veh, "BP_NewVehicleTowTruckBase_C") || IsAName(veh, "BP_VehicleTowTruck_C")));
 }
 
+// Safes in the trunk. For a vehicle in the underground garage the game keeps the trunk as text only.
+static bool IsSafe(Obj item) { return IsAName(item, "BP_ProductData_Lock_FirstTier_C") || IsAName(item, "BP_ProductData_Lock_SecondTier_C") || IsAName(item, "BP_ProductData_Lock_ThirdTier_C"); }
+static std::vector<Obj> Objects(Obj o, const char* name) {                    // copy of an array of objects
+    std::vector<Obj> r; FArray a{}; if (Get(o, name, a) && a.data && a.num > 0 && a.num < 10000) r.assign((Obj*)a.data, (Obj*)a.data + a.num);
+    return r;
+}
+static std::vector<Obj> Safes(Obj veh, Obj& trunk) {
+    std::vector<Obj> r; trunk = nullptr; if (!Alive(veh) || !Get(veh, "BC_VehicleContainer", trunk) || !Alive(trunk)) return r;
+    for (Obj stack : Objects(trunk, "Items")) if (Alive(stack)) for (Obj item : Objects(stack, "ItemInstances")) if (Alive(item) && IsSafe(item)) r.push_back(item);
+    return r;
+}
+static int GarageSafes(Obj info, const std::wstring& id) {
+    static std::map<std::wstring, std::pair<int, int>> known; FString s{};    // the text can be over a million characters long, so read it only once
+    if (!Get(info, "GarageVehicleJsonData", s) || !s.data || s.num < 100) return 0;
+    auto f = known.find(id); if (f != known.end() && f->second.first == s.num) return f->second.second;
+    int n = 0; for (const wchar_t* t : {L"LockFirstTier", L"LockSecondTier", L"LockThirdTier"}) for (const wchar_t* p = s.data; (p = wcsstr(p, t)); p++) n++;
+    known[id] = {s.num, n}; return n;
+}
+
 static Car Describe(const World& w, const Info& i, const FVector* player) {
     Obj info = i.obj, veh = nullptr; Car c;
     c.id = CarId(info); c.name = CarName(w, info, c.id); c.lock = LockReason(i); c.garage = i.garage;
@@ -333,6 +353,7 @@ static Car Describe(const World& w, const Info& i, const FVector* player) {
     GetBool(info, "CarplateCleaned", c.plate); GetBool(info, "IsSpecialVehicle", c.fresh); c.type = BodyType(info); c.color = ColorName(info); c.state = PlateState(info);
     Call s(info, "GetVehicleScore"); s.run(); c.rating = s.out<double>("Score");
     c.value = VehicleValue(info);
+    if (Obj trunk; i.garage) c.safes = GarageSafes(info, c.id); else c.safes = (int)Safes(c.veh, trunk).size();
     double cap = TankCapacity(info), fuel = 0;
     if (i.garage) Get(info, "GarageEntryFuel", fuel); else if (Alive(veh)) Get(veh, "Fuel", fuel);
     c.fuel = cap > 0 ? std::min(1.0, fuel / cap) : 0;
@@ -1871,10 +1892,6 @@ static void SellTick(const World& w, const SellIn& in, std::vector<Sale>& out) {
 // Does the work of the storage employee at once and with the same functions: deliveries go from the boxes on the truck into
 // the storage, and the truck that buys damaged parts gets those which the employee was told to sell.
 struct TruckOut { int stored = 0, sold = 0; bool full = false; };
-static std::vector<Obj> Objects(Obj o, const char* name) {                    // copy of an array of objects
-    std::vector<Obj> r; FArray a{}; if (Get(o, name, a) && a.data && a.num > 0 && a.num < 10000) r.assign((Obj*)a.data, (Obj*)a.data + a.num);
-    return r;
-}
 static bool MoveItem(Obj item, Obj from, Obj to) {
     Call add(to, "AddItem"); add.in("Item", item).in("ForceAdd", false).run(); if (!add.ok || !add.outBool("Success")) return false;
     Call(from, "RemoveItem").in("Item", item).run(); return true;

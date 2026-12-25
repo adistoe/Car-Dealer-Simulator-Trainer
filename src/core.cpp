@@ -85,7 +85,7 @@ static const wchar_t* DEAL_NAMES[game::DEALS] = {L"Dealer contract", L"B2B contr
 static const UINT WM_TRAINER_STOP = WM_APP + 0x3B0;
 enum { ID_SPAWN = 60, ID_BRAND, ID_MODEL, ID_NEWCOLOR, ID_NEWZONE, ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_HAGGLE, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 3, ID_HOLD = ID_STEP + 6, ID_DEAL, ID_COLOR = ID_DEAL + 3 * game::DEALS, ID_PAINT, ID_TICKALL, ID_SCOPE, ID_SECTION = ID_SCOPE + 3, ID_RESET = ID_SECTION + 6, ID_SEARCH, ID_CLEAR, ID_SALE, ID_SALEOPT, ID_RANGE, ID_EDITAD, ID_OFFSALE, ID_LOADAD, ID_PRICE, ID_WORN, ID_LIMIT, ID_FILTER, ID_AUTO, ID_SELLMIN };   // ID_STEP: minus and plus of each number field; ID_DEAL: less, more and new for each offer
 enum { TM_STEP = 1, TM_AFTER, TM_POLL, TM_APPS };
-static const int COLUMNS = 19;
+static const int COLUMNS = 20;
 
 static void Log(const char* fmt, ...) {
     FILE* f = _wfopen(g_logPath, L"a"); if (!f) return;
@@ -215,7 +215,7 @@ static std::wstring StateText(const game::Car& c) {
 static void RowText(const game::Car& c, std::wstring (&cols)[COLUMNS]) {
     std::wstring kit = !c.slots ? L"?" : c.race == c.slots ? L"Race" : c.sport == c.slots ? L"Sport" : T(!c.race && !c.sport ? L"stock" : L"mixed");
     std::wstring plate = (c.state.empty() ? L"" : c.state + L", ") + T(c.plate ? L"new" : L"old");
-    std::wstring t[COLUMNS] = {c.name, c.service ? L"\u2013" : T(c.type.c_str()), T(c.color.c_str()), plate, c.service ? L"\u2013" : c.id.substr(0, 6), std::to_wstring(c.year), c.dist < 0 ? L"\u2013" : Num(c.dist) + L" m", Pct(c.condition), Pct(c.paint), Pct(c.body), Pct(c.parts), kit,
+    std::wstring t[COLUMNS] = {c.name, c.safes ? std::to_wstring(c.safes) : L"\u2013", c.service ? L"\u2013" : T(c.type.c_str()), T(c.color.c_str()), plate, c.service ? L"\u2013" : c.id.substr(0, 6), std::to_wstring(c.year), c.dist < 0 ? L"\u2013" : Num(c.dist) + L" m", Pct(c.condition), Pct(c.paint), Pct(c.body), Pct(c.parts), kit,
                                Pct(c.fuel), Num(c.km), Num(c.value), Pct(c.rating), c.photos < 0 ? L"?" : !c.photos ? L"\u2013" : std::to_wstring(c.photos), c.place < 0 ? L"\u2013" : PlaceName(c), StateText(c)};
     for (int k = 0; k < COLUMNS; k++) cols[k].swap(t[k]);
 }
@@ -237,7 +237,7 @@ static void ShowTicks() {                                     // the check box i
 }
 // Filter next to the search field
 static HWND hFilter, hSellSite, hSellOnline, hHaggle, hHaggleLabel, hSellMin, hSellMinLabel, hSellMinUnit, hSellHint, hTrucks;
-static const wchar_t* const FILTERS[] = {L"All vehicles", L"Editable", L"New vehicles", L"For sale", L"Locked by you", L"Not editable right now", L"In the underground garage"};
+static const wchar_t* const FILTERS[] = {L"All vehicles", L"Editable", L"New vehicles", L"For sale", L"Locked by you", L"Not editable right now", L"In the underground garage", L"With a safe"};
 static bool Shown(const game::Car& c, int filter) {
     bool sale = c.lock == game::L_FOR_SALE || c.offer > 0;
     switch (filter) {
@@ -247,6 +247,7 @@ static bool Shown(const game::Car& c, int filter) {
     case 4: return c.lock == game::L_BY_USER;
     case 5: return c.lock != game::L_FREE && c.lock != game::L_BY_USER && !sale;
     case 6: return c.garage;
+    case 7: return c.safes > 0;
     }
     return true;
 }
@@ -260,7 +261,7 @@ static void ApplySearch(const std::set<std::wstring>& keep) {
     for (size_t i = 0; i < g_snap.cars.size(); i++) {
         const game::Car& c = g_snap.cars[i]; bool hit = Shown(c, filter);
         if (hit && !words.empty()) {
-            std::wstring cols[COLUMNS], text; RowText(c, cols); for (int k : {0, 1, 2, 3, 4, 5, 11, 17, 18}) text += cols[k] + L"\n"; text = Lower(text);
+            std::wstring cols[COLUMNS], text = c.safes ? T(L"Safe") + L"\n" : L""; RowText(c, cols); for (int k : {0, 2, 3, 4, 5, 6, 12, 18, 19}) text += cols[k] + L"\n"; text = Lower(text);
             for (auto& w : words) hit = hit && text.find(w) != text.npos;
         }
         if (hit) g_rows.push_back((int)i); else if (Tickable(c) && keep.count(c.id)) g_hiddenTicks.insert(c.id);
@@ -287,7 +288,7 @@ static void Fill(const std::set<std::wstring>& keep) {
 }
 // Sorting by a column title: first click ascending, second descending, third back to the usual order (free vehicles first, nearest on top)
 static int g_sort = -1; static bool g_sortDown;
-static const wchar_t* const TITLES[COLUMNS] = {L"Vehicle", L"Type", L"Color", L"Plates", L"No.", L"Year", L"Distance", L"Condition", L"Paint", L"Body", L"Technical", L"Parts", L"Fuel", L"km", L"Value", L"Game rating", L"Photos", L"Location", L"Status"};
+static const wchar_t* const TITLES[COLUMNS] = {L"Vehicle", L"Safe", L"Type", L"Color", L"Plates", L"No.", L"Year", L"Distance", L"Condition", L"Paint", L"Body", L"Technical", L"Parts", L"Fuel", L"km", L"Value", L"Game rating", L"Photos", L"Location", L"Status"};
 static void SetHeaders() {
     for (int i = 0; i < COLUMNS; i++) {
         std::wstring t = (i ? L"" : L"       ") + std::wstring(i == g_sort ? g_sortDown ? L"\u2193 " : L"\u2191 " : L"") + T(TITLES[i]);
@@ -301,15 +302,16 @@ static void SortTable(std::vector<game::Car>& cars) {
     for (auto& c : cars) {
         std::wstring t[COLUMNS]; RowText(c, t); Key k{0, L"", (int)keys.size()};
         switch (g_sort) {
-        case 5: k.n = c.year; break;       case 6: k.n = c.dist; break;    case 7: k.n = c.condition; break; case 8: k.n = c.paint; break;
-        case 9: k.n = c.body; break;       case 10: k.n = c.parts; break;   case 12: k.n = c.fuel; break;     case 13: k.n = c.km; break;
-        case 14: k.n = c.value; break;     case 15: k.n = c.rating; break;     case 16: k.n = c.photos; break;
+        case 1: k.n = -c.safes; break;                        // first click: vehicles with a safe on top
+        case 6: k.n = c.year; break;       case 7: k.n = c.dist; break;    case 8: k.n = c.condition; break; case 9: k.n = c.paint; break;
+        case 10: k.n = c.body; break;       case 11: k.n = c.parts; break;   case 13: k.n = c.fuel; break;     case 14: k.n = c.km; break;
+        case 15: k.n = c.value; break;     case 16: k.n = c.rating; break;     case 17: k.n = c.photos; break;
         default: k.s = t[g_sort];
         }
         keys.push_back(k);
     }
     std::stable_sort(keys.begin(), keys.end(), [](const Key& a, const Key& b) {
-        if (g_sort == 6 && (a.n < 0) != (b.n < 0)) return b.n < 0;          // without a distance (garage): always at the end
+        if (g_sort == 7 && (a.n < 0) != (b.n < 0)) return b.n < 0;          // without a distance (garage): always at the end
         if (a.n != b.n) return g_sortDown ? a.n > b.n : a.n < b.n;
         int c = CompareStringW(LOCALE_USER_DEFAULT, NORM_IGNORECASE | SORT_DIGITSASNUMBERS, a.s.c_str(), -1, b.s.c_str(), -1) - CSTR_EQUAL;
         return g_sortDown ? c > 0 : c < 0; });
@@ -1232,9 +1234,10 @@ static void CreateControls() {
     hLegend = Ctl(L"STATIC", L"", SS_OWNERDRAW, 0);
     if (pSetWindowTheme) pSetWindowTheme(hList, L"Explorer", nullptr);
     ListView_SetExtendedListViewStyle(hList, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_HEADERDRAGDROP);
-    static const int widths[COLUMNS] = {170, 82, 86, 98, 62, 58, 74, 66, 52, 74, 62, 56, 52, 62, 66, 84, 52, 176, 196};
+    static const int widths[COLUMNS] = {170, 56, 82, 86, 98, 62, 58, 74, 66, 52, 74, 62, 56, 52, 62, 66, 84, 52, 176, 196};
     std::vector<int> saved; { std::wstring s = IniStr(L"ColumnWidths") + L","; size_t a = 0, b; while ((b = s.find(L',', a)) != s.npos) { if (b > a) saved.push_back(_wtoi(s.substr(a, b - a).c_str())); a = b + 1; } }
-    if (saved.size() == 18) saved.insert(saved.begin() + 16, S(widths[16]));   // widths stored by 0.16.0, without the photos
+    if (saved.size() == 18) saved.insert(saved.begin() + 16, S(widths[17]));   // widths stored by 0.16.0, without the photos
+    if (saved.size() == 19) saved.insert(saved.begin() + 1, S(widths[1]));     // ... and up to 0.25.0, without the safes
     for (int i = 0; i < COLUMNS; i++) {
         int w = saved.size() == (size_t)COLUMNS && saved[i] >= 20 && saved[i] < 2000 ? saved[i] : S(widths[i]);
         LVCOLUMNW c{}; c.mask = LVCF_WIDTH | LVCF_TEXT; c.pszText = (wchar_t*)L" "; c.cx = w; ListView_InsertColumn(hList, i, &c);

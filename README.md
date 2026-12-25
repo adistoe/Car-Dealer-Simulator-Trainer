@@ -91,8 +91,9 @@ runs, but malware uses the same technique. The files are also not signed and har
   number, year, parts, location or status (`suv red front`). Ctrl+F jumps there, Esc clears it.
   Hidden vehicles keep their ticks for later, but the buttons leave them alone: **Ticked** always means
   the ticked vehicles you can see.
-- **Filter:** the list next to the search shows only editable, new, for sale, locked or other vehicles. It
-  works together with the search, and hidden ticks are left alone in the same way. The × button clears both.
+- **Filter:** the list next to the search shows only editable, new, for sale, locked or other vehicles, or
+  those with a safe. It works together with the search, and hidden ticks are left alone in the same way. The
+  × button clears both.
 - **Tick:** Ctrl+click ticks or unticks a row, Shift+click does the same for all rows between the last
   click and this one. The check box in the header ticks every vehicle found that can be edited, without
   the tow vehicles.
@@ -111,6 +112,7 @@ runs, but malware uses the same technique. The files are also not signed and har
 
 | Column | Meaning |
 |---|---|
+| Safe | Number of unopened safes in the trunk, also for vehicles in the underground garage |
 | Plates | State on the license plate, and whether the plate is new or old |
 | No. | First six characters of the game's own vehicle ID; the game stores no plate number |
 | Condition | Everything this mod can fix; 100 % means nothing is left to do |
