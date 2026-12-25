@@ -1964,9 +1964,37 @@ static void TruckTick(const World& w, TruckOut& out) {
     }
 }
 
+// ------------------------------------------------------------------ Safes
+struct SafeIn { bool take = false; std::set<std::wstring> locked; };
+struct SafeOut { int taken = 0; bool full = false; std::wstring from; };
+
+// Moves safes from the trunks of own vehicles into the inventory. Only what the mod may edit is touched.
+static void SafeTick(const World& w, Obj pc, const std::set<std::wstring>& locked, SafeOut& out) {
+    static Weak mode; static ULONGLONG since, next; bool loaded = false; const ULONGLONG now = GetTickCount64();
+    if (!GetBool(w.gameMode, "Loaded", loaded) || !loaded) { mode = Weak(); return; }
+    if (mode.o != w.gameMode || !mode.alive()) { mode.set(w.gameMode); since = now; }
+    if (now - since < 10000 || now < next || MenuOpen(pc)) return;            // the inventory is filled while a save is loading
+    next = now + 1000;
+    Obj inv = nullptr; if (!Get(pc, "BP_InventoryComp", inv) || !Alive(inv)) return;
+    std::vector<Info> all; FindInfos(w, all);
+    for (auto& i : all) {
+        Obj veh = nullptr, trunk = nullptr; if (i.garage || !Get(i.obj, "Vehicle", veh)) continue;
+        auto safes = Safes(veh, trunk); if (safes.empty() || LockReason(i) != L_FREE) continue;
+        std::wstring id = CarId(i.obj); if (locked.count(id)) continue;
+        for (Obj safe : safes) {
+            Call f(inv, "GetFreeSpaceLeft"); f.run(); if (!f.ok) return;
+            out.from = CarName(w, i.obj, id);
+            if (f.out<int32_t>("NumberOfFreeSpace") < 9) { out.full = true; return; }          // the game opens a safe only with 8 free slots
+            if (!MoveItem(safe, trunk, inv)) { out.full = true; return; }
+            auto left = Safes(veh, trunk); if (std::find(left.begin(), left.end(), safe) != left.end()) { Log("safe: not removed from the trunk"); next = ~0ull; return; }
+            out.taken++; Log("safe taken from [%s]", A(id).c_str());
+        }
+    }
+}
+
 // ------------------------------------------------------------------ Regular check (a few times per second)
-struct PollIn { bool buying = true, selling = true, odometer = false, live = false, hold = false; double factor = 1; bool trucks = false; Extras extras; SellIn sell; std::vector<std::wstring> pending; };
-struct PollOut { bool ok = false; std::wstring current; std::vector<std::wstring> onMap; bool odometerActive = false, fresh = false; Snapshot snap; NegotiationOut talk; double money = -1; std::vector<TimedOffer> deals; std::vector<Sale> sales; TruckOut truck; };
+struct PollIn { bool buying = true, selling = true, odometer = false, live = false, hold = false; double factor = 1; bool trucks = false; Extras extras; SellIn sell; SafeIn safe; std::vector<std::wstring> pending; };
+struct PollOut { bool ok = false; std::wstring current; std::vector<std::wstring> onMap; bool odometerActive = false, fresh = false; Snapshot snap; NegotiationOut talk; double money = -1; std::vector<TimedOffer> deals; std::vector<Sale> sales; TruckOut truck; SafeOut safe; };
 static Reader g_reader;
 
 static PollOut Poll(const PollIn& in) {
@@ -1980,7 +2008,8 @@ static PollOut Poll(const PollIn& in) {
     }
     if ((in.sell.onsite || in.sell.online) && !r.talk.open) SellTick(w, in.sell, r.sales);
     if (in.trucks) TruckTick(w, r.truck);
-    Obj pawn = PlayerPawn(w);
+    Obj pawn = PlayerPawn(w), pc = nullptr;
+    if (in.safe.take && pawn && Get(pawn, "Controller", pc) && Alive(pc)) SafeTick(w, pc, in.safe.locked, r.safe);
     ReleaseAreaTick();
     ExtrasTick(w, pawn, in.extras, r.money); DealTick(w, in.hold, r.deals);
     if (pawn && IsAName(pawn, "BP_VehicleBase_C")) {                         // the player is sitting in a vehicle

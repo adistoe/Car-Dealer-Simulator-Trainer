@@ -40,6 +40,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 |---|---|
 | All apps everywhere | Adds the missing apps to the tablet and the office computer, in the same order on both |
 | Delivery trucks | Puts deliveries into the storage and loads parts for sale at once |
+| Safes | Shows which vehicles contain a safe and takes safes into the inventory |
 | Odometer | Lets you turn the mileage back as often as you like |
 | Endless fuel | Keeps the tank of the vehicle you are driving full |
 | Stronger tools | Washes, waxes and polishes with ten times the strength |
@@ -241,6 +242,9 @@ still run, or when the next one arrives.
   Deliveries go into the storage as soon as the truck has parked; if the storage is full, the rest stays on
   the truck. The truck that picks up damaged parts only comes if an employee has this task, and gets the
   parts up to the condition set there.
+- **Take safes from vehicles into the inventory:** takes safes out of the trunks of your vehicles, wherever
+  they are parked. 8 slots of the inventory stay free, because the game needs them to open a safe.
+  Vehicles for sale, in use or locked by you are left alone, and so are those in the underground garage.
 - **Unlimited odometer rollback:** the wear needle of the odometer tool stays at zero. It takes effect
   as soon as you open the tool on a vehicle.
 - **Endless fuel:** keeps the tank of the vehicle you are driving full.
