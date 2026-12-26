@@ -6,6 +6,7 @@
 #include <cwchar>
 #include <memory>
 #include "loader/loader_api.h"
+#include "win/game_window.h"
 #include "win/handles.h"
 
 static LoaderApi g_api;
@@ -96,44 +97,19 @@ static void LoadCore() {
     g_core = core.release();
 }
 
-struct FindCtx {
-    HWND best;
-    long area;
-};
-
-static BOOL CALLBACK FindGameWnd(HWND h, LPARAM lp) {
-    DWORD pid = 0;
-    GetWindowThreadProcessId(h, &pid);
-    if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || GetWindow(h, GW_OWNER))
-        return TRUE;
-    wchar_t cls[64];
-    GetClassNameW(h, cls, 64);
-    if (wcscmp(cls, L"UnrealWindow") != 0)
-        return TRUE;
-    RECT r;
-    GetWindowRect(h, &r);
-    long a = (r.right - r.left) * (r.bottom - r.top);
-    FindCtx* c = (FindCtx*)lp;
-    if (!c->best || a > c->area) {
-        c->best = h;
-        c->area = a;
-    }
-    return TRUE;
-}
-
 static DWORD WINAPI LoaderThread(LPVOID) {
-    FindCtx c{};
-    for (int i = 0; i < 600 && !c.best; i++) {
-        EnumWindows(FindGameWnd, (LPARAM)&c);
-        if (!c.best)
+    HWND game = nullptr;
+    for (int i = 0; i < 600 && !game; i++) {
+        game = win::GameWindow(GetCurrentProcessId());
+        if (!game)
             Sleep(100);
     }
-    if (!c.best) {
+    if (!game) {
         MessageBoxW(nullptr, L"The game window was not found.", L"Car Dealer Simulator Trainer",
                     MB_ICONERROR | MB_TOPMOST);
         return 0;
     }
-    g_api.gameWnd = c.best;
+    g_api.gameWnd = game;
     g_origProc = (WNDPROC)GetWindowLongPtrW(g_api.gameWnd, GWLP_WNDPROC);
     SetWindowLongPtrW(g_api.gameWnd, GWLP_WNDPROC, (LONG_PTR)GameWndHook);
     LoadCore();
