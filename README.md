@@ -378,6 +378,14 @@ the window with invented vehicles for the screenshot:
 build/debug/CDSTrainerDemo.exe <existing folder> 1572 2000 en
 ```
 
+### Tests
+
+The preset `debug` also builds the unit tests. They cover the parts that work without the game:
+
+```powershell
+ctest --preset debug
+```
+
 ### Source code
 
 | Folder | |
@@ -389,6 +397,7 @@ build/debug/CDSTrainerDemo.exe <existing folder> 1572 2000 en
 | `src/lang` | Translations |
 | `src/loader` | The EXE and the DLL that load the mod into the game |
 | `demo` | Draws the window with invented vehicles for the screenshot |
+| `tests` | Unit tests |
 
 The code is formatted with `clang-format` (see `.clang-format`).
 

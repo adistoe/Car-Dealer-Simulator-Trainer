@@ -6,6 +6,7 @@ if(NOT MINGW)
 endif()
 
 option(CDS_BUILD_DEMO "Build the screenshot demo" OFF)
+option(CDS_BUILD_TESTS "Build the unit tests" OFF)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -103,4 +104,21 @@ if(CDS_BUILD_DEMO)
     $<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${CMAKE_SOURCE_DIR}/demo/offscreen.h>)
   target_link_options(CDSTrainerDemo PRIVATE -municode)
   target_link_libraries(CDSTrainerDemo PRIVATE user32 gdi32)
+endif()
+
+if(CDS_BUILD_TESTS)
+  enable_testing()
+  set(TEST_SOURCES
+    tests/main.cpp
+    tests/format_test.cpp
+    tests/lang_test.cpp
+    tests/png_test.cpp
+    tests/sale_queue_test.cpp
+    tests/settings_test.cpp
+    tests/unreal_test.cpp)
+  add_executable(CDSTrainerTests ${TEST_SOURCES} $<TARGET_OBJECTS:CDSTrainerCore>)
+  target_link_libraries(CDSTrainerTests PRIVATE user32 gdi32 gdiplus shlwapi)
+  foreach(group format lang png queue settings unreal)
+    add_test(NAME ${group} COMMAND CDSTrainerTests ${group})
+  endforeach()
 endif()
