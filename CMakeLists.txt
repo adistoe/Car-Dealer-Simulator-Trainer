@@ -61,6 +61,7 @@ set(CORE_SOURCES
   src/lang/german.cpp
   src/lang/lang.cpp
   src/ui/activity.cpp
+  src/ui/commands.cpp
   src/ui/controls.cpp
   src/ui/create_controls.cpp
   src/ui/drawing.cpp
@@ -68,6 +69,7 @@ set(CORE_SOURCES
   src/ui/items.cpp
   src/ui/language.cpp
   src/ui/layout.cpp
+  src/ui/notifications.cpp
   src/ui/panel.cpp
   src/ui/sale_options.cpp
   src/ui/sections.cpp
