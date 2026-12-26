@@ -378,6 +378,20 @@ the window with invented vehicles for the screenshot:
 build/debug/CDSTrainerDemo.exe <existing folder> 1572 1720 en
 ```
 
+### Source code
+
+| Folder | |
+|---|---|
+| `src/core` | Settings, jobs, sale queue and the regular check |
+| `src/game` | Everything that reads or changes the game, one module per topic |
+| `src/ui` | The window: controls, layout, drawing and the sections |
+| `src/unreal` | Access to the reflection system of Unreal Engine |
+| `src/lang` | Translations |
+| `src/loader` | The EXE and the DLL that load the mod into the game |
+| `demo` | Draws the window with invented vehicles for the screenshot |
+
+The code is formatted with `clang-format` (see `.clang-format`).
+
 ## License
 
 [GNU General Public License v3.0](LICENSE)

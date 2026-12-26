@@ -1,12 +1,6 @@
-// User interface languages. The code uses the English texts; T() looks up the
-// translation. To add a language, add a table like GERMAN and an entry in LANGS.
-#pragma once
-#include <map>
-#include <string>
+#include "lang/german.h"
 
-typedef std::map<std::wstring, std::wstring> LangTable;
-
-static const LangTable GERMAN = {
+const LangTable GERMAN = {
     // window
     {L"Vehicle", L"Fahrzeug"},
     {L"Year", L"Baujahr"},
@@ -579,40 +573,3 @@ static const LangTable GERMAN = {
      L"Diagnose gespeichert: CDSTrainer-Diagnostics.txt (im Trainer-Ordner)"},
     {L"The diagnostics file cannot be written.", L"Die Diagnose-Datei l\u00E4sst sich nicht schreiben."},
 };
-static const LangTable ENGLISH = {};
-
-static const struct {
-    const wchar_t *code, *name;
-    const LangTable* table;
-} LANGS[] = {
-    {L"en", L"English", &ENGLISH},
-    {L"de", L"Deutsch", &GERMAN},
-};
-
-static const int LANG_COUNT = sizeof(LANGS) / sizeof(LANGS[0]);
-static const LangTable* g_lang = &ENGLISH;
-
-static std::wstring T(const std::wstring& s) {
-    auto f = g_lang->find(s);
-    return f == g_lang->end() ? s : f->second;
-}
-
-static std::wstring T(const std::wstring& s, std::initializer_list<std::wstring> args) {
-    std::wstring r = T(s);
-    int i = 0;
-    for (auto& a : args) {
-        std::wstring k = L"{" + std::to_wstring(i++) + L"}";
-        size_t p = r.find(k);
-        if (p != std::wstring::npos)
-            r.replace(p, k.size(), a);
-    }
-    return r;
-}
-
-// Selects the table for a language code such as "de" or "de-CH"; unknown languages use English.
-static void SelectLanguage(const std::wstring& code) {
-    g_lang = &ENGLISH;
-    for (auto& l : LANGS)
-        if (code.compare(0, 2, l.code) == 0)
-            g_lang = l.table;
-}

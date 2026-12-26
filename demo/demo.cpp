@@ -1,82 +1,18 @@
 // Draws the real trainer window with invented vehicles and saves it as a picture.
-#include "game.h"
+#include <windows.h>
+#include <commctrl.h>
 
-namespace game {
-static Snapshot DemoSnapshot() {
-    Snapshot s;
-    s.dlc = true;
+#include <cstdio>
+#include <string>
 
-    struct D {
-        const wchar_t *id, *name, *type, *color, *state;
-        Lock lock;
-        int place;
-        const char* spot;
-        double dist;
-        bool garage, service, fresh;
-        double cond;
-    };
+#include "core/app.h"
+#include "loader/loader_api.h"
+#include "ui/controls.h"
+#include "ui/theme.h"
+#include "ui/vehicle_table.h"
 
-    const D d[] = {
-        {L"A10000", L"Kestrel Nova", L"Sedan", L"Black", L"Ohio", L_FREE, -1, "", 32, false, false, false, .40},
-        {L"A80000", L"Vesper Gale", L"Sedan", L"Green", L"NY", L_FREE, ZONE_SIDE, "1", 85, false, false, false, .62},
-        {L"G10000", L"Orion Regal", L"Bus", L"Gray", L"", L_FREE, PLACE_GARAGE, "", -1, true, false, true, .55},
-        {L"T10000", L"Tow Truck", L"", L"White", L"Minnesota", L_FREE, -1, "", 67, false, true, false, .81},
-        {L"T20000", L"Tow Transporter", L"", L"Gold", L"Ohio", L_FREE, -1, "", 76, false, true, false, .77},
-        {L"A20000", L"Kestrel Regent", L"SUV", L"Silver", L"NY", L_FOR_SALE, PLACE_SHOWROOM, "2", 30, false, false,
-         false, 1},
-        {L"A30000", L"Orion Pulse", L"Coupe", L"Red", L"Minnesota", L_IN_USE, -1, "", 42, false, false, false, .48},
-        {L"A40000", L"Orion Summit", L"Muscle Car", L"Navy blue", L"", L_CUSTOMER, -1, "", 50, false, false, false,
-         .35},
-        {L"A60000", L"Alder Wagon", L"Wagon", L"White", L"NY", L_NOT_ON_MAP, -1, "", -1, false, false, false, .44}};
-    int n = 0;
-    for (auto& x : d) {
-        Car c;
-        c.id = x.id;
-        c.name = x.name;
-        c.type = x.type;
-        c.color = x.color;
-        c.state = x.state;
-        c.lock = x.lock;
-        c.place = x.place;
-        c.spot = x.spot;
-        c.dist = x.dist;
-        c.garage = x.garage;
-        c.service = x.service;
-        c.fresh = x.fresh;
-        c.condition = x.cond;
-        c.paint = std::min(1.0, x.cond * .9 + .1);
-        c.body = std::min(1.0, x.cond * 1.1);
-        c.parts = std::min(1.0, x.cond * .95 + .05);
-        c.rating = x.cond * .9;
-        c.fuel = .16 + .07 * n;
-        c.year = 1994 + 2 * n;
-        c.km = x.fresh ? 0 : 123456 - 9870 * n;
-        c.value = 2540 + 1830 * n;
-        c.photos = x.lock == L_FOR_SALE ? 6 : 0;
-        c.plate = false;
-        c.slots = 23;
-        n++;
-        s.cars.push_back(c);
-    }
-    s.areas = {{ZONE_FRONT, 14, 5},      {ZONE_SIDE, 8, 6},      {ZONE_TUNING, 6, 0},
-               {ZONE_WAREHOUSE, 10, 7},  {PLACE_SHOWROOM, 5, 4}, {PLACE_OFFICE, 1, 1},
-               {PLACE_WHOLESALER, 1, 0}, {PLACE_GARAGE, 50, 49}, {PLACE_TRANSPORTER, 7, 7}};
-    return s;
-}
-}  // namespace game
+extern "C" bool CoreStart(LoaderApi* api);
 
-#define TakeSnapshot DemoSnapshot
-
-static BOOL Hidden(HWND w, int s) {
-    if (GetParent(w))
-        return (ShowWindow)(w, s);
-    SetWindowPos(w, nullptr, -20000, -20000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-    return (ShowWindow)(w, SW_SHOWNOACTIVATE);
-}
-
-#define ShowWindow(w, s) Hidden(w, s)
-#define SetForegroundWindow(w) ((void)(w))
-#include "core.cpp"
 static WNDPROC g_old;
 
 static LRESULT CALLBACK Tall(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -91,8 +27,8 @@ static bool Direct(void (*fn)(void*), void* ctx, uint32_t) {
     return true;
 }
 
-int wmain(int n, wchar_t** a) {  // folder, client width, client height
-    if (n < 4)
+int wmain(int n, wchar_t** a) {  // folder, client width, client height, language
+    if (n < 5)
         return 1;
     SetEnvironmentVariableW(L"APPDATA", a[1]);
     g_self = GetModuleHandleW(nullptr);
@@ -111,7 +47,6 @@ int wmain(int n, wchar_t** a) {  // folder, client width, client height
         WritePrivateProfileStringW(L"Settings", k, L"0", ini.c_str());
     WritePrivateProfileStringW(L"Settings", L"Language", a[4], ini.c_str());
     WritePrivateProfileStringW(L"LockedVehicles", L"A10000", L"1", ini.c_str());
-start:
     if (!CoreStart(&api))
         return 2;
     g_old = (WNDPROC)SetWindowLongPtrW(g_wnd, GWLP_WNDPROC, (LONG_PTR)Tall);
@@ -147,4 +82,5 @@ start:
     wprintf(L"%ld x %ld, ok %d, dpi %d\n", c.right, c.bottom, ok, g_dpi);
     fflush(stdout);
     TerminateProcess(GetCurrentProcess(), 0);
+    return 0;
 }

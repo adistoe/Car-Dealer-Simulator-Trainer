@@ -16,14 +16,73 @@ include_directories(src)
 add_compile_definitions(UNICODE _UNICODE)
 add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Wall>
                     $<$<COMPILE_LANGUAGE:CXX>:-Wextra>
-                    $<$<COMPILE_LANGUAGE:CXX>:-Wno-unused-function>
                     $<$<COMPILE_LANGUAGE:CXX>:-Wno-unused-parameter>
                     $<$<COMPILE_LANGUAGE:CXX>:-Wno-cast-function-type>)
 
 # Players only get the EXE and the two DLLs, so the runtime is linked statically.
 add_link_options(-static)
 
-add_library(CDSTrainerCore SHARED src/core.cpp res/core.rc)
+set(CORE_SOURCES
+  src/core/app.cpp
+  src/core/job_state.cpp
+  src/core/jobs.cpp
+  src/core/main.cpp
+  src/core/pending_repairs.cpp
+  src/core/polling.cpp
+  src/core/sale_job.cpp
+  src/core/sale_queue.cpp
+  src/core/settings.cpp
+  src/core/spawn_job.cpp
+  src/core/vehicle_locks.cpp
+  src/game/area_loading.cpp
+  src/game/auto_sell.cpp
+  src/game/contracts.cpp
+  src/game/device_apps.cpp
+  src/game/diagnostics.cpp
+  src/game/extras.cpp
+  src/game/items.cpp
+  src/game/negotiation.cpp
+  src/game/paint.cpp
+  src/game/parking.cpp
+  src/game/photo.cpp
+  src/game/png.cpp
+  src/game/poll.cpp
+  src/game/repair.cpp
+  src/game/safes.cpp
+  src/game/sale_ads.cpp
+  src/game/showroom.cpp
+  src/game/snapshot.cpp
+  src/game/spawn.cpp
+  src/game/teleport.cpp
+  src/game/tow_transporter.cpp
+  src/game/trucks.cpp
+  src/game/vehicles.cpp
+  src/game/world.cpp
+  src/lang/german.cpp
+  src/lang/lang.cpp
+  src/ui/activity.cpp
+  src/ui/controls.cpp
+  src/ui/create_controls.cpp
+  src/ui/drawing.cpp
+  src/ui/format.cpp
+  src/ui/items.cpp
+  src/ui/language.cpp
+  src/ui/layout.cpp
+  src/ui/panel.cpp
+  src/ui/sale_options.cpp
+  src/ui/sections.cpp
+  src/ui/spawn_options.cpp
+  src/ui/status.cpp
+  src/ui/table_info.cpp
+  src/ui/theme.cpp
+  src/ui/trading.cpp
+  src/ui/vehicle_table.cpp
+  src/ui/window.cpp
+  src/ui/zone_lists.cpp
+  src/unreal/ue.cpp
+  res/core.rc)
+
+add_library(CDSTrainerCore SHARED ${CORE_SOURCES})
 target_link_libraries(CDSTrainerCore PRIVATE user32 gdi32)
 
 add_library(CDSTrainerLoader SHARED src/loader/loader.cpp)
@@ -34,8 +93,12 @@ target_link_options(CDSTrainer PRIVATE -municode)
 target_link_libraries(CDSTrainer PRIVATE user32)
 
 if(CDS_BUILD_DEMO)
-  add_executable(CDSTrainerDemo demo/demo.cpp res/core.rc)
-  target_compile_options(CDSTrainerDemo PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fpermissive> $<$<COMPILE_LANGUAGE:CXX>:-w>)
+  # The real window with invented vehicles instead of the ones from the game
+  set(DEMO_SOURCES ${CORE_SOURCES})
+  list(REMOVE_ITEM DEMO_SOURCES src/game/snapshot.cpp)
+  add_executable(CDSTrainerDemo demo/demo.cpp demo/demo_snapshot.cpp ${DEMO_SOURCES})
+  target_compile_options(CDSTrainerDemo PRIVATE
+    $<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${CMAKE_SOURCE_DIR}/demo/offscreen.h>)
   target_link_options(CDSTrainerDemo PRIVATE -municode)
   target_link_libraries(CDSTrainerDemo PRIVATE user32 gdi32)
 endif()

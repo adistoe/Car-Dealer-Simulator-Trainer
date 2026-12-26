@@ -1,11 +1,11 @@
-// Writes single-colour RGBA images. The game stores the dirt of a vehicle as 2048 x 2048 PNG
-// masks; a clean vehicle has uniform masks, so no image library is needed.
-#pragma once
+#include "game/png.h"
+
 #include <cstdint>
 #include <string>
 #include <vector>
 
 namespace png {
+
 struct Bits {  // deflate bit writer
     std::string out;
     uint32_t acc = 0;
@@ -60,7 +60,7 @@ static void Chunk(std::string& f, const std::string& type, const std::string& da
     f += Be((uint32_t)data.size()) + type + data + Be(Crc(type + data));
 }
 
-static std::string Uniform(int size, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+std::string Uniform(int size, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
     // Row filters: the first row stores one pixel and zeros ("Sub"), all others repeat it ("Up"),
     // so the raw data consists almost entirely of zeros.
     std::vector<uint8_t> raw((size_t)(size * 4 + 1) * size, 0);
@@ -118,4 +118,5 @@ static std::string Uniform(int size, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
     Chunk(f, "IEND", "");
     return f;
 }
+
 }  // namespace png
