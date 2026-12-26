@@ -2354,6 +2354,10 @@ struct PollIn { bool buying = true, selling = true, odometer = false, live = fal
 struct PollOut { bool ok = false; std::wstring current; std::vector<std::wstring> onMap; bool odometerActive = false, fresh = false; Snapshot snap; NegotiationOut talk; double money = -1; std::vector<TimedOffer> deals; std::vector<Sale> sales; TruckOut truck; SafeOut safe; std::wstring shown; QueueOut queue; ItemList items; std::vector<CatalogItem> catalog; };
 static Reader g_reader;
 
+static std::wstring CurrentVehicle() {                        // the one the player is sitting in
+    World w; std::string err; Obj info = nullptr, pawn = FindWorld(w, err) ? PlayerPawn(w) : nullptr;
+    return pawn && IsAName(pawn, "BP_VehicleBase_C") && Get(pawn, "VehicleInfoObject", info) && Alive(info) ? CarId(info) : L"";
+}
 static PollOut Poll(const PollIn& in) {
     PollOut r; World w; std::string err;
     if (!FindWorld(w, err)) return r;

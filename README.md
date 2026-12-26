@@ -111,9 +111,10 @@ runs, but malware uses the same technique. The files are also not signed and har
   the tow vehicles.
 - **Tick unrepaired:** ticks all vehicles in the list whose condition is below the percentage next to
   it; 100 means everything that is not perfect.
-- **While a job is running** you can sort the table and tick vehicles for the next one. The vehicles
-  of the running job lose their ticks and are gray until it is done with them. At the end they
-  are ticked again if you have ticked nothing else, except those that were put up for sale.
+- **While a job is running** everything stays usable, see [Activity and sale queue](#activity-and-sale-queue).
+  The vehicles of a job lose their ticks, and those of the running job are gray until it is done with
+  them; you can still tick them for another job. When all jobs are done, the vehicles of the last one are
+  ticked again if you have ticked nothing else, except those that were put up for sale.
 - **Free spaces:** the line above the table shows the free and the total number of spaces of every parking
   area, the showroom, the underground garage and the Tow Transporter; a red 0 means it is full. An area that
   is too far away to be loaded keeps the last known numbers in gray.
@@ -147,6 +148,12 @@ runs, but malware uses the same technique. The files are also not signed and har
 The list on the left shows the running job, the vehicles that come next, the sale queue, and the automatic
 functions that are waiting for something. The list on the right shows the latest results.
 
+**Jobs line up:** if you start a job while another one is running, it runs afterwards, with the options
+chosen when you clicked. You can start the next job for the same vehicles right away, for example repair
+them and then teleport them. Your jobs go before the sale queue. **Remove from the queue** and **Put first**
+work for lined up jobs too, and **Cancel** ends only the running one. Lined up jobs are lost when you close
+the trainer, and **Reload** has to wait until no job is running.
+
 If **Put up for sale** finds no free space on the front parking, the remaining vehicles go into the **sale
 queue**. They lose their ticks and turn purple. As soon as a space is free, the next vehicle that fits is
 photographed if needed, parked and put up for sale, with the price range and options chosen when it was
@@ -157,8 +164,7 @@ added.
   vehicle table, or with **Take off sale**. Locking a vehicle removes it too.
 - **Put first** moves the selected vehicles to the top. **Change ad** gives waiting vehicles the price and
   options chosen now.
-- While the queue is waiting, all other jobs can be used as usual. It only takes its turn when no other job
-  is running.
+- The queue only takes its turn when none of your own jobs is running or lined up.
 - If a vehicle cannot be put up for sale, for example because you are sitting in it, it stays in the queue,
   the reason is shown and the next attempt follows after a minute or more. The others go first meanwhile.
 - **Cancel** while a vehicle from the queue is being put up for sale pauses the queue; **Continue queue**
