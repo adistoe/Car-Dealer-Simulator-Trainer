@@ -1184,7 +1184,16 @@ static Result PhotoBegin(const std::wstring& id) {
     }
     LoadTextures(inf.obj, veh); g_shoot.phase = 1; r.kind = Result::DONE; return r;
 }
-static PhotoState PhotoStep(std::string& err) {
+// Can the pictures be taken before the vehicle is put on a parking area? Only if it has none yet and a space is free.
+static bool PhotosFirst(const std::wstring& id, int zone) {
+    World w; Info inf{}; Obj veh = nullptr; std::string err; FVector to{}; double yaw = 0;
+    if (!FindWorld(w, err) || !FindInfo(w, id, inf)) return false;
+    g_track.ensure(); int n = PhotoCount(id); bool map = !inf.garage && Get(inf.obj, "Vehicle", veh) && Alive(veh);
+    if (!map || n) { Log("  parked first: %s, %d pictures", inf.garage ? "in the garage" : map ? "on the map" : "not on the map", n); return false; }
+    return FindSpace(w, zone, veh, PresetBool(inf.obj, "IsHeavyWeightVehicle"), to, yaw, err);
+}
+// parkIn: area for the vehicle after the pictures, otherwise it goes back to where it was; parked tells if that worked
+static PhotoState PhotoStep(std::string& err, int parkIn = -1, bool* parked = nullptr) {
     Shoot& s = g_shoot; World w; DWORD age = GetTickCount() - s.since;
     auto fail = [&](const char* e) { err = e; Log("  photo: %s", e); PhotoReturn(); return PHOTO_FAILED; };
     if (!s.phase || !FindWorld(w, err) || !s.veh.alive() || !s.zone.alive()) return fail("The photo studio is not loaded right now. Go closer to it.");
@@ -1206,7 +1215,9 @@ static PhotoState PhotoStep(std::string& err) {
     int now = PhotoCount(s.id);
     if (now <= s.before) return fail("The studio took no pictures");
     DropOldPhotos(s.id, s.before); Log("  %d new pictures", now - s.before);
-    PhotoReturn(); return PHOTO_DONE;
+    if (parkIn >= 0 && Teleport(s.id, parkIn).kind == Result::DONE) { g_shoot = Shoot(); if (parked) *parked = true; }
+    else PhotoReturn();
+    return PHOTO_DONE;
 }
 
 // ------------------------------------------------------------------ Negotiations

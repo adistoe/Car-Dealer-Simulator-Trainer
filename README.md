@@ -188,7 +188,7 @@ repair and tuning workshops refuse vehicles painted in them. Existing photos kee
   sets the highest price at which the game's bar still shows the chosen color (blue, green, yellow or
   red). **Own price** takes the amount you enter.
 - Vehicles have to stand on a sales space (front parking or showroom) and need photos; the last two
-  options take care of that.
+  options take care of that. The photos are taken first if possible, then the vehicle is parked.
 - Leasing needs reputation level 12, online sale level 10 and warranty the level the game asks for; an
   option that is not available yet is left out. New vehicles from the authorized dealer always get the
   game's fixed price and no warranty.
