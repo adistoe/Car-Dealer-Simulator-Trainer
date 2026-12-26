@@ -31,6 +31,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Trading | |
 |---|---|
 | Put up for sale | Posts ads with the best price for the level of interest you choose |
+| Sale queue | Vehicles without a free sales space wait and go up for sale on their own as soon as there is one |
 | Showroom | Fills free spaces of the showroom with your vehicles for sale, the ones you prefer first |
 | Change ads | Changes the price and options of ads, or takes vehicles off sale |
 | Negotiations | Makes customers accept a wider price range when buying, selling or both |
@@ -55,6 +56,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Trainer | |
 |---|---|
 | Safe by default | Never touches customer vehicles or vehicles in use, and leaves vehicles for sale alone |
+| Activity | Shows what the trainer is doing, what comes next, what it is waiting for and what happened lately |
 | Live update | Loads a new version while the game is running |
 | Reset all | Switches every option off with one click |
 | Languages | English and German, following the game |
@@ -125,6 +127,8 @@ runs, but malware uses the same technique. The files are also not signed and har
   your licence for the brand ends; the color then disappears.
 - **Vehicles for sale** (blue) can be ticked too, but only for changing or removing their ads. The
   check box in the header ticks them only if the list shows nothing else to tick.
+- **Vehicles waiting for a sales space** (purple) are treated the same way, see
+  [Activity and sale queue](#activity-and-sale-queue).
 
 | Column | Meaning |
 |---|---|
@@ -137,6 +141,30 @@ runs, but malware uses the same technique. The files are also not signed and har
 | Value | The game's current vehicle value |
 | Location | Where the vehicle is parked, with the space number |
 | Status | Whether the vehicle can be edited |
+
+### Activity and sale queue
+
+The list on the left shows the running job, the vehicles that come next, the sale queue, and the automatic
+functions that are waiting for something. The list on the right shows the latest results.
+
+If **Put up for sale** finds no free space on the front parking, the remaining vehicles go into the **sale
+queue**. They lose their ticks and turn purple. As soon as a space is free, the next vehicle that fits is
+photographed if needed, parked and put up for sale, with the price range and options chosen when it was
+added.
+
+- **Add** vehicles with **Put up for sale**. This needs the option **Move to the front parking if needed**.
+- **Remove** them with **Remove from the queue** or the Del key in the list, by right-clicking them in the
+  vehicle table, or with **Take off sale**. Locking a vehicle removes it too.
+- **Put first** moves the selected vehicles to the top. **Change ad** gives waiting vehicles the price and
+  options chosen now.
+- While the queue is waiting, all other jobs can be used as usual. It only takes its turn when no other job
+  is running.
+- If a vehicle cannot be put up for sale, for example because you are sitting in it, it stays in the queue,
+  the reason is shown and the next attempt follows after a minute or more. The others go first meanwhile.
+- **Cancel** while a vehicle from the queue is being put up for sale pauses the queue; **Continue queue**
+  resumes it.
+- The front parking has to be loaded, so the queue waits while you are far away. It is kept when you close
+  the trainer.
 
 ### Apply to
 
@@ -191,7 +219,8 @@ repair and tuning workshops refuse vehicles painted in them. Existing photos kee
   sets the highest price at which the game's bar still shows the chosen color (blue, green, yellow or
   red). **Own price** takes the amount you enter.
 - Vehicles have to stand on a sales space (front parking or showroom) and need photos; the last two
-  options take care of that. The photos are taken first if possible, then the vehicle is parked.
+  options take care of that. The photos are taken first if possible, then the vehicle is parked. Without a
+  free space, it waits in the [sale queue](#activity-and-sale-queue).
 - Leasing needs reputation level 12, online sale level 10 and warranty the level the game asks for; an
   option that is not available yet is left out. New vehicles from the authorized dealer always get the
   game's fixed price and no warranty.
@@ -308,6 +337,7 @@ changed in the save (vehicles, balance, contracts) stays.
 
 - Vehicles that are for sale, except for changing or removing the ad on request and for the automatic
   sale and the showroom, if you switch them on
+- Vehicles in the sale queue, except for putting them up for sale
 - Vehicles you do not own and customer vehicles
 - Vehicles on the lift, in workshop zones, used by workers or with an automation job
 

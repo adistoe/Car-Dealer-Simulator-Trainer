@@ -16,10 +16,10 @@ enum PartsMode { PARTS_KEEP = 0, PARTS_STOCK = 1, PARTS_SPORT = 2, PARTS_RACE = 
 struct Options { bool wash = true, body = true, repair = true, plates = true, fuel = true, mileage = false; int parts = PARTS_KEEP; };
 
 // Reason why a vehicle must not be touched
-enum Lock { L_FREE, L_UNKNOWN, L_FOR_SALE, L_NOT_OWNED, L_CUSTOMER, L_IN_USE, L_NOT_ON_MAP, L_AUTOMATED, L_BY_USER };   // L_BY_USER is set by the window
+enum Lock { L_FREE, L_UNKNOWN, L_FOR_SALE, L_NOT_OWNED, L_CUSTOMER, L_IN_USE, L_NOT_ON_MAP, L_AUTOMATED, L_BY_USER, L_WAITING };   // the last two are set by the window
 static const char* LockText(Lock l) {
     static const char* t[] = {"ready", "locked: status not readable", "FOR SALE - locked", "not owned by you", "customer vehicle - locked",
-                              "in use (lift, workshop ...)", "not on the map", "automation active - locked", "locked by you (right-click to unlock)"};
+                              "in use (lift, workshop ...)", "not on the map", "automation active - locked", "locked by you (right-click to unlock)", "in the sale queue"};
     return t[l];
 }
 
@@ -1706,6 +1706,30 @@ static Result TakeOffSale(const std::wstring& id, SaleNeed& need) {
     SetBool(info, "IsOnWarranty", false); Log("  taken off sale"); r.kind = Result::DONE; return r;
 }
 
+// Looks for the first waiting vehicle that can be put up for sale now: it stands on a sales space or fits on a free one. Changes nothing.
+struct QueueOut { bool checked = false, loaded = false; std::wstring next; std::vector<std::wstring> posted; };   // loaded: the front parking is; posted: already for sale
+static void NextForSale(const World& w, const std::vector<std::pair<std::wstring, bool>>& ids, QueueOut& out) {   // id, may be chosen now
+    g_track.ensure(); std::vector<Info> infos; if (!FindInfos(w, infos)) return;
+    std::map<std::wstring, Info> known; for (auto& i : infos) known[CarId(i.obj)] = i;
+    bool light = false, heavy = false; double z = 0; Obj pawn = PlayerPawn(w);
+    for (auto& s : FindSlots(w)) {
+        if (s.type != ZONE_FRONT || (s.taken && out.loaded) || !GroundBelow(w, s.pos, 100, 250, z)) continue;
+        out.loaded = true; if (!s.taken && SlotClear(s.obj)) { light = true; heavy |= s.heavy; }
+    }
+    out.checked = true;
+    for (auto& [id, may] : ids) {
+        auto f = known.find(id); if (f == known.end()) continue;
+        Lock lock = LockReason(f->second); if (lock == L_FOR_SALE) out.posted.push_back(id);
+        if (!may || lock != L_FREE || !out.next.empty()) continue;
+        Obj veh = nullptr; if (!f->second.garage) Get(f->second.obj, "Vehicle", veh);
+        if (veh && veh == pawn) continue;
+        if (veh && SalesSpace(w, veh)) { out.next = id; continue; }
+        if (!(PresetBool(f->second.obj, "IsHeavyWeightVehicle") ? heavy : light)) continue;
+        if (f->second.garage) { Call l(w.gameMode, "IsVehicleLimitReached"); l.run(); if (!l.ok || l.outBool("Result")) continue; }
+        out.next = id;
+    }
+}
+
 // ------------------------------------------------------------------ The same apps on the tablet and the office computer
 // Both can show additional apps, which the game itself uses for its DLC. For the apps that one of them lacks, the mod hands
 // it such an entry; the game then creates the icon and opens the app itself. The game builds the icons anew each time a
@@ -2304,8 +2328,8 @@ static bool ReadCatalog(const World& w, std::vector<CatalogItem>& out) {
 }
 
 // ------------------------------------------------------------------ Regular check (a few times per second)
-struct PollIn { bool buying = true, selling = true, odometer = false, live = false, hold = false; double factor = 1; bool trucks = false; double transport = 1; Extras extras; SellIn sell; SafeIn safe; ShowIn show; int items = -1; bool catalog = false; std::vector<std::wstring> pending; };
-struct PollOut { bool ok = false; std::wstring current; std::vector<std::wstring> onMap; bool odometerActive = false, fresh = false; Snapshot snap; NegotiationOut talk; double money = -1; std::vector<TimedOffer> deals; std::vector<Sale> sales; TruckOut truck; SafeOut safe; std::wstring shown; ItemList items; std::vector<CatalogItem> catalog; };
+struct PollIn { bool buying = true, selling = true, odometer = false, live = false, hold = false; double factor = 1; bool trucks = false; double transport = 1; Extras extras; SellIn sell; SafeIn safe; ShowIn show; std::vector<std::pair<std::wstring, bool>> waiting; bool track = false; int items = -1; bool catalog = false; std::vector<std::wstring> pending; };
+struct PollOut { bool ok = false; std::wstring current; std::vector<std::wstring> onMap; bool odometerActive = false, fresh = false; Snapshot snap; NegotiationOut talk; double money = -1; std::vector<TimedOffer> deals; std::vector<Sale> sales; TruckOut truck; SafeOut safe; std::wstring shown; QueueOut queue; ItemList items; std::vector<CatalogItem> catalog; };
 static Reader g_reader;
 
 static PollOut Poll(const PollIn& in) {
@@ -2317,8 +2341,10 @@ static PollOut Poll(const PollIn& in) {
         g_track.step(2000);
         if (g_reader.step(4000)) { r.fresh = true; r.snap = g_reader.snap; }
     }
+    if (in.track && !in.live) g_track.step(2000);                            // finds the parking spaces again after the player was away
     if ((in.sell.onsite || in.sell.online) && !r.talk.open) SellTick(w, in.sell, r.sales);
     if (in.show.on && !r.talk.open) ShowroomTick(w, in.show, r.shown);
+    if (!in.waiting.empty() && !r.talk.open && !Negotiating(w)) NextForSale(w, in.waiting, r.queue);
     if (in.trucks) TruckTick(w, r.truck);
     TransportTick(w, in.transport);
     Obj pawn = PlayerPawn(w), pc = nullptr;

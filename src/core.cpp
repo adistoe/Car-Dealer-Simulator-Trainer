@@ -22,15 +22,15 @@ static int g_dpi = 96;
 static int S(int v) { return MulDiv(v, g_dpi, 96); }
 static const COLORREF C_BG = RGB(243, 244, 246), C_CARD = RGB(255, 255, 255), C_LINE = RGB(223, 226, 231), C_TEXT = RGB(31, 35, 40),
                       C_MUTED = RGB(98, 106, 116), C_ACCENT = RGB(0, 103, 192), C_ACCENT_DOWN = RGB(0, 78, 148), C_ACCENT_HOT = RGB(26, 124, 212), C_HOT = RGB(236, 243, 251), C_DOWN = RGB(217, 230, 244), C_ROW = RGB(248, 249, 251),
-                      C_SALE = RGB(38, 98, 150), C_NEW = RGB(20, 125, 60), C_OWN = RGB(165, 95, 0), C_LOCKED = RGB(150, 155, 162),   // vehicles in the table
+                      C_SALE = RGB(38, 98, 150), C_NEW = RGB(20, 125, 60), C_OWN = RGB(165, 95, 0), C_LOCKED = RGB(150, 155, 162), C_WAIT = RGB(112, 80, 190),   // vehicles in the table
                       C_FULL = RGB(190, 40, 40);
 static HBRUSH g_bgBrush, g_cardBrush;
 static HFONT g_fontBold, g_fontSec, g_fontTitle;
-static HWND g_content, g_bar, hTitle, hSub, hLangLabel, hListTitle, hCount, hCancel, hScope[3], hSec[7], hScopeLabel, hHeadRepair, hHeadTele, hHeadPaint,
+static HWND g_content, g_bar, hTitle, hSub, hLangLabel, hListTitle, hCount, hCancel, hScope[3], hSec[8], hScopeLabel, hHeadRepair, hHeadTele, hHeadPaint,
             hPartsLabel, hZoneLabel, hColorLabel, hColorNote, hTalkLabel, hTalkHint, hExtraHint, hDealName[game::DEALS], hTimesLabel[5], hTimesX[5];
-static std::vector<HWND> g_secCtl[7];                         // controls of each section, hidden while it is folded
+static std::vector<HWND> g_secCtl[8];                         // controls of each section, hidden while it is folded
 static std::set<HWND> g_onBg, g_muted;                        // texts on the window background / in grey
-static bool g_open[7] = {true, true, true, true, true, true, true};
+static bool g_open[8] = {true, true, true, true, true, true, true, true};
 static int g_scope, g_scroll, g_contentH;                     // which vehicles the actions use: ticked, all, current/last
 struct Card { RECT r; int head; std::vector<int> lines; };    // white area; head: height of its title row; lines: dividers
 static std::vector<Card> g_cards;
@@ -47,7 +47,8 @@ static HWND hSearch, hRange, hRangeLabel, hSaleHint, hFixed, hLeasing, hOnline, 
 static HWND hBrand, hModel, hNewColor, hNewZone, hSpawnHint, hBrandLabel, hModelLabel, hNewColorLabel, hNewZoneLabel;
 // Vehicles for sale can be ticked too, but only for changing or removing their ads; everything else still leaves them alone.
 static std::set<std::wstring> g_job, g_jobTicks;               // vehicles the running job still has to do / ticks that come back after it
-static bool Tickable(const game::Car& c) { return !g_job.count(c.id) && (c.lock == game::L_FREE || c.lock == game::L_FOR_SALE); }
+static bool HasAd(const game::Car& c) { return c.lock == game::L_FOR_SALE || c.lock == game::L_WAITING; }   // for sale or waiting for a space
+static bool Tickable(const game::Car& c) { return !g_job.count(c.id) && (c.lock == game::L_FREE || HasAd(c)); }
 static std::deque<std::wstring> g_queue;
 static game::Options g_opt;
 static int g_total, g_changed, g_skipped, g_failed;
@@ -59,6 +60,7 @@ static int g_color = -1;                                      // running paint j
 static bool g_closing;                                          // close the window as soon as the photo studio is done
 enum SaleMode { SALE_NEW, SALE_EDIT, SALE_REMOVE };
 static int g_saleMode;
+static bool g_saleAuto, g_salePark, g_salePhotos; static int g_queued;   // the running sales job comes from the queue; its options; vehicles it added to the queue
 static bool g_sale, g_saleShot, g_saleFirst, g_saleParked, g_saleStop;   // g_saleFirst: photos before parking; running sales job; what was already done for the current vehicle
 static std::wstring g_saleId; static game::SaleOptions g_saleOpt; static DWORD g_saleSince;
 static int g_spawn;                                           // running spawn job: 1 looking for a place, 2 waiting for the paint
@@ -85,8 +87,8 @@ static std::vector<game::TimedOffer> g_deals;
 static const wchar_t* DEAL_NAMES[game::DEALS] = {L"Dealer contract", L"B2B contract", L"Car fleet", L"Junkyard fleet", L"Pawn shop requests"};
 
 static const UINT WM_TRAINER_STOP = WM_APP + 0x3B0;
-enum { ID_SPAWN = 60, ID_BRAND, ID_MODEL, ID_NEWCOLOR, ID_NEWZONE, ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_HAGGLE, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 5, ID_HOLD = ID_STEP + 10, ID_DEAL, ID_COLOR = ID_DEAL + 3 * game::DEALS, ID_PAINT, ID_TICKALL, ID_SCOPE, ID_SECTION = ID_SCOPE + 3, ID_RESET = ID_SECTION + 7, ID_SEARCH, ID_CLEAR, ID_SALE, ID_SALEOPT, ID_RANGE, ID_EDITAD, ID_OFFSALE, ID_LOADAD, ID_PRICE, ID_WORN, ID_LIMIT, ID_FILTER, ID_AUTO, ID_SELLMIN,
-       ID_ITEMS, ID_WHERE, ID_ITEMSEARCH = ID_WHERE + 2, ID_NEWKIND, ID_NEWITEM, ID_ITEMADD, ID_SHOWBY, ID_SHOWMODEL, ID_SHOWCOLOR };   // ID_STEP: minus and plus of each number field; ID_DEAL: less, more and new for each offer
+enum { ID_SPAWN = 60, ID_BRAND, ID_MODEL, ID_NEWCOLOR, ID_NEWZONE, ID_LIST = 100, ID_REFRESH, ID_DIAG, ID_RELOAD, ID_SEL, ID_ALL, ID_TELEPORT, ID_ZONE, ID_PARTS, ID_CHECK, ID_CANCEL_JOB, ID_CURRENT, ID_LANG, ID_ODO, ID_HAGGLE, ID_TALK, ID_EXTRA, ID_MONEY, ID_SETMONEY, ID_TIMES, ID_STEP = ID_TIMES + 5, ID_HOLD = ID_STEP + 10, ID_DEAL, ID_COLOR = ID_DEAL + 3 * game::DEALS, ID_PAINT, ID_TICKALL, ID_SCOPE, ID_SECTION = ID_SCOPE + 3, ID_RESET = ID_SECTION + 8, ID_SEARCH, ID_CLEAR, ID_SALE, ID_SALEOPT, ID_RANGE, ID_EDITAD, ID_OFFSALE, ID_LOADAD, ID_PRICE, ID_WORN, ID_LIMIT, ID_FILTER, ID_AUTO, ID_SELLMIN,
+       ID_ITEMS, ID_WHERE, ID_ITEMSEARCH = ID_WHERE + 2, ID_NEWKIND, ID_NEWITEM, ID_ITEMADD, ID_SHOWBY, ID_SHOWMODEL, ID_SHOWCOLOR, ID_ACTS, ID_LOG, ID_QDROP, ID_QFIRST, ID_QPAUSE };   // ID_STEP: minus and plus of each number field; ID_DEAL: less, more and new for each offer
 enum { TM_STEP = 1, TM_AFTER, TM_POLL, TM_APPS };
 static const int COLUMNS = 20;
 
@@ -139,7 +141,52 @@ static void SetOwn(const std::wstring& id, bool on) {
     if (on) g_own.insert(id); else g_own.erase(id);
     WritePrivateProfileStringW(L"LockedVehicles", id.c_str(), on ? L"1" : nullptr, g_iniPath);
 }
-static void MarkOwn(std::vector<game::Car>& cars) { for (auto& c : cars) if (g_own.count(c.id)) c.lock = game::L_BY_USER; }
+// Vehicles waiting for a free sales space, in this order, each with the options of its future ad. They are kept in the settings;
+// those of another save are ignored.
+struct Waiting { std::wstring id; game::SaleOptions opt; bool photos = true; int tries = 0; DWORD retry = 0; std::wstring why; };   // retry, why: after a failed attempt
+static std::vector<Waiting> g_waiting;
+static std::map<std::wstring, int> g_places;                  // position in the queue, only vehicles of this save
+static bool g_paused, g_frontLoaded = true; static DWORD g_queueAt;
+static Waiting* FindWaiting(const std::wstring& id) { for (auto& w : g_waiting) if (w.id == id) return &w; return nullptr; }
+static void MarkWaiting(std::vector<game::Car>& cars) {
+    std::set<std::wstring> here; for (auto& c : cars) here.insert(c.id);
+    g_places.clear(); for (auto& w : g_waiting) if (here.count(w.id)) { int n = (int)g_places.size() + 1; g_places[w.id] = n; }
+    for (auto& c : cars) { bool in = g_places.count(c.id); if (in && c.lock == game::L_FREE) c.lock = game::L_WAITING; else if (!in && c.lock == game::L_WAITING) c.lock = game::L_FREE; }
+}
+static void MarkOwn(std::vector<game::Car>& cars) { for (auto& c : cars) if (g_own.count(c.id)) c.lock = game::L_BY_USER; MarkWaiting(cars); }
+static void LoadQueue() {
+    std::vector<wchar_t> b(65536); GetPrivateProfileStringW(L"SaleQueue", nullptr, L"", b.data(), (DWORD)b.size(), g_iniPath);
+    std::vector<std::pair<int, Waiting>> list;
+    for (wchar_t* k = b.data(); *k; k += wcslen(k) + 1) {
+        wchar_t t[128] = L""; GetPrivateProfileStringW(L"SaleQueue", k, L"", t, 128, g_iniPath);
+        int at, range, own, fixed, leasing, online, warranty, photos; if (swscanf(t, L"%d,%d,%d,%d,%d,%d,%d,%d", &at, &range, &own, &fixed, &leasing, &online, &warranty, &photos) != 8 || range < 0 || range > game::PRICE_OWN) continue;
+        Waiting w; w.id = k; w.opt.range = range; w.opt.own = own; w.opt.fixed = fixed; w.opt.leasing = leasing; w.opt.online = online; w.opt.warranty = warranty; w.photos = photos; list.push_back({at, w});
+    }
+    std::stable_sort(list.begin(), list.end(), [](auto& a, auto& b) { return a.first < b.first; });
+    for (auto& x : list) g_waiting.push_back(x.second);
+    g_paused = IniInt(L"SaleQueuePaused", 0) != 0;
+}
+static void QueueChanged() {                                  // stores the queue and marks its vehicles in the table data
+    WritePrivateProfileStringW(L"SaleQueue", nullptr, nullptr, g_iniPath); int n = 0;
+    for (auto& w : g_waiting) {
+        wchar_t t[128]; swprintf(t, 128, L"%d,%d,%d,%d,%d,%d,%d,%d", ++n, w.opt.range, (int)w.opt.own, w.opt.fixed, w.opt.leasing, w.opt.online, w.opt.warranty, w.photos);
+        WritePrivateProfileStringW(L"SaleQueue", w.id.c_str(), t, g_iniPath);
+    }
+    MarkWaiting(g_snap.cars);
+}
+static void SetPaused(bool on) { g_paused = on; IniSet(L"SaleQueuePaused", on ? L"1" : L"0"); if (!on) for (auto& w : g_waiting) w.retry = 0; }
+static void Enqueue(const std::wstring& id, const game::SaleOptions& opt, bool photos) {
+    if (g_places.empty() && g_paused) SetPaused(false);       // a new queue starts running
+    if (!FindWaiting(id)) { Waiting w; w.id = id; g_waiting.push_back(w); }
+    Waiting* w = FindWaiting(id); w->opt = opt; w->photos = photos; QueueChanged();
+}
+static void Unqueue(const std::wstring& id) {
+    size_t n = g_waiting.size(); g_waiting.erase(std::remove_if(g_waiting.begin(), g_waiting.end(), [&](const Waiting& w) { return w.id == id; }), g_waiting.end());
+    if (g_waiting.size() != n) QueueChanged();
+}
+static void Postpone(const std::wstring& id, const std::wstring& why) {   // the others go first meanwhile
+    if (Waiting* w = FindWaiting(id)) { w->tries++; w->why = why; w->retry = (GetTickCount() + std::min(w->tries, 10) * 60000) | 1; }
+}
 static void LoadPending() {
     std::vector<wchar_t> b(32768); GetPrivateProfileStringW(L"FinishAfterGarage", nullptr, L"", b.data(), (DWORD)b.size(), g_iniPath);
     for (wchar_t* k = b.data(); *k; k += wcslen(k) + 1) { int f = (int)GetPrivateProfileIntW(L"FinishAfterGarage", k, 0, g_iniPath); if (f) g_pending[k] = {f, 0}; }
@@ -147,6 +194,15 @@ static void LoadPending() {
 
 // ---------------------------------------------------------------- Window helpers
 static void Status(const std::wstring& s) { SetWindowTextW(hStatus, s.c_str()); }
+static HWND hActs, hLog; static std::deque<std::pair<std::wstring, std::wstring>> g_events;   // activity list; latest events: time and text
+static void SetCell(HWND list, int row, int column, const std::wstring& t) { wchar_t old[512] = L""; ListView_GetItemText(list, row, column, old, 512); if (t != old) ListView_SetItemText(list, row, column, (wchar_t*)t.c_str()); }
+static void Report(const std::wstring& s) {                   // a status that is also kept in the list of events
+    Status(s); if (!g_events.empty() && g_events.front().second == s) return;
+    SYSTEMTIME t; GetLocalTime(&t); wchar_t at[16]; swprintf(at, 16, L"%02d:%02d", t.wHour, t.wMinute);
+    g_events.push_front({at, s}); if (g_events.size() > 100) g_events.pop_back();
+    LVITEMW it{}; it.mask = LVIF_TEXT; it.pszText = (wchar_t*)at; ListView_InsertItem(hLog, &it); SetCell(hLog, 0, 1, s);
+    while (ListView_GetItemCount(hLog) > (int)g_events.size()) ListView_DeleteItem(hLog, ListView_GetItemCount(hLog) - 1);
+}
 static HWND g_hot;                                            // button under the mouse
 static LRESULT CALLBACK ButtonProc(HWND h, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR) {
     if (m == WM_MOUSEMOVE && g_hot != h) {
@@ -213,6 +269,8 @@ static std::wstring PlaceName(const game::Car& c) {           // empty if the ve
 }
 static std::wstring StateText(const game::Car& c) {
     if (g_job.count(c.id)) return T(L"in the current job");
+    if (auto q = g_places.find(c.id); q != g_places.end() && c.lock != game::L_FOR_SALE)
+        return T(L"waiting for a sales space (no. {0})", {std::to_wstring(q->second)}) + (c.lock == game::L_WAITING ? L"" : L", " + T(game::W(game::LockText(c.lock))));
     if (c.lock == game::L_IN_USE && c.place >= 0) return T(L"in use");
     if (c.lock == game::L_FOR_SALE && c.offer > 0) return T(L"FOR SALE: {0} $", {Num(c.offer)}) + (c.fresh ? L", " + T(L"new vehicle") : L"");
     if (c.lock == game::L_BY_USER && c.offer > 0) return T(L"FOR SALE: {0} $", {Num(c.offer)}) + L", " + T(game::W(game::LockText(c.lock)));
@@ -234,7 +292,7 @@ static void ShowTicks() {                                     // the check box i
     int can = 0, on = 0, any = 0, sale = 0;
     for (int i = 0; i < ListView_GetItemCount(hList) && i < (int)g_rows.size(); i++) {
         const game::Car& c = g_snap.cars[g_rows[i]]; bool t = ListView_GetCheckState(hList, i), all = Tickable(c) && c.lock == game::L_FREE && !c.service;
-        any += t; can += all; on += all && t; sale += Tickable(c) && c.lock == game::L_FOR_SALE;
+        any += t; can += all; on += all && t; sale += Tickable(c) && HasAd(c);
     }
     if (!can) { can = sale; on = any; }                       // only vehicles for sale in the list: the header box is for them
     WPARAM s = !any ? BST_UNCHECKED : on == can ? BST_CHECKED : BST_INDETERMINATE;
@@ -247,7 +305,7 @@ static void ShowTicks() {                                     // the check box i
 }
 // Filter next to the search field
 static HWND hFilter, hSellSite, hSellOnline, hHaggle, hHaggleLabel, hSellMin, hSellMinLabel, hSellMinUnit, hSellHint, hShow, hShowBy, hShowModel, hShowColor, hShowLabel[3], hTrucks, hSafes, hPicks, hUnlock;
-static const wchar_t* const FILTERS[] = {L"All vehicles", L"Editable", L"New vehicles", L"For sale", L"Locked by you", L"Not editable right now", L"In the underground garage", L"With a safe"};
+static const wchar_t* const FILTERS[] = {L"All vehicles", L"Editable", L"New vehicles", L"For sale", L"Locked by you", L"Not editable right now", L"In the underground garage", L"With a safe", L"Waiting for a sales space"};
 static bool Shown(const game::Car& c, int filter) {
     bool sale = c.lock == game::L_FOR_SALE || c.offer > 0;
     switch (filter) {
@@ -255,9 +313,10 @@ static bool Shown(const game::Car& c, int filter) {
     case 2: return c.fresh;
     case 3: return sale;
     case 4: return c.lock == game::L_BY_USER;
-    case 5: return c.lock != game::L_FREE && c.lock != game::L_BY_USER && !sale;
+    case 5: return c.lock != game::L_FREE && c.lock != game::L_BY_USER && c.lock != game::L_WAITING && !sale;
     case 6: return c.garage;
     case 7: return c.safes > 0;
+    case 8: return g_places.count(c.id) > 0;
     }
     return true;
 }
@@ -310,6 +369,8 @@ static void SetHeaders() {
         std::wstring t = (i ? L"" : L"       ") + SortMark(i) + T(TITLES[i]);
         LVCOLUMNW c{}; c.mask = LVCF_TEXT; c.pszText = (wchar_t*)t.c_str(); ListView_SetColumn(hList, i, &c);
     }
+    static const wchar_t* const acts[5] = {L"Activity", L"Vehicle", L"Status", L"Time", L"Event"};
+    for (int i = 0; i < 5; i++) { std::wstring t = T(acts[i]); LVCOLUMNW c{}; c.mask = LVCF_TEXT; c.pszText = (wchar_t*)t.c_str(); ListView_SetColumn(i < 3 ? hActs : hLog, i < 3 ? i : i - 3, &c); }
 }
 static void SortTable(std::vector<game::Car>& cars) {
     if (g_sort.empty()) return;
@@ -419,7 +480,7 @@ static void SortBy(int column, bool more) {
 static void TickAll(bool on) {
     std::set<std::wstring> keep = g_hiddenTicks;              // the search limits this to the vehicles found
     if (on) for (int i : g_rows) { auto& c = g_snap.cars[i]; if (Tickable(c) && c.lock == game::L_FREE && !c.service) keep.insert(c.id); }
-    if (on && keep.size() == g_hiddenTicks.size()) for (int i : g_rows) if (g_snap.cars[i].lock == game::L_FOR_SALE) keep.insert(g_snap.cars[i].id);
+    if (on && keep.size() == g_hiddenTicks.size()) for (int i : g_rows) if (HasAd(g_snap.cars[i])) keep.insert(g_snap.cars[i].id);
     Fill(keep); if (!g_busy) Status(T(L"{0} vehicles ticked.", {std::to_wstring(Chosen().size())}));
 }
 
@@ -480,10 +541,12 @@ static void LockMenu(int row) {
     AppendMenuW(m, MF_STRING, 1, T(own ? L"Unlock {0}" : L"Lock {0}", {car.name}).c_str());
     if (ticked.size() > 1 && ticked.count(car.id)) AppendMenuW(m, MF_STRING, 2, T(L"Lock all {0} ticked vehicles", {std::to_wstring(ticked.size())}).c_str());
     if (g_own.size() > 1 && own) AppendMenuW(m, MF_STRING, 3, T(L"Unlock all vehicles").c_str());
+    if (g_places.count(car.id)) AppendMenuW(m, MF_STRING, 4, T(L"Remove {0} from the sale queue", {car.name}).c_str());
     SetForegroundWindow(g_wnd); int a = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, g_wnd, nullptr); DestroyMenu(m);
     if (!a || g_busy) return;
-    if (a == 1) SetOwn(car.id, !own);
-    if (a == 2) for (auto& id : ticked) SetOwn(id, true);
+    if (a == 4) { Unqueue(car.id); Fill(Checked()); Status(T(L"{0} is no longer in the sale queue.", {car.name})); return; }
+    if (a == 1) { SetOwn(car.id, !own); if (!own) Unqueue(car.id); }
+    if (a == 2) for (auto& id : ticked) { SetOwn(id, true); Unqueue(id); }
     if (a == 3) { std::set<std::wstring> all = g_own; for (auto& c : g_snap.cars) if (all.count(c.id)) SetOwn(c.id, false); }   // only those of this save
     ListView_SetItemState(hList, -1, 0, LVIS_SELECTED); Refresh(true);   // the selection would hide the color
     Status(a == 3 ? T(L"All vehicles are unlocked.") : a == 2 ? T(L"{0} vehicles are locked. Nothing changes them until you unlock them.", {std::to_wstring(ticked.size())})
@@ -629,7 +692,7 @@ static void Busy(bool b) {
 enum Target { TICKED, ALL, CURRENT };
 // Fills g_queue with the vehicles chosen under "Apply to". For all vehicles, question gets the number and asks first.
 static bool Collect(std::function<std::wstring(size_t)> question, bool ads = false) {
-    const game::Lock want = ads ? game::L_FOR_SALE : game::L_FREE;
+    auto fits = [&](const game::Car& c) { return ads ? HasAd(c) : c.lock == game::L_FREE; };
     std::set<std::wstring> sel = Chosen();
     if (!Refresh(true)) return false;
     g_queue.clear();
@@ -638,11 +701,11 @@ static bool Collect(std::function<std::wstring(size_t)> question, bool ads = fal
         const game::Car* car = nullptr; for (auto& c : g_snap.cars) if (c.id == g_lastId) car = &c;
         if (!car) { Status(T(L"The last vehicle no longer exists in this save.")); return false; }
         if (ads && car->lock == game::L_FREE) { Status(T(L"None of the chosen vehicles is for sale.")); return false; }
-        if (car->lock != want) { Status(T(L"This vehicle is not touched: ") + T(game::W(game::LockText(car->lock)))); return false; }
+        if (!fits(*car)) { Status(T(L"This vehicle is not touched: ") + T(game::W(game::LockText(car->lock)))); return false; }
         g_queue.push_back(g_lastId);
     } else for (auto& c : g_snap.cars)
-        if (c.lock == want && (g_scope == ALL ? !c.service : sel.count(c.id) > 0)) g_queue.push_back(c.id);
-    if (g_queue.empty() && (ads || (g_scope == TICKED && !sel.empty()))) { Status(T(ads ? L"None of the chosen vehicles is for sale." : L"The ticked vehicles are for sale and are not touched. Change or remove their ads under \u00ABPut up for sale\u00BB.")); return false; }
+        if (fits(c) && (g_scope == ALL ? !c.service : sel.count(c.id) > 0)) g_queue.push_back(c.id);
+    if (g_queue.empty() && (ads || (g_scope == TICKED && !sel.empty()))) { Status(T(ads ? L"None of the chosen vehicles is for sale." : L"The ticked vehicles are for sale or waiting for it and are not touched. Change or remove their ads under \u00ABPut up for sale\u00BB.")); return false; }
     if (g_queue.empty()) { Status(T(g_scope == ALL ? L"No editable vehicle found." : L"Tick at least one vehicle on the left.")); return false; }
     if (g_scope == ALL) {
         std::deque<std::wstring> q = g_queue; g_queue.clear(); g_busy = true;
@@ -655,7 +718,8 @@ static bool Collect(std::function<std::wstring(size_t)> question, bool ads = fal
     return true;
 }
 static void Begin(int steps) {
-    g_total = (int)g_queue.size(); g_changed = g_skipped = g_failed = 0; g_valueChange = 0; g_result.clear(); g_scoreIds.clear(); g_photos.clear();
+    g_total = (int)g_queue.size(); g_changed = g_skipped = g_failed = g_queued = 0; g_valueChange = 0; g_photos.clear();
+    if (!g_saleAuto) { g_result.clear(); g_scoreIds.clear(); }   // the queue leaves the results of the last job in the table
     SendMessageW(hBar, PBM_SETRANGE32, 0, steps); SendMessageW(hBar, PBM_SETPOS, 0, 0);
     Busy(true); HoldVehicles(); KillTimer(g_wnd, TM_AFTER); SetTimer(g_wnd, TM_STEP, 50, nullptr);
 }
@@ -699,9 +763,18 @@ static void StartSale(int mode) {
     if (!Collect([&](size_t n) { return T(mode == SALE_NEW ? L"Put {0} vehicles up for sale?" : mode == SALE_EDIT ? L"Change the ads of {0} vehicles?" : L"Take {0} vehicles off sale?", {std::to_wstring(n)}); }, mode != SALE_NEW)) return;
     g_saleMode = mode;
     g_saleOpt.range = range; g_saleOpt.fixed = IsOn(hFixed); g_saleOpt.leasing = IsOn(hLeasing); g_saleOpt.online = IsOn(hOnline); g_saleOpt.warranty = IsOn(hWarranty);
+    g_salePark = IsOn(hSalePark); g_salePhotos = IsOn(hSalePhotos); g_saleAuto = false;
     g_zone = g_color = -1; g_photo = g_repair = g_shooting = g_saleStop = g_areaReady = false; g_sale = true; g_saleId.clear();
     Log("Sale: %d vehicles, mode %d, range %d", (int)g_queue.size(), mode, range);
     Begin((int)g_queue.size());
+}
+static std::wstring g_autoText;                               // result of the job for one vehicle from the queue
+static void StartQueued(const std::wstring& id) {
+    Waiting* w = FindWaiting(id); if (g_busy || !w) return;
+    g_saleMode = SALE_NEW; g_saleOpt = w->opt; g_salePark = true; g_salePhotos = w->photos; g_queue = {id}; g_autoText.clear();
+    g_zone = g_color = -1; g_photo = g_repair = g_shooting = g_saleStop = g_areaReady = false; g_sale = g_saleAuto = true; g_saleId.clear();
+    Log("Sale queue: %d waiting", (int)g_places.size());
+    Begin(1);
 }
 // Fills the options with those of one existing ad, like "edit" on the computer
 static void SaveSettings();
@@ -729,28 +802,34 @@ static std::wstring FirstProblem(const wchar_t* prefix) {
 static void Finish(const wchar_t* head) {
     if (g_spawn == 2 && !g_spawnId.empty()) { Status(T(L"The vehicle is already there. It is only being finished \u2026")); return; }
     if (g_shooting) { g_saleStop = true; g_queue.clear(); g_photos.clear(); Status(T(L"Cancelled. The current pictures are finished first \u2026")); return; }
-    g_resultAt = GetTickCount() | 1;
+    if (!g_saleAuto) g_resultAt = GetTickCount() | 1;
+    g_queueAt = GetTickCount();                               // time for everything else before the queue goes on
     if (g_zone >= 0 || g_sale || g_spawn) RunOnMain([] { game::ReleaseAreaLater(); }, 2000);
     KillTimer(g_wnd, TM_STEP); g_queue.clear(); Busy(false);
     ReleaseAll(); Refresh(true);
     std::wstring shots = g_photo ? L" " + T(L"Photos: {0} vehicles, {1} not.", {std::to_wstring(g_shots), std::to_wstring(g_noShots)}) + (g_noShots ? FirstProblem(L"no photos: ") : L"") : L"";
     bool repaired = g_repair; g_photo = false; g_photos.clear();
     if (g_spawn) { g_spawn = 0; Status(T(head)); SetTimer(g_wnd, TM_AFTER, 7000, nullptr); return; }
+    if (g_saleAuto) {
+        if (!g_saleId.empty() && !g_paused) { g_autoText = T(L"{0} stays in the sale queue: ", {NameById(g_saleId)}) + T(head); Postpone(g_saleId, T(head)); }
+        g_sale = g_saleAuto = false; g_saleId.clear(); Report(g_paused ? T(L"The sale queue is paused.") : g_autoText);
+        SetTimer(g_wnd, TM_AFTER, 3000, nullptr); return;
+    }
     if (g_sale) {
         g_sale = false; g_saleId.clear();
-        Status(T(g_saleMode == SALE_NEW ? L"{0}: {1} vehicles put up for sale, {2} not." : g_saleMode == SALE_EDIT ? L"{0}: {1} ads changed, {2} not." : L"{0}: {1} vehicles taken off sale, {2} not.", {T(head), std::to_wstring(g_changed), std::to_wstring(g_failed)}) + FirstProblem(g_saleMode == SALE_NEW ? L"not for sale: " : L"failed: "));
+        Report(T(g_saleMode == SALE_NEW ? L"{0}: {1} vehicles put up for sale, {2} not." : g_saleMode == SALE_EDIT ? L"{0}: {1} ads changed, {2} not." : L"{0}: {1} vehicles taken off sale, {2} not.", {T(head), std::to_wstring(g_changed), std::to_wstring(g_failed)}) + (g_queued ? L" " + T(L"Waiting for a free space: {0}.", {std::to_wstring(g_queued)}) : L"") + FirstProblem(g_saleMode == SALE_NEW ? L"not for sale: " : L"failed: "));
         SetTimer(g_wnd, TM_AFTER, 3000, nullptr); return;
     }
     if (g_color >= 0) {
-        Status(T(L"{0}: {1} vehicles painted {2}, {3} already had this color, {4} not possible.", {T(head), std::to_wstring(g_changed), T(game::COLORS[g_color].name), std::to_wstring(g_skipped), std::to_wstring(g_failed)}) + FirstProblem(L"not painted: "));
+        Report(T(L"{0}: {1} vehicles painted {2}, {3} already had this color, {4} not possible.", {T(head), std::to_wstring(g_changed), T(game::COLORS[g_color].name), std::to_wstring(g_skipped), std::to_wstring(g_failed)}) + FirstProblem(L"not painted: "));
         g_color = -1; SetTimer(g_wnd, TM_AFTER, 3000, nullptr); return;
     }
-    if (g_zone < 0 && !repaired) { Status(T(head) + L"." + shots); SetTimer(g_wnd, TM_AFTER, 3000, nullptr); return; }
+    if (g_zone < 0 && !repaired) { Report(T(head) + L"." + shots); SetTimer(g_wnd, TM_AFTER, 3000, nullptr); return; }
     if (g_zone >= 0) {
-        Status(T(L"{0}: {1} vehicles teleported, {2} not moved.", {T(head), std::to_wstring(g_changed), std::to_wstring(g_failed + g_skipped)}) + FirstProblem(L"not moved: "));
+        Report(T(L"{0}: {1} vehicles teleported, {2} not moved.", {T(head), std::to_wstring(g_changed), std::to_wstring(g_failed + g_skipped)}) + FirstProblem(L"not moved: "));
         g_zone = -1; SetTimer(g_wnd, TM_AFTER, 3000, nullptr); return;
     }
-    Status(T(L"{0}: {1} edited, {2} unchanged or locked, {3} with errors. Value change: {4}.",
+    Report(T(L"{0}: {1} edited, {2} unchanged or locked, {3} with errors. Value change: {4}.",
              {T(head), std::to_wstring(g_changed), std::to_wstring(g_skipped), std::to_wstring(g_failed), Signed(g_valueChange)}) + (shots.empty() ? L" " + T(L"The game updates the paint after a few seconds.") : shots));
     SetTimer(g_wnd, TM_AFTER, 7000, nullptr);
 }
@@ -769,8 +848,18 @@ static void SaleStep() {
     const wchar_t* gone = L"Cancelled, the game is not responding";
     auto next = [](int ms) { SetTimer(g_wnd, TM_STEP, ms, nullptr); };
     auto done = [&](bool ok, const std::wstring& text) {
-        (ok ? g_changed : g_failed)++; if (!ok) g_result[g_saleId] = T(g_saleMode == SALE_NEW ? L"not for sale: " : L"failed: ") + text; else g_result.erase(g_saleId);
-        ReleaseVehicle(g_saleId, ok && g_saleMode == SALE_NEW); g_saleId.clear(); SendMessageW(hBar, PBM_SETPOS, g_changed + g_failed, 0); next(300);
+        (ok ? g_changed : g_failed)++;
+        if (g_saleAuto) {
+            g_autoText = ok ? T(L"Put up for sale from the queue: {0}.", {NameById(g_saleId)}) : T(L"{0} stays in the sale queue: ", {NameById(g_saleId)}) + text;
+            if (ok) Unqueue(g_saleId); else Postpone(g_saleId, text);
+        } else if (!ok) g_result[g_saleId] = T(g_saleMode == SALE_NEW ? L"not for sale: " : L"failed: ") + text; else g_result.erase(g_saleId);
+        ReleaseVehicle(g_saleId, ok && g_saleMode == SALE_NEW); g_saleId.clear(); SendMessageW(hBar, PBM_SETPOS, g_changed + g_failed + g_queued, 0); next(300);
+    };
+    auto park = [&](const game::Result& r) {                  // could not be parked: without a free space, it waits in the queue
+        std::wstring why = T(game::W(r.kind == game::Result::LOCKED ? game::LockText(r.lock) : r.err));
+        if (g_saleAuto || (r.err != "No free space in this area" && r.err != "The vehicle limit is reached")) { done(false, why); return; }
+        Enqueue(g_saleId, g_saleOpt, g_salePhotos); g_queued++; g_result.erase(g_saleId);
+        ReleaseVehicle(g_saleId, true); g_saleId.clear(); SendMessageW(hBar, PBM_SETPOS, g_changed + g_failed + g_queued, 0); next(50);
     };
     if (g_shooting) {
         game::PhotoState st = game::PHOTO_FAILED; std::string err;
@@ -786,6 +875,11 @@ static void SaleStep() {
         g_saleId = g_queue.front(); g_queue.pop_front(); g_saleShot = g_saleFirst = g_saleParked = false; g_saleSince = GetTickCount();
         Log("%s [%s]", game::A(NameById(g_saleId)).c_str(), game::A(g_saleId).c_str());
         Status(T(L"Working on {0} ({1} of {2}) \u2026", {NameById(g_saleId), std::to_wstring(g_total - g_queue.size()), std::to_wstring(g_total)}));
+        if (Waiting* w = g_saleMode == SALE_NEW ? nullptr : FindWaiting(g_saleId)) {   // has no ad yet: change or remove its place in the queue
+            if (g_saleMode == SALE_REMOVE) Unqueue(g_saleId);
+            else { game::SaleOptions o = g_saleOpt; if (o.range == game::PRICE_KEEP) { o.range = w->opt.range; o.own = w->opt.own; } Enqueue(g_saleId, o, g_salePhotos); w->retry = 0; }
+            done(true, L""); return;
+        }
     }
     std::wstring id = g_saleId; game::Result r; game::SaleNeed need = game::SALE_OK; double price = 0; std::string err;
     if (!RunOnMain([&] { r = g_saleMode == SALE_REMOVE ? game::TakeOffSale(id, need) : game::PutUpForSale(id, g_saleOpt, g_saleMode == SALE_EDIT, need, price); })) { g_failed++; Finish(gone); return; }
@@ -804,7 +898,7 @@ static void SaleStep() {
             if (GetTickCount() - g_saleSince < 12000) next(500); else done(false, T(L"The game does not accept the parking position"));
             return;
         }
-        if (!IsOn(hSalePark)) { done(false, why); return; }
+        if (!g_salePark) { done(false, why); return; }
         if (!g_areaReady) {
             game::AreaState st = game::AREA_FAILED;
             if (!RunOnMain([&] { st = game::PrepareArea(game::ZONE_FRONT, err); })) { g_failed++; Finish(gone); return; }
@@ -812,16 +906,16 @@ static void SaleStep() {
             if (st == game::AREA_FAILED) { done(false, T(game::W(err))); return; }
             g_areaReady = true;
         }
-        if (IsOn(hSalePhotos) && !g_saleShot) {               // if this is not possible from here, the photos are taken after parking
+        if (g_salePhotos && !g_saleShot) {               // if this is not possible from here, the photos are taken after parking
             bool begun = false;
             if (!RunOnMain([&] { begun = game::PhotosFirst(id, game::ZONE_FRONT) && game::PhotoBegin(id).kind == game::Result::DONE; })) { g_failed++; Finish(gone); return; }
             if (begun) { g_saleShot = g_saleFirst = g_shooting = true; Status(T(L"Photographing {0} \u2026", {NameById(id)})); next(100); return; }
         }
         if (!RunOnMain([&] { r = game::Teleport(id, game::ZONE_FRONT); })) { g_failed++; Finish(gone); return; }
-        if (r.kind != game::Result::DONE) { done(false, T(game::W(r.kind == game::Result::LOCKED ? game::LockText(r.lock) : r.err))); return; }
+        if (r.kind != game::Result::DONE) { park(r); return; }
         g_saleParked = true; g_saleSince = GetTickCount(); next(1500); return;
     }
-    if (need == game::SALE_PHOTOS && IsOn(hSalePhotos) && !g_saleShot) {
+    if (need == game::SALE_PHOTOS && g_salePhotos && !g_saleShot) {
         g_saleShot = true; Status(T(L"Photographing {0} \u2026", {NameById(id)}));
         if (!RunOnMain([&] { r = game::PhotoBegin(id); })) { g_failed++; Finish(gone); return; }
         if (r.kind != game::Result::DONE) { done(false, T(game::W(r.kind == game::Result::LOCKED ? game::LockText(r.lock) : r.err))); return; }
@@ -831,7 +925,7 @@ static void SaleStep() {
 }
 static void SpawnStep() {
     std::wstring name = std::wstring(game::MODELS[g_spawnModel].brand) + L" " + game::MODELS[g_spawnModel].name; std::string err;
-    auto done = [](const std::wstring& text) { g_spawnId.clear(); Finish(L"Finished"); Status(text); };
+    auto done = [](const std::wstring& text) { g_spawnId.clear(); Finish(L"Finished"); Report(text); };
     auto failed = [&](const std::string& e) { done(T(L"{0} was not created: ", {name}) + T(game::W(e))); };
     if (g_spawn == 1 && !g_areaReady) {
         game::AreaState st = game::AREA_FAILED; int zone = g_spawnZone;
@@ -853,11 +947,12 @@ static void SpawnStep() {
     if (ok) done(T(L"{0} is ready: {1}.", {name, ZoneName(g_spawnZone)}));
     else done(T(L"{0} was created, but not finished: ", {name}) + T(game::W(r.kind == game::Result::LOCKED ? game::LockText(r.lock) : r.err)));
 }
+static std::wstring g_shot;                                   // vehicle being photographed
 static void Step() {
     KillTimer(g_wnd, TM_STEP);
     if (g_spawn) { SpawnStep(); return; }
     if (g_sale) { SaleStep(); return; }
-    static std::wstring shot;                                 // vehicle being photographed
+    std::wstring& shot = g_shot;
     auto photoResult = [&](bool ok, const std::wstring& why) {
         (ok ? g_shots : g_noShots)++; g_shooting = false;
         std::wstring& text = g_result[shot]; text += (text.empty() ? L"" : L", ") + (ok ? T(L"photographed") : T(L"no photos: ") + why);
@@ -962,16 +1057,16 @@ static int SellMinimum() { wchar_t t[8] = L""; GetWindowTextW(hSellMin, t, 8); i
 static void ShowSales(const game::PollOut& r) {
     for (auto& s : r.sales) {
         std::wstring percent = s.value > 0 ? std::to_wstring((int)std::floor(100 * s.price / s.value + 0.5)) : L"?";
-        Status(T(s.sold ? s.online ? L"Sold online: {0} for {1} $ ({2} % of the value)." : L"Sold on site: {0} for {1} $ ({2} % of the value)." : L"Customer turned down: {1} $ for {0} ({2} % of the value).", {s.name, Num(s.price), percent}));
+        Report(T(s.sold ? s.online ? L"Sold online: {0} for {1} $ ({2} % of the value)." : L"Sold on site: {0} for {1} $ ({2} % of the value)." : L"Customer turned down: {1} $ for {0} ({2} % of the value).", {s.name, Num(s.price), percent}));
     }
     if (r.truck.full) Status(T(L"The storage is full. The rest stays on the delivery truck."));
-    else if (r.truck.stored) Status(T(L"Delivery stored: {0} items.", {std::to_wstring(r.truck.stored)}));
-    if (r.truck.sold) Status(T(L"{0} damaged parts loaded for sale.", {std::to_wstring(r.truck.sold)}));
+    else if (r.truck.stored) Report(T(L"Delivery stored: {0} items.", {std::to_wstring(r.truck.stored)}));
+    if (r.truck.sold) Report(T(L"{0} damaged parts loaded for sale.", {std::to_wstring(r.truck.sold)}));
 }
 static void ShowSafes(const game::SafeOut& s) {
     static bool full;                                         // tell it only once
-    if (s.taken) { Status(T(L"Safe taken into the inventory: {0}.", {s.from})); Refresh(true); }
-    if (s.full && !full) Status(T(L"Not enough space for the safe from {0}: 8 slots of the inventory stay free, because the game needs them to open a safe.", {s.from}));
+    if (s.taken) { Report(T(L"Safe taken into the inventory: {0}.", {s.from})); Refresh(true); }
+    if (s.full && !full) Report(T(L"Not enough space for the safe from {0}: 8 slots of the inventory stay free, because the game needs them to open a safe.", {s.from}));
     if (s.full || s.taken) full = s.full;
 }
 // Changing the items in the inventory and in the storage; the list itself is further up.
@@ -1082,6 +1177,11 @@ static LRESULT DrawItemCell(NMLVCUSTOMDRAW* d) {              // the cells that 
     HGDIOBJ of = SelectObject(dc, g_font); SetBkMode(dc, TRANSPARENT); SetTextColor(dc, col == COL_DELETE ? RGB(180, 40, 40) : C_TEXT); DrawTextW(dc, t.c_str(), -1, &c, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX); SelectObject(dc, of);
     return CDRF_SKIPDEFAULT;
 }
+static void ActWidths(int w, int log) {
+    int rest = w - GetSystemMetrics(SM_CXVSCROLL) - S(4), a = rest * 32 / 100, b = rest * 25 / 100; int to[3] = {a, b, rest - a - b};
+    for (int i = 0; i < 3; i++) if (ListView_GetColumnWidth(hActs, i) != to[i]) ListView_SetColumnWidth(hActs, i, to[i]);
+    int t = std::max(S(100), log - S(58) - GetSystemMetrics(SM_CXVSCROLL) - S(4)); if (ListView_GetColumnWidth(hLog, 1) != t) ListView_SetColumnWidth(hLog, 1, t);
+}
 static void ItemWidths(int w) {                               // the name gets the remaining width
     const int fixed[ITEM_COLUMNS] = {0, 170, 110, 110, 100, 110}; int rest = w - GetSystemMetrics(SM_CXVSCROLL) - S(4);
     for (int i = 1; i < ITEM_COLUMNS; i++) { rest -= S(fixed[i]); if (ListView_GetColumnWidth(hItems, i) != S(fixed[i])) ListView_SetColumnWidth(hItems, i, S(fixed[i])); }
@@ -1106,6 +1206,8 @@ static void Poll() {
     bool typing = GetFocus() == hSellMin;   // no sales while the limit is being typed
     in.sell.onsite = IsOn(hSellSite) && !typing; in.sell.online = IsOn(hSellOnline) && !typing; in.sell.haggling = Haggling(); in.sell.minimum = g_sellMin; in.sell.locked = g_own;
     in.show.on = IsOn(hShow); in.show.order = std::max(0, (int)SendMessageW(hShowBy, CB_GETCURSEL, 0, 0)); in.show.color = (int)SendMessageW(hShowColor, CB_GETCURSEL, 0, 0) - 1; in.show.model = g_showModel; in.show.locked = g_own;
+    in.track = !g_places.empty() && IsIconic(g_wnd);
+    if (!g_places.empty() && now - g_queueAt > 2000) for (auto& x : g_waiting) in.waiting.push_back({x.id, !g_paused && !g_own.count(x.id) && (!x.retry || (int)(now - x.retry) >= 0)});
     in.live = !IsIconic(g_wnd) && now - g_live > 2000;
     if (g_open[6] && !IsIconic(g_wnd) && now - g_itemsAt > 3000) { in.items = Where(); in.catalog = g_catalog.empty(); }
     game::PollOut r;
@@ -1115,9 +1217,9 @@ static void Poll() {
     g_deals = r.deals; ShowDeals();
     if (!r.sales.empty()) Refresh(true);
     ShowSales(r); ShowSafes(r.safe);
-    if (!r.shown.empty()) { Status(T(L"Moved into the showroom: {0}.", {r.shown})); Refresh(true); }
+    if (!r.shown.empty()) { Report(T(L"Moved into the showroom: {0}.", {r.shown})); Refresh(true); }
     if (in.items >= 0) { g_itemsAt = GetTickCount(); if (in.items == Where()) { g_items = r.items; FillItems(); } if (!r.catalog.empty()) { g_catalog = r.catalog; FillNewItems(); } }
-    if (r.talk.accepted) Status(T(L"Negotiation: {0} is accepted.", {Num(r.talk.price)}));
+    if (r.talk.accepted) Report(T(L"Negotiation: {0} is accepted.", {Num(r.talk.price)}));
     if (r.fresh) { g_live = GetTickCount(); LiveUpdate(r.snap); }
     bool sitting = !r.current.empty();
     if (sitting && r.current != g_lastId) {
@@ -1136,11 +1238,87 @@ static void Poll() {
         Log("after garage [%s]", game::A(id).c_str());
         if (RunOnMain([&] { res = game::Improve(id, o); }) && res.kind != game::Result::LOCKED) {
             SetPending(id, 0); g_result[id] = ResultText(res); Refresh(true);
-            if (res.kind == game::Result::DONE) Status(T(L"Finished after leaving the garage: ") + NameById(id));
+            if (res.kind == game::Result::DONE) Report(T(L"Finished after leaving the garage: ") + NameById(id));
             SetTimer(g_wnd, TM_AFTER, 7000, nullptr);
         }
         break;                                                // one vehicle per check; g_pending may have changed
     }
+    if (!r.queue.checked) return;
+    g_queueAt = now; g_frontLoaded = r.queue.loaded;
+    for (auto& id : r.queue.posted) Unqueue(id);              // the player has posted the ad
+    if (!r.queue.next.empty() && !GetCapture() && !hCell && !g_closing && IsWindowEnabled(g_wnd)) StartQueued(r.queue.next);   // not while a list, a menu or a question is open
+}
+
+// ---------------------------------------------------------------- Activity: what the trainer is doing, what comes next and what it waits for
+enum { ACT_NOW, ACT_NEXT, ACT_WAITING, ACT_READY };
+struct Act { int kind; std::wstring id, task, car, state; };
+static std::vector<Act> g_acts;
+static std::wstring JobName() {
+    if (g_spawn) return T(L"Spawn a vehicle");
+    if (g_sale) return T(g_saleAuto ? L"Sale queue" : g_saleMode == SALE_NEW ? L"Put up for sale" : g_saleMode == SALE_EDIT ? L"Change ad" : L"Take off sale");
+    if (g_zone >= 0) return T(L"Teleport");
+    if (g_color >= 0) return T(L"Change color");
+    return T(g_repair ? L"Care and repair" : L"Take photos");
+}
+static std::vector<Act> Activities() {
+    std::vector<Act> r; const std::wstring job = g_busy ? JobName() : L"";
+    if (g_busy && g_spawn) r.push_back({ACT_NOW, L"", job, std::wstring(game::MODELS[g_spawnModel].brand) + L" " + game::MODELS[g_spawnModel].name, T(L"in progress")});
+    else if (g_busy) {
+        std::wstring now = g_sale ? g_saleId : g_shooting ? g_shot : L"";
+        auto add = [&](const std::wstring& id, const wchar_t* state) { r.push_back({r.empty() ? ACT_NOW : ACT_NEXT, id, job, NameById(id), T(r.empty() ? g_shooting ? L"photos are being taken" : L"in progress" : state)}); };
+        if (!now.empty()) add(now, L"");
+        for (auto& id : g_queue) add(id, L"comes next");
+        for (auto& p : g_photos) add(p.first, L"photos follow");
+    }
+    std::vector<std::pair<int, const Waiting*>> queue; for (auto& w : g_waiting) if (auto p = g_places.find(w.id); p != g_places.end() && !g_job.count(w.id)) queue.push_back({p->second, &w});
+    for (auto& [n, w] : queue) {
+        game::Lock lock = game::L_WAITING; for (auto& c : g_snap.cars) if (c.id == w->id) lock = c.lock;
+        int left = w->retry ? (int)(w->retry - GetTickCount()) : 0;
+        r.push_back({ACT_WAITING, w->id, T(L"Sale queue") + L" " + std::to_wstring(n), NameById(w->id), g_paused ? T(L"paused") : lock != game::L_WAITING ? T(game::W(game::LockText(lock)))
+                     : left > 0 ? w->why + L" \u2013 " + T(L"next attempt in {0} min", {std::to_wstring((left + 59999) / 60000)}) : T(g_frontLoaded ? L"waiting for a free space" : L"waiting until you are closer to the front parking")});
+    }
+    int stored = 0; std::wstring name; for (auto& c : g_snap.cars) if (c.garage && g_pending.count(c.id)) { stored++; name = c.name; }
+    if (stored) r.push_back({ACT_READY, L"", T(L"Check the paint after the garage"), stored == 1 ? name : T(L"{0} repaired vehicles", {std::to_wstring(stored)}), T(L"waiting until they are driven out")});
+    const struct { HWND h; const wchar_t *task, *state; } extras[] = {{hSellSite, L"Sell to customers on site automatically", L"waiting for customers"}, {hSellOnline, L"Sell to online customers automatically", L"waiting for customers"},
+        {hShow, L"Keep the showroom full", L"waiting for a free space"}, {hTrucks, L"Load and unload delivery trucks at once", L"waiting for a truck"}, {hSafes, L"Take safes from vehicles into the inventory", L"waiting for a safe"}};
+    for (auto& x : extras) if (IsOn(x.h)) r.push_back({ACT_READY, L"", T(x.task), L"", T(x.state)});
+    if (r.empty()) r.push_back({ACT_READY, L"", T(L"Nothing to do"), L"", L""});
+    return r;
+}
+static std::vector<std::wstring> ChosenWaiting() {
+    std::vector<std::wstring> r; for (int i = -1; (i = ListView_GetNextItem(hActs, i, LVNI_SELECTED)) >= 0 && i < (int)g_acts.size();) if (g_acts[i].kind == ACT_WAITING) r.push_back(g_acts[i].id);
+    return r;
+}
+static void ShowActButtons() {
+    auto enable = [](int id, bool on) { HWND h = GetDlgItem(g_content, id); if (!!IsWindowEnabled(h) != on) EnableWindow(h, on); };
+    bool chosen = !ChosenWaiting().empty(); enable(ID_QDROP, chosen); enable(ID_QFIRST, chosen); enable(ID_QPAUSE, !g_places.empty());
+    std::wstring t = T(g_paused && !g_places.empty() ? L"Continue queue" : L"Pause queue"); wchar_t old[64] = L""; HWND h = GetDlgItem(g_content, ID_QPAUSE); GetWindowTextW(h, old, 64);
+    if (t != old) { SetWindowTextW(h, t.c_str()); InvalidateRect(h, nullptr, FALSE); }
+}
+static void ShowActivity() {
+    static bool inside; if (inside || !hActs) return;
+    std::vector<Act> now = Activities();
+    if (!std::equal(now.begin(), now.end(), g_acts.begin(), g_acts.end(), [](const Act& a, const Act& b) { return a.kind == b.kind && a.id == b.id && a.task == b.task && a.car == b.car && a.state == b.state; })) {
+        inside = true; std::vector<std::wstring> chosen = ChosenWaiting(); g_acts = now;
+        int have = ListView_GetItemCount(hActs), n = (int)now.size(); while (have > n) ListView_DeleteItem(hActs, --have);
+        for (int i = 0; i < n; i++) {
+            if (i >= have) { LVITEMW it{}; it.mask = LVIF_TEXT; it.iItem = i; it.pszText = (wchar_t*)L""; ListView_InsertItem(hActs, &it); }
+            SetCell(hActs, i, 0, now[i].task); SetCell(hActs, i, 1, now[i].car); SetCell(hActs, i, 2, now[i].state);
+            bool on = now[i].kind == ACT_WAITING && std::find(chosen.begin(), chosen.end(), now[i].id) != chosen.end(); ListView_SetItemState(hActs, i, on ? LVIS_SELECTED : 0, LVIS_SELECTED);
+        }
+        InvalidateRect(hActs, nullptr, FALSE); InvalidateRect(hSec[7], nullptr, FALSE); inside = false;
+    }
+    ShowActButtons();
+}
+static void DropWaiting() {
+    std::vector<std::wstring> ids = ChosenWaiting(); if (ids.empty()) return;
+    std::wstring name = NameById(ids[0]); for (auto& id : ids) Unqueue(id);
+    Fill(Checked()); Status(ids.size() == 1 ? T(L"{0} is no longer in the sale queue.", {name}) : T(L"{0} vehicles removed from the sale queue.", {std::to_wstring(ids.size())}));
+}
+static void FirstWaiting() {
+    std::vector<std::wstring> ids = ChosenWaiting(); auto chosen = [&](const Waiting& w) { return std::find(ids.begin(), ids.end(), w.id) != ids.end(); };
+    for (auto& w : g_waiting) if (chosen(w)) w.retry = 0;
+    std::stable_partition(g_waiting.begin(), g_waiting.end(), chosen); QueueChanged(); Fill(Checked());
 }
 
 static void RunDiagnostics() {
@@ -1175,7 +1353,7 @@ static void Hide(HWND h) { if (g_dwp) g_dwp = DeferWindowPos(g_dwp, h, nullptr, 
 // The colors of the table and how to lock a vehicle, below the table. Items that do not fit go to the next line.
 static HWND hLegend;
 static int Legend(HDC dc, int w, bool draw) {                  // returns the height
-    static const struct { COLORREF color; const wchar_t* text; } items[] = {{C_TEXT, L"editable"}, {C_NEW, L"new vehicle"}, {C_SALE, L"for sale"}, {C_OWN, L"locked by you"}, {C_LOCKED, L"not editable right now"},
+    static const struct { COLORREF color; const wchar_t* text; } items[] = {{C_TEXT, L"editable"}, {C_NEW, L"new vehicle"}, {C_SALE, L"for sale"}, {C_WAIT, L"waiting for a sales space"}, {C_OWN, L"locked by you"}, {C_LOCKED, L"not editable right now"},
                                                                             {C_MUTED, L"Right-click a vehicle to lock or unlock it"}, {C_MUTED, L"Shift+click a title to sort by several columns"}};
     int x = 0, y = 0; HGDIOBJ of = SelectObject(dc, g_font); SetBkMode(dc, TRANSPARENT);
     for (auto& i : items) {
@@ -1268,6 +1446,14 @@ static int Arrange(int cw, int tableH, bool apply) {
         else for (HWND h : g_secCtl[k]) Hide(h);
         cards.push_back(c); y = c.r.bottom + S(12);
     };
+    section(7, [&](int b, Card&) {
+        bool wide = iw >= S(1180); int ry = b + S(14), w = wide ? iw * 62 / 100 : iw, h = S(190), log = wide ? iw - w - S(16) : iw;
+        Put(hActs, x0, ry, w, h); int by = ry + h + S(12), x = x0;
+        for (int k : {(int)ID_QDROP, (int)ID_QFIRST, (int)ID_QPAUSE}) { int bw = S(k == ID_QDROP ? 220 : 160); Put(GetDlgItem(g_content, k), x, by, bw, S(34)); x += bw + S(8); }
+        if (wide) Put(hLog, x0 + w + S(16), ry, log, h); else { Put(hLog, x0, by + S(46), iw, S(130)); by += S(142); }
+        if (apply) ActWidths(w, log);
+        return by + S(34) + S(18) - b;
+    });
     section(0, [&](int b, Card& c) {
         int ry = b + S(16);
         Put(hScopeLabel, x0, ry + S(8), S(120), S(20));
@@ -1461,8 +1647,13 @@ static LRESULT CALLBACK PanelProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
 }
 
 static std::wstring ScopeText(int i);
-static const wchar_t* const SECTIONS[7] = {L"Edit vehicles", L"Trading and balance", L"Contracts and offers", L"Player and extras", L"Put up for sale", L"Spawn a vehicle", L"Inventory and storage"};
+static const wchar_t* const SECTIONS[8] = {L"Edit vehicles", L"Trading and balance", L"Contracts and offers", L"Player and extras", L"Put up for sale", L"Spawn a vehicle", L"Inventory and storage", L"Activity and sale queue"};
 static std::wstring SectionSummary(int k) {
+    if (k == 7) {
+        std::wstring r; if (!g_acts.empty() && g_acts[0].kind == ACT_NOW) r = g_acts[0].task + L": " + g_acts[0].car;
+        if (!g_places.empty()) r += (r.empty() ? L"" : L" \u00B7 ") + T(L"{0} in the sale queue", {std::to_wstring(g_places.size())}) + (g_paused ? L" (" + T(L"paused") + L")" : L"");
+        return r;
+    }
     if (k == 0) { size_t n = Chosen().size(); return n ? T(L"{0} ticked", {std::to_wstring(n)}) : L""; }
     if (k == 1) {
         std::wstring r; int f = (int)SendMessageW(hTalk, CB_GETCURSEL, 0, 0);
@@ -1487,7 +1678,7 @@ static void DrawButton(DRAWITEMSTRUCT* d) {
     int id = (int)d->CtlID; HDC dc = d->hDC; RECT r = d->rcItem;
     bool down = d->itemState & ODS_SELECTED, off = d->itemState & ODS_DISABLED, hot = !off && g_hot == d->hwndItem;
     FillRect(dc, &r, g_onBg.count(d->hwndItem) ? g_bgBrush : g_cardBrush); SetBkMode(dc, TRANSPARENT);
-    if (id >= ID_SECTION && id < ID_SECTION + 7) {
+    if (id >= ID_SECTION && id < ID_SECTION + 8) {
         int k = id - ID_SECTION; RECT a = r;
         if (hot || down) {
             HBRUSH b = CreateSolidBrush(down ? C_DOWN : C_HOT); HGDIOBJ ob = SelectObject(dc, b), op = SelectObject(dc, GetStockObject(NULL_PEN));
@@ -1570,7 +1761,7 @@ static void CreateControls() {
     RECT hr; GetClientRect(head, &hr);
     hTick = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | BS_3STATE, S(6), std::max(0, (int)(hr.bottom - S(13)) / 2), S(13), S(13), head, (HMENU)(INT_PTR)ID_TICKALL, g_self, nullptr);
     pSetWindowSubclass(head, HeaderProc, 1, 0);
-    for (int k = 0; k < 7; k++) hSec[k] = Ctl(L"BUTTON", L"", BS_OWNERDRAW | WS_TABSTOP, ID_SECTION + k);
+    for (int k = 0; k < 8; k++) hSec[k] = Ctl(L"BUTTON", L"", BS_OWNERDRAW | WS_TABSTOP, ID_SECTION + k);
 
     // 0: edit vehicles
     hScopeLabel = TCtl(L"STATIC", L"Apply to:", SS_LEFT, 0, 0);
@@ -1685,6 +1876,12 @@ static void CreateControls() {
     hNewKind = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_NEWKIND, 6); hNewItem = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_NEWITEM, 6);
     hNewNum = edit(L"1", 0, ES_NUMBER | ES_CENTER, 3); hNewCond = edit(L"100", 0, ES_NUMBER | ES_CENTER, 3); Pill(L"Add", ID_ITEMADD, 6);
 
+    // 7: activity and sale queue (shown below the table)
+    hActs = Ctl(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SHOWSELALWAYS | LVS_NOSORTHEADER | WS_BORDER | WS_TABSTOP, ID_ACTS, 7); hLog = Ctl(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SINGLESEL | LVS_NOSORTHEADER | WS_BORDER | WS_TABSTOP, ID_LOG, 7);
+    for (HWND h : {hActs, hLog}) { if (pSetWindowTheme) pSetWindowTheme(h, L"Explorer", nullptr); ListView_SetExtendedListViewStyle(h, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_INFOTIP | LVS_EX_LABELTIP); }
+    for (int i = 0; i < 5; i++) { LVCOLUMNW c{}; c.mask = LVCF_WIDTH | LVCF_TEXT; c.pszText = (wchar_t*)L" "; c.cx = S(58); ListView_InsertColumn(i < 3 ? hActs : hLog, i < 3 ? i : i - 3, &c); }
+    Pill(L"Remove from the queue", ID_QDROP, 7); Pill(L"Put first", ID_QFIRST, 7); Pill(L"Pause queue", ID_QPAUSE, 7);
+
     // Status bar
     hStatus = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, 0, -1, 0, g_bar);
     hBar = Ctl(PROGRESS_CLASSW, L"", 0, 0, -1, 0, g_bar); ShowWindow(hBar, SW_HIDE);
@@ -1693,7 +1890,7 @@ static void CreateControls() {
     { std::wstring by = IniStr(L"SortBy") + L"|", down = IniStr(L"SortDown"); size_t a = 0, b;
       while ((b = by.find(L'|', a)) != by.npos) { for (int i = 0; i < COLUMNS; i++) if (by.substr(a, b - a) == TITLES[i]) g_sort.push_back({i, g_sort.size() < down.size() && down[g_sort.size()] == L'1'}); a = b + 1; } }
     g_scope = std::min(std::max(IniInt(L"Scope", 0), 0), 2);
-    for (int k = 0; k < 7; k++) g_open[k] = IniInt((L"Open" + std::to_wstring(k)).c_str(), k == 0 || k == 4) != 0;
+    for (int k = 0; k < 8; k++) g_open[k] = IniInt((L"Open" + std::to_wstring(k)).c_str(), k == 0 || k == 4 || k == 7) != 0;
     const struct { HWND h; const wchar_t* key; int def; } boxes[] = {{hWash, L"Wash", 1}, {hBody, L"Body", 1}, {hRepair, L"Repair", 1}, {hPlates, L"Plates", 1}, {hFuel, L"Fuel", 1}, {hPhoto, L"Photos", 0}, {hKm, L"Mileage", 0}, {hOdo, L"UnlimitedOdometer", 0}, {hEndless, L"EndlessFuel", 0}, {hSoap, L"StrongWash", 0}, {hAccel, L"InstantAcceleration", 0}, {hHold, L"HoldOffers", 0}, {hTablet, L"TabletApps", 1}, {hSafes, L"TakeSafes", 0}, {hPicks, L"KeepLockpicks", 0}, {hUnlock, L"InstantUnlock", 0}, {hTrucks, L"UnloadTrucks", 0}, {hShow, L"KeepShowroomFull", 0}, {hSellSite, L"SellOnSite", 0}, {hSellOnline, L"SellOnline", 0}, {hBuying, L"NegotiateBuying", 1}, {hSelling, L"NegotiateSelling", 1}, {hFixed, L"SaleFixed", 0}, {hLeasing, L"SaleLeasing", 0}, {hOnline, L"SaleOnline", 0}, {hWarranty, L"SaleWarranty", 0}, {hSalePark, L"SaleParking", 1}, {hSalePhotos, L"SalePhotos", 1}};
     for (auto& b : boxes) SendMessageW(b.h, BM_SETCHECK, IniInt(b.key, b.def) ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(hLang, CB_ADDSTRING, 0, (LPARAM)L"");
@@ -1714,6 +1911,7 @@ static void ResetAll() {
     for (int& t : g_times) t = 1;
     g_typed = 0;
     SendMessageW(hTalk, CB_SETCURSEL, 0, 0); IniSet(L"Negotiation", L"0"); SendMessageW(hParts, CB_SETCURSEL, 0, 0); IniSet(L"Parts", L"0");
+    if (!g_places.empty()) SetPaused(true);
     SaveSettings();
     bool ok = RunOnMain([] { game::ExtrasOff(); }); Log("All options reset%s", ok ? "" : " (game not responding)");
     Status(T(ok ? L"All options are off. The game runs as without the mod." : L"All options are off. The game is not responding right now and takes this over later."));
@@ -1759,6 +1957,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             if (!ids.empty()) RunOnMain([&] { for (auto& i : ids) game::ScoreCheck(i, false); });
             Refresh(true);
         }
+        if (wp != TM_APPS && !g_first) ShowActivity();
         return 0;
     case WM_NOTIFY: {
         NMHDR* n = (NMHDR*)lp;
@@ -1773,6 +1972,15 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             }
             if (st == (CDDS_ITEMPREPAINT | CDDS_SUBITEM) && (d->iSubItem == COL_CONDITION || d->iSubItem == COL_NUMBER || d->iSubItem == COL_DELETE)) return DrawItemCell(d);
             return CDRF_DODEFAULT;
+        }
+        if (n->hwndFrom == hActs) {
+            if (n->code == LVN_ITEMCHANGED) ShowActButtons();
+            if (n->code == LVN_KEYDOWN && ((NMLVKEYDOWN*)lp)->wVKey == VK_DELETE) { DropWaiting(); ShowActivity(); }
+            if (n->code == NM_CUSTOMDRAW) {
+                NMLVCUSTOMDRAW* d = (NMLVCUSTOMDRAW*)lp; if (d->nmcd.dwDrawStage == CDDS_PREPAINT) return CDRF_NOTIFYITEMDRAW;
+                if (d->nmcd.dwDrawStage == CDDS_ITEMPREPAINT) { size_t i = d->nmcd.dwItemSpec; int k = i < g_acts.size() ? g_acts[i].kind : (int)ACT_READY; d->clrText = k == ACT_NOW ? C_NEW : k == ACT_NEXT ? C_TEXT : k == ACT_WAITING ? C_WAIT : C_MUTED; }
+            }
+            return 0;
         }
         if (n->hwndFrom != hList) break;
         if (n->code == LVN_ITEMCHANGING) {                    // locked vehicles cannot be ticked
@@ -1791,7 +1999,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                 size_t i = d->nmcd.dwItemSpec; bool fresh = i < g_rows.size() && g_snap.cars[g_rows[i]].fresh;
                 int l = i < g_rows.size() ? g_snap.cars[g_rows[i]].lock : game::L_FREE;
                 bool job = i < g_rows.size() && g_job.count(g_snap.cars[g_rows[i]].id);
-                d->clrText = job ? C_LOCKED : l == game::L_FOR_SALE ? C_SALE : l == game::L_BY_USER ? C_OWN : l != game::L_FREE ? C_LOCKED : fresh ? C_NEW : C_TEXT;
+                d->clrText = job ? C_LOCKED : l == game::L_FOR_SALE ? C_SALE : l == game::L_WAITING ? C_WAIT : l == game::L_BY_USER ? C_OWN : l != game::L_FREE ? C_LOCKED : fresh ? C_NEW : C_TEXT;
                 d->clrTextBk = i % 2 ? C_ROW : C_CARD;
                 return CDRF_DODEFAULT;
             }
@@ -1837,7 +2045,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         case ID_NEWZONE: if (int i = (int)SendMessageW(hNewZone, CB_GETCURSEL, 0, 0); HIWORD(wp) == CBN_SELCHANGE && i >= 0 && i < (int)g_newZones.size()) IniSet(L"SpawnTarget", std::to_wstring(g_newZones[i])); break;
         case ID_PAINT: StartPaint(); break;
         case ID_SCOPE: case ID_SCOPE + 1: case ID_SCOPE + 2: g_scope = id - ID_SCOPE; IniSet(L"Scope", std::to_wstring(g_scope)); break;
-        case ID_SECTION: case ID_SECTION + 1: case ID_SECTION + 2: case ID_SECTION + 3: case ID_SECTION + 4: case ID_SECTION + 5: case ID_SECTION + 6: {
+        case ID_SECTION: case ID_SECTION + 1: case ID_SECTION + 2: case ID_SECTION + 3: case ID_SECTION + 4: case ID_SECTION + 5: case ID_SECTION + 6: case ID_SECTION + 7: {
             int k = id - ID_SECTION; CloseCell(false); g_open[k] = !g_open[k]; IniSet((L"Open" + std::to_wstring(k)).c_str(), std::to_wstring(g_open[k])); Layout(); break;
         }
         case ID_TICKALL: TickAll(SendMessageW(hTick, BM_GETCHECK, 0, 0) != BST_CHECKED); break;
@@ -1847,7 +2055,10 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         case ID_ZONE:
             if (HIWORD(wp) == CBN_SELCHANGE) { int i = (int)SendMessageW(hZone, CB_GETCURSEL, 0, 0); if (i >= 0 && i < (int)g_zones.size()) IniSet(L"TeleportTarget", std::to_wstring(g_zones[i])); }
             break;
-        case ID_CANCEL_JOB: Finish(L"Cancelled"); break;
+        case ID_CANCEL_JOB: if (g_saleAuto) SetPaused(true); Finish(L"Cancelled"); break;   // otherwise the queue would start again at once
+        case ID_QDROP: DropWaiting(); break;
+        case ID_QFIRST: FirstWaiting(); break;
+        case ID_QPAUSE: SetPaused(!g_paused); Status(T(g_paused ? L"The sale queue is paused." : L"The sale queue continues.")); break;
         case ID_CHECK: case ID_ODO: case ID_HOLD: case ID_AUTO: SaveSettings(); if (id == ID_AUTO) RedrawHeads(); break;
         case ID_SELLMIN: if (HIWORD(wp) == EN_CHANGE) g_typed = GetTickCount(); break;
         case ID_EXTRA: if (HIWORD(wp) == BN_CLICKED || HIWORD(wp) == CBN_SELCHANGE) SaveSettings(); break;
@@ -1877,7 +2088,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             }
             break;
         }
-        RedrawHeads();
+        RedrawHeads(); if (!g_first) ShowActivity();
         return 0;
     }
     // Closing the window ends the mod; the loader stays in the game, and starting CDSTrainer.exe again loads the mod anew.
@@ -1963,7 +2174,7 @@ extern "C" __declspec(dllexport) bool CoreStart(LoaderApi* api) {
     g_api = api; game::Log = Log;
     swprintf(g_logPath, MAX_PATH + 32, L"%lsCDSTrainer.log", api->dir);
     FindSettings(api->dir);
-    g_lastId = IniStr(L"LastVehicle"); LoadPending(); LoadOwn();
+    g_lastId = IniStr(L"LastVehicle"); LoadPending(); LoadOwn(); LoadQueue();
     Log("Mod %ls started", VERSION);
     HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     g_uiThread = CreateThread(nullptr, 0, UiThread, ready, 0, nullptr);
