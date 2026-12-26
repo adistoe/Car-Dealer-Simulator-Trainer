@@ -1,0 +1,123 @@
+//! Shows all texts in the chosen language.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use windows_sys::Win32::Graphics::Gdi::{RDW_FRAME, RDW_UPDATENOW};
+
+use super::items::KIND_NAMES;
+use super::{TITLE, Ui};
+use crate::app::{VERSION, run_on_main_within};
+use crate::game::vehicles::{COLOR_CHOICES, COLORS};
+use crate::game::world::game_language;
+use crate::lang::{self, LANGUAGES, t, tf};
+use crate::win::Combo;
+
+const PARTS: [&str; 4] = [
+    "Keep existing parts",
+    "Stock parts",
+    "Sport parts",
+    "Race parts",
+];
+const PRICES: [&str; 6] = [
+    "Blue range (great interest)",
+    "Green range (good interest)",
+    "Yellow range (moderate interest)",
+    "Red range (little interest)",
+    "Own price",
+    "Keep the price (when changing an ad)",
+];
+const SHOW_ORDERS: [&str; 6] = [
+    "Highest value",
+    "Lowest value",
+    "Highest price in the ad",
+    "Best condition",
+    "Newest model year",
+    "Lowest mileage",
+];
+const HAGGLING: [&str; 4] = [
+    "Get the best price",
+    "Accept the first offer",
+    "I negotiate myself",
+    "Enforce the ad price",
+];
+
+impl Ui {
+    fn language_code(&self, selected: usize) -> String {
+        if let Some(language) = selected
+            .checked_sub(1)
+            .and_then(|index| LANGUAGES.get(index))
+        {
+            return language.code.to_owned();
+        }
+        let timeout = Duration::from_millis(if self.is_ready() { 5000 } else { 500 });
+        match run_on_main_within(timeout, game_language).flatten() {
+            Some(code) => {
+                self.settings.set("GameLanguage", &code);
+                code
+            }
+            None => self.settings.text("GameLanguage"), // the last known one
+        }
+    }
+
+    /// Fills a list with translated entries.
+    fn translate_list(&self, combo: Combo, entries: &[&'static str], key: &str, default: usize) {
+        let entries: Vec<&str> = entries.iter().map(|entry| t(entry)).collect();
+        self.refill(combo, &entries, key, default);
+    }
+
+    fn translate_lists(&self) {
+        let controls = &self.controls;
+        let colors: Vec<&str> = COLORS[..COLOR_CHOICES]
+            .iter()
+            .map(|color| color.name)
+            .collect();
+        let any_color: Vec<&str> = std::iter::once("Any")
+            .chain(colors.iter().copied())
+            .collect();
+        self.translate_list(controls.edit.parts, &PARTS, "Parts", 0);
+        self.translate_list(controls.edit.color, &colors, "Color", 0);
+        self.translate_list(controls.spawn.color, &colors, "SpawnColor", 0);
+        self.translate_list(controls.ads.range, &PRICES, "SaleRange", 1);
+        self.translate_list(controls.show.order, &SHOW_ORDERS, "ShowroomOrder", 0);
+        self.translate_list(controls.show.color, &any_color, "ShowroomColor", 0);
+        self.translate_list(controls.trade.haggling, &HAGGLING, "SellHaggling", 0);
+        let ranges = ["1.5", "2", "3", "5", "10"].map(|range| tf("Range × {0}", &[&range]));
+        let mut talk = vec![t("As in game").to_owned()];
+        talk.extend(ranges);
+        talk.push(t("Every price is accepted").to_owned());
+        self.refill(controls.trade.talk, &talk, "Negotiation", 0);
+        let kind = controls.items.kind;
+        let selected = kind.selected().unwrap_or(0);
+        kind.fill(KIND_NAMES.map(t), selected);
+        self.fill_filters();
+        self.fill_show_models();
+    }
+
+    pub fn apply_language(&self) {
+        let controls = &self.controls;
+        let language = controls.title.language;
+        let selected = language.selected().unwrap_or(0);
+        lang::select(&self.language_code(selected));
+        self.main.set_text(&format!("{TITLE} ({VERSION})"));
+        for (control, text) in &controls.groups.translated {
+            control.set_text(t(text));
+        }
+        self.show_headers();
+        controls.list.table.redraw_all(RDW_FRAME | RDW_UPDATENOW);
+        self.translate_lists();
+        for search in [controls.list.search, controls.items.search] {
+            search.set_hint(t("Search …"));
+        }
+        self.show_item_headers();
+        self.fill_items();
+        self.fill_new_items();
+        let names = LANGUAGES.iter().map(|language| language.name);
+        language.fill(std::iter::once(t("As in game")).chain(names), selected);
+        self.show_sell_hint();
+        self.show_balance();
+        self.results.update(BTreeMap::clear);
+        self.arrange();
+        self.redraw_heads();
+    }
+}

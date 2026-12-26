@@ -1,0 +1,920 @@
+//! The controls of the window. The order of their creation decides where the Tab key goes next.
+
+use std::collections::BTreeSet;
+use std::ptr::null;
+
+use trainer_common::wide::wide;
+use windows_sys::Win32::Foundation::HINSTANCE;
+use windows_sys::Win32::System::SystemServices::{
+    SS_ENDELLIPSIS, SS_LEFT, SS_NOPREFIX, SS_OWNERDRAW, SS_RIGHT,
+};
+use windows_sys::Win32::UI::Controls::{
+    EM_SETLIMITTEXT, LVCFMT_CENTER, LVCFMT_LEFT, LVCFMT_RIGHT, LVS_EX_CHECKBOXES,
+    LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT, LVS_EX_HEADERDRAGDROP, LVS_EX_INFOTIP,
+    LVS_EX_LABELTIP, LVS_NOSORTHEADER, LVS_REPORT, LVS_SHOWSELALWAYS, LVS_SINGLESEL,
+    PROGRESS_CLASSW, WC_COMBOBOXW, WC_LISTVIEWW,
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    BS_3STATE, BS_AUTOCHECKBOX, BS_OWNERDRAW, CBS_DROPDOWNLIST, CreateWindowExW, ES_AUTOHSCROLL,
+    ES_CENTER, ES_NUMBER, ES_RIGHT, GWL_STYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_BORDER,
+    WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_CLIENTEDGE, WS_TABSTOP, WS_VISIBLE,
+    WS_VSCROLL,
+};
+use windows_sys::core::{PCWSTR, w};
+
+use super::drawing::{on_button, on_header};
+use super::items::{ItemColumn, on_items};
+use super::sections::Section;
+use super::table::{Column, on_vehicles, saved_widths};
+use super::theme::Theme;
+use super::trading::{DEAL_NAMES, TIMES};
+use crate::app::VERSION;
+use crate::game::contracts::Deal;
+use crate::settings::Settings;
+use crate::win::common_controls::{set_row_height, subclass, use_explorer_theme};
+use crate::win::{Combo, List, Window};
+
+/// The numbers of the controls that send commands.
+pub mod id {
+    use crate::game::contracts::Deal;
+
+    pub const NONE: u16 = 0;
+    pub const SPAWN: u16 = 60;
+    pub const BRAND: u16 = 61;
+    pub const MODEL: u16 = 62;
+    pub const NEW_COLOR: u16 = 63;
+    pub const NEW_PLACE: u16 = 64;
+    pub const VEHICLES: u16 = 100;
+    pub const DIAGNOSTICS: u16 = 101;
+    pub const RELOAD: u16 = 102;
+    pub const REPAIR: u16 = 103;
+    pub const TELEPORT: u16 = 104;
+    pub const PLACE: u16 = 105;
+    pub const PARTS: u16 = 106;
+    pub const CANCEL_JOB: u16 = 107;
+    pub const LANGUAGE: u16 = 108;
+    pub const HAGGLING: u16 = 109;
+    pub const TALK: u16 = 110;
+    pub const MONEY: u16 = 111;
+    pub const SET_MONEY: u16 = 112;
+    pub const COLOR: u16 = 113;
+    pub const PAINT: u16 = 114;
+    pub const TICK_ALL: u16 = 115;
+    pub const RESET: u16 = 116;
+    pub const SEARCH: u16 = 117;
+    pub const CLEAR: u16 = 118;
+    pub const SELL: u16 = 119;
+    /// A check box that is only stored
+    pub const OPTION: u16 = 120;
+    pub const RANGE: u16 = 121;
+    pub const EDIT_AD: u16 = 122;
+    pub const OFF_SALE: u16 = 123;
+    pub const LOAD_AD: u16 = 124;
+    pub const PRICE: u16 = 125;
+    pub const WORN: u16 = 126;
+    pub const LIMIT: u16 = 127;
+    pub const FILTER: u16 = 128;
+    pub const MINIMUM: u16 = 129;
+    pub const ITEMS: u16 = 130;
+    pub const ITEM_SEARCH: u16 = 131;
+    pub const NEW_KIND: u16 = 132;
+    pub const NEW_ITEM: u16 = 133;
+    pub const ADD_ITEM: u16 = 134;
+    pub const SHOW_ORDER: u16 = 135;
+    pub const SHOW_MODEL: u16 = 136;
+    pub const SHOW_COLOR: u16 = 137;
+    pub const ACTIVITY: u16 = 138;
+    pub const LOG: u16 = 139;
+    pub const QUEUE_DROP: u16 = 140;
+    pub const QUEUE_FIRST: u16 = 141;
+    pub const QUEUE_PAUSE: u16 = 142;
+
+    // The first of several controls of the same kind
+    pub const TIMES: u16 = 200;
+    /// Minus and plus of each number field
+    pub const TIMES_STEP: u16 = 210;
+    /// Less, more and new for each offer
+    pub const DEAL: u16 = 220;
+    pub const DEAL_END: u16 = DEAL + 3 * Deal::COUNT as u16;
+    pub const SCOPE: u16 = 240;
+    pub const SECTION: u16 = 250;
+    pub const STORE: u16 = 260;
+}
+
+/// Controls that are treated alike.
+#[derive(Default)]
+pub struct Groups {
+    /// The controls of each section, hidden while it is folded
+    pub sections: [Vec<Window>; Section::COUNT],
+    /// Texts and buttons on the window background
+    pub on_background: BTreeSet<Window>,
+    /// Texts in gray
+    pub muted: BTreeSet<Window>,
+    /// Their texts follow the selected language
+    pub translated: Vec<(Window, &'static str)>,
+}
+
+pub struct TitleBar {
+    pub title: Window,
+    pub version: Window,
+    pub language_label: Window,
+    pub language: Combo,
+    pub reset: Window,
+    pub diagnostics: Window,
+    pub reload: Window,
+}
+
+/// The vehicle table and the row above it.
+pub struct ListControls {
+    pub title: Window,
+    pub count: Window,
+    pub search: Window,
+    pub clear: Window,
+    pub filter: Combo,
+    pub worn: Window,
+    pub limit_label: Window,
+    pub limit_unit: Window,
+    /// The condition for "Tick unrepaired"
+    pub limit: Window,
+    pub table: List,
+    /// Colors of the table and how to lock a vehicle
+    pub legend: Window,
+    /// Free spaces; an area that is not loaded keeps its last known numbers in gray
+    pub spaces: Window,
+    /// The check box in the table header
+    pub tick_all: Window,
+}
+
+pub struct EditControls {
+    pub scope_label: Window,
+    pub scope: [Window; 3],
+    pub repair_title: Window,
+    pub teleport_title: Window,
+    pub paint_title: Window,
+    pub wash: Window,
+    pub repair: Window,
+    pub body: Window,
+    pub fuel: Window,
+    pub plates: Window,
+    pub mileage: Window,
+    pub parts_label: Window,
+    pub parts: Combo,
+    pub photos: Window,
+    pub repair_now: Window,
+    pub place_label: Window,
+    pub place: Combo,
+    pub teleport_now: Window,
+    pub color_label: Window,
+    pub color: Combo,
+    pub color_note: Window,
+    pub paint_now: Window,
+}
+
+pub struct TradeControls {
+    pub talk_label: Window,
+    /// The negotiation range
+    pub talk: Combo,
+    pub buying: Window,
+    pub selling: Window,
+    pub talk_hint: Window,
+    pub sell_on_site: Window,
+    pub sell_online: Window,
+    pub haggling_label: Window,
+    pub haggling: Combo,
+    pub minimum_label: Window,
+    pub minimum_unit: Window,
+    pub minimum: Window,
+    pub sell_hint: Window,
+    pub balance: Window,
+    /// The new balance
+    pub money: Window,
+    pub set_money: Window,
+}
+
+pub struct DealControls {
+    pub name: Window,
+    pub time: Window,
+    /// Less, more and new
+    pub buttons: [Window; 3],
+}
+
+/// The ad of a vehicle.
+pub struct AdControls {
+    pub hint: Window,
+    pub range_label: Window,
+    pub range: Combo,
+    pub fixed: Window,
+    pub leasing: Window,
+    pub online: Window,
+    pub warranty: Window,
+    pub park: Window,
+    pub photos: Window,
+}
+
+pub struct ShowroomControls {
+    pub keep_full: Window,
+    pub order_label: Window,
+    pub model_label: Window,
+    pub color_label: Window,
+    pub order: Combo,
+    pub model: Combo,
+    pub color: Combo,
+}
+
+pub struct SaleButtons {
+    pub price: Window,
+    pub sell: Window,
+    pub edit: Window,
+    pub remove: Window,
+    pub load: Window,
+}
+
+pub struct SpawnControls {
+    pub hint: Window,
+    pub brand_label: Window,
+    pub model_label: Window,
+    pub color_label: Window,
+    pub place_label: Window,
+    pub brand: Combo,
+    pub model: Combo,
+    pub color: Combo,
+    pub place: Combo,
+    pub spawn_now: Window,
+}
+
+/// A number field with minus and plus.
+pub struct TimesControls {
+    pub label: Window,
+    pub sign: Window,
+    pub minus: Window,
+    pub field: Window,
+    pub plus: Window,
+}
+
+pub struct ExtraControls {
+    pub hint: Window,
+    pub trucks: Window,
+    pub tablet: Window,
+    pub endless_fuel: Window,
+    pub strong_wash: Window,
+    pub full_speed: Window,
+    pub odometer: Window,
+    pub safes: Window,
+    pub lockpicks: Window,
+    pub unlock: Window,
+    /// In the order of `TIMES`
+    pub times: [TimesControls; TIMES.len()],
+}
+
+pub struct ItemControls {
+    /// Inventory and storage
+    pub stores: [Window; 2],
+    pub search: Window,
+    pub count: Window,
+    pub hint: Window,
+    pub table: List,
+    pub item_label: Window,
+    pub number_label: Window,
+    pub condition_label: Window,
+    pub condition_unit: Window,
+    pub kind: Combo,
+    pub item: Combo,
+    pub number: Window,
+    pub condition: Window,
+    pub add: Window,
+}
+
+pub struct ActivityControls {
+    pub table: List,
+    pub log: List,
+    pub drop: Window,
+    pub first: Window,
+    pub pause: Window,
+}
+
+pub struct StatusBar {
+    pub status: Window,
+    pub progress: Window,
+    pub cancel: Window,
+}
+
+pub struct Controls {
+    pub title: TitleBar,
+    pub list: ListControls,
+    /// The title rows of the sections
+    pub heads: [Window; Section::COUNT],
+    pub edit: EditControls,
+    pub trade: TradeControls,
+    pub deals: [DealControls; Deal::COUNT],
+    /// Open offers do not run out
+    pub hold: Window,
+    pub ads: AdControls,
+    pub show: ShowroomControls,
+    pub sale: SaleButtons,
+    pub spawn: SpawnControls,
+    pub extras: ExtraControls,
+    pub items: ItemControls,
+    pub activity: ActivityControls,
+    pub bar: StatusBar,
+    pub groups: Groups,
+}
+
+/// Creates a child window.
+#[expect(clippy::too_many_arguments, reason = "all of them are needed")]
+pub fn create_child(
+    class: PCWSTR,
+    text: &str,
+    style: u32,
+    ex_style: u32,
+    (x, y, width, height): (i32, i32, i32, i32),
+    parent: Window,
+    id: u16,
+    instance: HINSTANCE,
+) -> Window {
+    let text = wide(text);
+    let style = WS_CHILD | WS_VISIBLE | style;
+    let menu = usize::from(id) as *mut std::ffi::c_void;
+    // SAFETY: The texts are zero-terminated and the parent exists.
+    Window(unsafe {
+        CreateWindowExW(
+            ex_style,
+            class,
+            text.as_ptr(),
+            style,
+            x,
+            y,
+            width,
+            height,
+            parent.0,
+            menu,
+            instance,
+            null(),
+        )
+    })
+}
+
+/// Creates the controls. Their places come from the layout.
+struct Builder<'a> {
+    parent: Window,
+    instance: HINSTANCE,
+    theme: &'a Theme,
+    settings: &'a Settings,
+    /// The section that new controls belong to
+    section: Option<Section>,
+    groups: Groups,
+}
+
+impl Builder<'_> {
+    fn control(&mut self, class: PCWSTR, text: &str, style: u32, ex_style: u32, id: u16) -> Window {
+        let style = style | WS_CLIPSIBLINGS;
+        let place = (0, 0, 10, 10);
+        let control = create_child(
+            class,
+            text,
+            style,
+            ex_style,
+            place,
+            self.parent,
+            id,
+            self.instance,
+        );
+        control.set_font(self.theme.font.as_font());
+        if let Some(section) = self.section {
+            self.groups.sections[section as usize].push(control);
+        }
+        control
+    }
+
+    fn translated(&mut self, control: Window, text: &'static str) -> Window {
+        self.groups.translated.push((control, text));
+        control
+    }
+
+    fn muted(&mut self, control: Window) -> Window {
+        self.groups.muted.insert(control);
+        control
+    }
+
+    fn on_background(&mut self, control: Window) -> Window {
+        self.groups.on_background.insert(control);
+        control
+    }
+
+    /// A text that is not translated.
+    fn text(&mut self, text: &str, style: u32) -> Window {
+        self.control(w!("STATIC"), text, style | SS_NOPREFIX, 0, id::NONE)
+    }
+
+    fn label(&mut self, text: &'static str) -> Window {
+        self.styled_label(text, SS_LEFT)
+    }
+
+    fn styled_label(&mut self, text: &'static str, style: u32) -> Window {
+        let label = self.text("", style);
+        self.translated(label, text)
+    }
+
+    fn hint(&mut self, text: &'static str, style: u32) -> Window {
+        let label = self.styled_label(text, style);
+        self.muted(label)
+    }
+
+    fn heading(&mut self, text: &'static str) -> Window {
+        let label = self.label(text);
+        label.set_font(self.theme.bold.as_font());
+        label
+    }
+
+    fn check(&mut self, text: &'static str) -> Window {
+        let style = BS_AUTOCHECKBOX as u32 | WS_TABSTOP;
+        let check = self.control(w!("BUTTON"), "", style, 0, id::OPTION);
+        self.translated(check, text)
+    }
+
+    /// A button whose text is not translated.
+    fn plain_button(&mut self, text: &str, id: u16) -> Window {
+        let button = self.control(w!("BUTTON"), text, BS_OWNERDRAW as u32 | WS_TABSTOP, 0, id);
+        subclass(button, on_button);
+        button
+    }
+
+    fn button(&mut self, text: &'static str, id: u16) -> Window {
+        let button = self.plain_button("", id);
+        self.translated(button, text)
+    }
+
+    fn combo(&mut self, id: u16) -> Combo {
+        let style = CBS_DROPDOWNLIST as u32 | WS_VSCROLL | WS_TABSTOP;
+        Combo(self.control(WC_COMBOBOXW, "", style, 0, id))
+    }
+
+    fn edit(&mut self, text: &str, style: i32, id: u16, longest: usize) -> Window {
+        let style = style as u32 | WS_TABSTOP;
+        let edit = self.control(w!("EDIT"), text, style, WS_EX_CLIENTEDGE, id);
+        edit.send_number(EM_SETLIMITTEXT, longest, 0);
+        edit
+    }
+
+    fn table(&mut self, style: u32, ex_style: u32, id: u16) -> List {
+        let table = List(self.control(WC_LISTVIEWW, "", LVS_REPORT | WS_TABSTOP | style, 0, id));
+        use_explorer_theme(table);
+        table.set_extended_style(ex_style | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
+        table
+    }
+
+    fn title_bar(&mut self) -> TitleBar {
+        let title = self.text(super::TITLE, SS_LEFT);
+        title.set_font(self.theme.title.as_font());
+        self.on_background(title);
+        let version = self.text(VERSION, SS_LEFT);
+        self.on_background(version);
+        self.muted(version);
+        let language_label = self.styled_label("Language:", SS_RIGHT);
+        self.on_background(language_label);
+        let language = self.combo(id::LANGUAGE);
+        let mut button = |text, id| {
+            let button = self.button(text, id);
+            self.on_background(button)
+        };
+        TitleBar {
+            title,
+            version,
+            language_label,
+            language,
+            reset: button("Reset all", id::RESET),
+            diagnostics: button("Diagnostics", id::DIAGNOSTICS),
+            reload: button("Reload", id::RELOAD),
+        }
+    }
+
+    fn vehicle_table(&mut self) -> ListControls {
+        let title = self.label("Vehicles");
+        title.set_font(self.theme.section.as_font());
+        let count = self.text("", SS_ENDELLIPSIS);
+        self.muted(count);
+        let search = self.edit("", ES_AUTOHSCROLL, id::SEARCH, 60);
+        let clear = self.plain_button("×", id::CLEAR);
+        let filter = self.combo(id::FILTER);
+        let worn = self.button("Tick unrepaired", id::WORN);
+        let limit_label = self.styled_label("below", SS_RIGHT);
+        let limit_unit = self.text("%", SS_LEFT);
+        let limit = self
+            .settings
+            .int("ConditionLimit", 100)
+            .clamp(1, 100)
+            .to_string();
+        let limit = self.edit(&limit, ES_NUMBER | ES_CENTER, id::LIMIT, 3);
+        let style = LVS_SHOWSELALWAYS | LVS_SINGLESEL;
+        let ex_style = LVS_EX_CHECKBOXES | LVS_EX_HEADERDRAGDROP;
+        let table = self.table(style, ex_style, id::VEHICLES);
+        subclass(*table, on_vehicles);
+        let widths = saved_widths(self.settings, self.theme);
+        for (index, (column, width)) in Column::ALL.iter().zip(widths).enumerate() {
+            let is_usable = (20..2000).contains(&width);
+            let width = if is_usable {
+                width
+            } else {
+                self.theme.scale(column.width())
+            };
+            table.insert_column(index, width, LVCFMT_LEFT);
+        }
+        ListControls {
+            title,
+            count,
+            search,
+            clear,
+            filter,
+            worn,
+            limit_label,
+            limit_unit,
+            limit,
+            table,
+            legend: self.text("", SS_OWNERDRAW),
+            spaces: self.text("", SS_OWNERDRAW),
+            tick_all: self.tick_all(table),
+        }
+    }
+
+    /// The box in the header that ticks all vehicles. As a child of the header it scrolls along
+    /// with the table.
+    fn tick_all(&mut self, table: List) -> Window {
+        let header = table.header();
+        // SAFETY: The header exists.
+        unsafe {
+            let style = GetWindowLongPtrW(header.0, GWL_STYLE) | WS_CLIPCHILDREN as isize;
+            SetWindowLongPtrW(header.0, GWL_STYLE, style);
+        }
+        let size = self.theme.scale(13);
+        let top = ((header.client_rect().bottom - size) / 2).max(0);
+        let place = (self.theme.scale(6), top, size, size);
+        let style = BS_3STATE as u32;
+        let class = w!("BUTTON");
+        let tick_all = create_child(
+            class,
+            "",
+            style,
+            0,
+            place,
+            header,
+            id::TICK_ALL,
+            self.instance,
+        );
+        subclass(header, on_header);
+        tick_all
+    }
+
+    fn edit_controls(&mut self) -> EditControls {
+        self.section = Some(Section::Edit);
+        EditControls {
+            scope_label: self.label("Apply to:"),
+            scope: [0, 1, 2].map(|index| self.plain_button("", id::SCOPE + index)),
+            repair_title: self.heading("Care and repair"),
+            teleport_title: self.heading("Teleport"),
+            paint_title: self.heading("Change color"),
+            wash: self.check("Wash and polish"),
+            repair: self.check("Repair (parts, exhaust, fluids, tires)"),
+            body: self.check("Bodywork and rust"),
+            fuel: self.check("Fill the tank"),
+            plates: self.check("Replace license plates"),
+            mileage: self.check("Set mileage to 0"),
+            parts_label: self.label("Parts:"),
+            parts: self.combo(id::PARTS),
+            photos: self.check("Take photos"),
+            repair_now: self.button("Repair now", id::REPAIR),
+            place_label: self.hint("Destination:", SS_LEFT),
+            place: self.combo(id::PLACE),
+            teleport_now: self.button("Teleport now", id::TELEPORT),
+            color_label: self.hint("New color:", SS_LEFT),
+            color: self.combo(id::COLOR),
+            color_note: self.hint(
+                "Not for tuned vehicles. Special colors need a condition of 95 %.",
+                SS_LEFT,
+            ),
+            paint_now: self.button("Paint now", id::PAINT),
+        }
+    }
+
+    fn trade_controls(&mut self, minimum: i32) -> TradeControls {
+        self.section = Some(Section::Trade);
+        let amount = self.settings.text("Amount");
+        TradeControls {
+            talk_label: self.label("Negotiations:"),
+            talk: self.combo(id::TALK),
+            buying: self.check("Buying"),
+            selling: self.check("Selling"),
+            talk_hint: self.hint(
+                "Also applies online. The customer agrees within the chosen range.",
+                SS_ENDELLIPSIS,
+            ),
+            sell_on_site: self.check("Sell to customers on site automatically"),
+            sell_online: self.check("Sell to online customers automatically"),
+            haggling_label: self.label("Haggling:"),
+            haggling: self.combo(id::HAGGLING),
+            minimum_label: self.label("Sell from"),
+            minimum_unit: self.label("% of the value"),
+            minimum: self.edit(&minimum.to_string(), ES_NUMBER | ES_CENTER, id::MINIMUM, 3),
+            sell_hint: {
+                let hint = self.text("", SS_ENDELLIPSIS);
+                self.muted(hint)
+            },
+            balance: self.text("", SS_LEFT),
+            money: self.edit(&amount, ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL, id::MONEY, 9),
+            set_money: self.button("Set balance", id::SET_MONEY),
+        }
+    }
+
+    fn deal_controls(&mut self, index: usize) -> DealControls {
+        self.section = Some(Section::Deals);
+        let first = id::DEAL + 3 * index as u16;
+        DealControls {
+            name: self.label(DEAL_NAMES[index]),
+            time: self.text("–", SS_LEFT),
+            buttons: [
+                self.button("−1 day", first),
+                self.button("+1 day", first + 1),
+                self.button("New", first + 2),
+            ],
+        }
+    }
+
+    fn ad_controls(&mut self) -> AdControls {
+        self.section = Some(Section::Sale);
+        AdControls {
+            hint: self.hint(
+                "For the vehicles chosen under «Apply to», like the ad on the office computer. The price is the highest one within the color range.",
+                SS_LEFT,
+            ),
+            range_label: self.label("Price:"),
+            range: self.combo(id::RANGE),
+            fixed: self.check("Non-negotiable"),
+            leasing: self.check("Allow leasing (from level 12)"),
+            online: self.check("Available for online sale (from level 10)"),
+            warranty: self.check("Offer warranty (not for new vehicles)"),
+            park: self.check("Move to the front parking if needed"),
+            photos: self.check("Take photos if there are none"),
+        }
+    }
+
+    fn showroom_controls(&mut self) -> ShowroomControls {
+        self.section = Some(Section::Sale);
+        ShowroomControls {
+            keep_full: self.check("Keep the showroom full"),
+            order_label: self.label("Prefer:"),
+            model_label: self.label("Model:"),
+            color_label: self.label("Color:"),
+            order: self.combo(id::SHOW_ORDER),
+            model: self.combo(id::SHOW_MODEL),
+            color: self.combo(id::SHOW_COLOR),
+        }
+    }
+
+    fn sale_buttons(&mut self) -> SaleButtons {
+        self.section = Some(Section::Sale);
+        let price = self.settings.text("SalePrice");
+        SaleButtons {
+            price: self.edit(&price, ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL, id::PRICE, 9),
+            sell: self.button("Put up for sale", id::SELL),
+            edit: self.button("Change ad", id::EDIT_AD),
+            remove: self.button("Take off sale", id::OFF_SALE),
+            load: self.button("Load ad", id::LOAD_AD),
+        }
+    }
+
+    fn spawn_controls(&mut self) -> SpawnControls {
+        self.section = Some(Section::Spawn);
+        SpawnControls {
+            hint: self.hint(
+                "The new vehicle belongs to you: condition 100 %, full tank, 0 km. Free of charge; it counts towards the vehicle limit.",
+                SS_ENDELLIPSIS,
+            ),
+            brand_label: self.label("Brand:"),
+            model_label: self.label("Model:"),
+            color_label: self.label("Color:"),
+            place_label: self.label("Destination:"),
+            brand: self.combo(id::BRAND),
+            model: self.combo(id::MODEL),
+            color: self.combo(id::NEW_COLOR),
+            place: self.combo(id::NEW_PLACE),
+            spawn_now: self.button("Spawn now", id::SPAWN),
+        }
+    }
+
+    fn times_controls(&mut self, index: usize) -> TimesControls {
+        let (label, key) = TIMES[index];
+        let number = self.settings.int(key, 1).clamp(1, 99).to_string();
+        let index = index as u16;
+        let label = self.label(label);
+        let sign = self.text("×", SS_LEFT);
+        TimesControls {
+            label,
+            sign: self.muted(sign),
+            minus: self.plain_button("−", id::TIMES_STEP + 2 * index),
+            field: self.edit(&number, ES_NUMBER | ES_CENTER, id::TIMES + index, 2),
+            plus: self.plain_button("+", id::TIMES_STEP + 2 * index + 1),
+        }
+    }
+
+    fn extra_controls(&mut self) -> ExtraControls {
+        self.section = Some(Section::Extras);
+        ExtraControls {
+            hint: self.hint(
+                "If another mod has the same option, switch it off there.",
+                SS_LEFT,
+            ),
+            trucks: self.check("Load and unload delivery trucks at once"),
+            tablet: self.check("Computer and tablet both have all apps"),
+            endless_fuel: self.check("Endless fuel (vehicle you are driving)"),
+            strong_wash: self.check("Stronger washing, waxing and polishing"),
+            full_speed: self.check("Full speed at once (on foot)"),
+            odometer: self.check("Unlimited odometer rollback (needle stays at zero)"),
+            safes: self.check("Take safes from vehicles into the inventory"),
+            lockpicks: self.check("Lockpicks do not break"),
+            unlock: self.check("Pick locks at once (safes and vehicles)"),
+            times: std::array::from_fn(|index| self.times_controls(index)),
+        }
+    }
+
+    fn item_controls(&mut self) -> ItemControls {
+        self.section = Some(Section::Items);
+        let stores = [
+            self.button("Inventory", id::STORE),
+            self.button("Storage", id::STORE + 1),
+        ];
+        let search = self.edit("", ES_AUTOHSCROLL, id::ITEM_SEARCH, 60);
+        let count = self.text("", SS_ENDELLIPSIS);
+        self.muted(count);
+        let hint = self.hint(
+            "Click a condition or a number in the table to change it. Several rows: select them with Ctrl or Shift, then change one of them.",
+            SS_ENDELLIPSIS,
+        );
+        let table = self.table(
+            LVS_SHOWSELALWAYS | WS_BORDER | WS_CLIPCHILDREN,
+            0,
+            id::ITEMS,
+        );
+        subclass(*table, on_items);
+        set_row_height(table, self.theme.scale(28));
+        for (index, column) in ItemColumn::ALL.iter().enumerate() {
+            let format = match column {
+                ItemColumn::Name | ItemColumn::Kind => LVCFMT_LEFT,
+                ItemColumn::Price => LVCFMT_RIGHT,
+                _ => LVCFMT_CENTER,
+            };
+            table.insert_column(index, self.theme.scale(100), format);
+        }
+        let style = ES_NUMBER | ES_CENTER | ES_AUTOHSCROLL;
+        ItemControls {
+            stores,
+            search,
+            count,
+            hint,
+            table,
+            item_label: self.label("New item:"),
+            number_label: self.label("Number:"),
+            condition_label: self.label("Condition:"),
+            condition_unit: self.text("%", SS_LEFT),
+            kind: self.combo(id::NEW_KIND),
+            item: self.combo(id::NEW_ITEM),
+            number: self.edit("1", style, id::NONE, 3),
+            condition: self.edit("100", style, id::NONE, 3),
+            add: self.button("Add", id::ADD_ITEM),
+        }
+    }
+
+    fn activity_controls(&mut self) -> ActivityControls {
+        self.section = Some(Section::Activity);
+        let tips = LVS_EX_INFOTIP | LVS_EX_LABELTIP;
+        let table = self.table(
+            LVS_SHOWSELALWAYS | LVS_NOSORTHEADER | WS_BORDER,
+            tips,
+            id::ACTIVITY,
+        );
+        let log = self.table(LVS_SINGLESEL | LVS_NOSORTHEADER | WS_BORDER, tips, id::LOG);
+        for (list, columns) in [(table, 3), (log, 2)] {
+            for index in 0..columns {
+                list.insert_column(index, self.theme.scale(58), LVCFMT_LEFT);
+            }
+        }
+        ActivityControls {
+            table,
+            log,
+            drop: self.button("Remove from the queue", id::QUEUE_DROP),
+            first: self.button("Put first", id::QUEUE_FIRST),
+            pause: self.button("Pause queue", id::QUEUE_PAUSE),
+        }
+    }
+
+    fn status_bar(&mut self, bar: Window) -> StatusBar {
+        self.section = None;
+        self.parent = bar;
+        let status = self.text("", SS_ENDELLIPSIS);
+        let progress = self.control(PROGRESS_CLASSW, "", 0, 0, id::NONE);
+        progress.set_visible(false);
+        let cancel = self.button("Cancel", id::CANCEL_JOB);
+        cancel.set_visible(false);
+        StatusBar {
+            status,
+            progress,
+            cancel,
+        }
+    }
+}
+
+impl Controls {
+    pub fn create(
+        content: Window,
+        bar: Window,
+        instance: HINSTANCE,
+        theme: &Theme,
+        settings: &Settings,
+        minimum: i32,
+    ) -> Self {
+        let mut builder = Builder {
+            parent: content,
+            instance,
+            theme,
+            settings,
+            section: None,
+            groups: Groups::default(),
+        };
+        let b = &mut builder;
+        let title = b.title_bar();
+        let list = b.vehicle_table();
+        let heads = std::array::from_fn(|index| b.plain_button("", id::SECTION + index as u16));
+        let edit = b.edit_controls();
+        let trade = b.trade_controls(minimum);
+        let deals = std::array::from_fn(|index| b.deal_controls(index));
+        let hold = b.check("Hold the time (open offers do not run out)");
+        let ads = b.ad_controls();
+        let show = b.showroom_controls();
+        let sale = b.sale_buttons();
+        let spawn = b.spawn_controls();
+        let extras = b.extra_controls();
+        let items = b.item_controls();
+        let activity = b.activity_controls();
+        let bar = b.status_bar(bar);
+        let controls = Self {
+            title,
+            list,
+            heads,
+            edit,
+            trade,
+            deals,
+            hold,
+            ads,
+            show,
+            sale,
+            spawn,
+            extras,
+            items,
+            activity,
+            bar,
+            groups: builder.groups,
+        };
+        for (check, key, default) in controls.stored_checks() {
+            check.set_checked(settings.flag(key, default));
+        }
+        controls
+    }
+
+    /// The check boxes with their keys in the settings and their first state.
+    pub fn stored_checks(&self) -> [(Window, &'static str, bool); 28] {
+        let Self {
+            edit,
+            trade,
+            extras,
+            ads,
+            ..
+        } = self;
+        [
+            (edit.wash, "Wash", true),
+            (edit.body, "Body", true),
+            (edit.repair, "Repair", true),
+            (edit.plates, "Plates", true),
+            (edit.fuel, "Fuel", true),
+            (edit.photos, "Photos", false),
+            (edit.mileage, "Mileage", false),
+            (extras.odometer, "UnlimitedOdometer", false),
+            (extras.endless_fuel, "EndlessFuel", false),
+            (extras.strong_wash, "StrongWash", false),
+            (extras.full_speed, "InstantAcceleration", false),
+            (self.hold, "HoldOffers", false),
+            (extras.tablet, "TabletApps", true),
+            (extras.safes, "TakeSafes", false),
+            (extras.lockpicks, "KeepLockpicks", false),
+            (extras.unlock, "InstantUnlock", false),
+            (extras.trucks, "UnloadTrucks", false),
+            (self.show.keep_full, "KeepShowroomFull", false),
+            (trade.sell_on_site, "SellOnSite", false),
+            (trade.sell_online, "SellOnline", false),
+            (trade.buying, "NegotiateBuying", true),
+            (trade.selling, "NegotiateSelling", true),
+            (ads.fixed, "SaleFixed", false),
+            (ads.leasing, "SaleLeasing", false),
+            (ads.online, "SaleOnline", false),
+            (ads.warranty, "SaleWarranty", false),
+            (ads.park, "SaleParking", true),
+            (ads.photos, "SalePhotos", true),
+        ]
+    }
+}

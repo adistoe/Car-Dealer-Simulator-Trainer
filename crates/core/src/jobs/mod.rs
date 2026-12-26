@@ -1,0 +1,150 @@
+//! What the window does with vehicles: jobs, the sale queue and what is finished later.
+
+pub mod finish;
+pub mod locks;
+pub mod pending;
+pub mod queue;
+mod sale;
+mod spawn;
+pub mod start;
+mod steps;
+
+use std::collections::VecDeque;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use crate::game::sale_ads::SaleOptions;
+use crate::game::types::{Options, Outcome, Place};
+use crate::lang::t;
+use crate::ue::Result;
+
+/// The game shows a new paint only after this time.
+pub const PAINT_DELAY: Duration = Duration::from_secs(3);
+
+const NOT_RESPONDING: &str = "Cancelled, the game is not responding";
+const LOADING: &str = "Loading the destination …";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaleMode {
+    New,
+    Edit,
+    Remove,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SaleTask {
+    pub mode: SaleMode,
+    pub options: SaleOptions,
+    /// Move the vehicle to the front parking if needed
+    pub park: bool,
+    /// Take photos if there are none
+    pub photos: bool,
+    /// The job comes from the sale queue
+    pub automatic: bool,
+}
+
+/// What a job does.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Task {
+    Repair {
+        options: Option<Options>,
+        photos: bool,
+    },
+    Teleport(Place),
+    Paint(usize),
+    Sale(SaleTask),
+    Spawn {
+        model: usize,
+        color: usize,
+        place: Place,
+    },
+}
+
+/// A task for some vehicles. Jobs that are started while another one is running are lined up and
+/// run one after another, before the sale queue.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Job {
+    pub number: u32,
+    pub ids: Vec<String>,
+    pub task: Task,
+}
+
+impl Job {
+    pub fn is_automatic(&self) -> bool {
+        matches!(&self.task, Task::Sale(sale) if sale.automatic)
+    }
+
+    pub fn takes_photos(&self) -> bool {
+        matches!(self.task, Task::Repair { photos: true, .. })
+    }
+
+    pub fn repairs(&self) -> bool {
+        matches!(
+            self.task,
+            Task::Repair {
+                options: Some(_),
+                ..
+            }
+        )
+    }
+}
+
+/// The photos of a job.
+#[derive(Clone, Debug, Default)]
+pub struct PhotoRun {
+    /// The vehicle in the studio
+    pub shooting: Option<String>,
+    /// Vehicles to photograph and the earliest time, because the game updates the paint late
+    pub waiting: VecDeque<(String, Instant)>,
+    pub done: usize,
+    pub failed: usize,
+}
+
+/// The vehicle of a sales job and what was already done for it.
+#[derive(Clone, Debug)]
+pub struct Selling {
+    pub id: String,
+    pub since: Instant,
+    pub shot: bool,
+    /// The photos are taken before parking
+    pub photos_first: bool,
+    pub parked: bool,
+}
+
+/// The running job.
+#[derive(Clone, Debug, Default)]
+pub struct Run {
+    /// `None` if nothing is running
+    pub job: Option<Rc<Job>>,
+    /// Vehicles that are not started yet
+    pub queue: VecDeque<String>,
+    pub total: usize,
+    pub changed: usize,
+    pub skipped: usize,
+    pub failed: usize,
+    pub value_change: f64,
+    /// The destination is loaded
+    pub area_ready: bool,
+    /// Ends as soon as the vehicle in the studio is done
+    pub stopping: bool,
+    /// The vehicle whose paint is still being updated, and since when
+    pub wet: Option<(String, Instant)>,
+    pub photos: PhotoRun,
+    pub selling: Option<Selling>,
+    /// Vehicles added to the sale queue
+    pub queued: usize,
+    /// The vehicle that was created
+    pub spawned: Option<String>,
+    /// The result of a job from the sale queue
+    pub report: String,
+}
+
+/// Why something was not done, in the language of the window. `None` if it was done or if nothing
+/// had to be done.
+fn problem(result: &Result<Outcome>) -> Option<String> {
+    match result {
+        Ok(Outcome::Done | Outcome::Unchanged) => None,
+        Ok(Outcome::Locked(lock)) => Some(t(lock.text()).to_owned()),
+        Err(error) => Some(t(error.as_str()).to_owned()),
+    }
+}

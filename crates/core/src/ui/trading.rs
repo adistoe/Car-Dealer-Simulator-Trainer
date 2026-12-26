@@ -1,0 +1,219 @@
+//! Balance, contracts, sales and safes.
+
+use std::cell::Cell;
+
+use super::format::number;
+use super::{NOT_RESPONDING, TITLE, Ui};
+use crate::app::run_on_main;
+use crate::game::auto_sell::Sale;
+use crate::game::contracts::{
+    Deal, DealChange, MINUTE, Offers, TimedOffer, change_deal, deal_tick,
+};
+use crate::game::extras::set_money;
+use crate::game::safes::SafeReport;
+use crate::game::trucks::TruckReport;
+use crate::game::types::World;
+use crate::lang::{t, tf};
+use crate::log;
+use crate::settings::Settings;
+use crate::win::Window;
+
+/// The factors for the negotiation range, in the order of the list
+pub const FACTORS: [f64; 7] = [1.0, 1.5, 2.0, 3.0, 5.0, 10.0, 0.0];
+
+/// In the order of `Deal::ALL`
+pub const DEAL_NAMES: [&str; Deal::COUNT] = [
+    "Dealer contract",
+    "B2B contract",
+    "Car fleet",
+    "Junkyard fleet",
+    "Pawn shop requests",
+];
+
+/// The number fields with their keys in the settings
+pub const TIMES: [(&str, &str); 5] = [
+    ("Reputation:", "ReputationTimes"),
+    ("Walking speed:", "WalkSpeedTimes"),
+    ("Jump height:", "JumpHeightTimes"),
+    ("Customers:", "CustomerTimes"),
+    ("Tow Transporter:", "TransporterTimes"),
+];
+
+pub struct Trading {
+    /// The numbers in use, in the order of `TIMES`
+    pub times: Cell<[i32; TIMES.len()]>,
+    pub balance: Cell<Option<f64>>,
+    pub offers: Cell<Offers>,
+    /// The lowest price in percent of the vehicle value
+    pub minimum: Cell<i32>,
+    /// The player knows that there is no space for safes
+    told_full: Cell<bool>,
+}
+
+impl Trading {
+    pub fn load(settings: &Settings) -> Self {
+        Self {
+            times: Cell::new([1; TIMES.len()]),
+            balance: Cell::new(None),
+            offers: Cell::default(),
+            minimum: Cell::new(settings.int("SellMinimum", 90).clamp(1, 300)),
+            told_full: Cell::new(false),
+        }
+    }
+}
+
+/// The number in a field, 1 if it is empty.
+pub fn times(field: Window) -> i32 {
+    field.text().parse().unwrap_or(1).clamp(1, 99)
+}
+
+fn offer_text(offer: &TimedOffer) -> String {
+    if !offer.found {
+        return "–".to_owned();
+    }
+    if !offer.unlocked {
+        return t("not unlocked").to_owned();
+    }
+    if offer.left <= 0 {
+        return t("about to change").to_owned();
+    }
+    let minutes = offer.left / MINUTE;
+    let time = format!("{}:{:02}", minutes / 60 % 24, minutes % 60);
+    let text = if offer.open {
+        "{0} d {1} left"
+    } else {
+        "new in {0} d {1}"
+    };
+    tf(text, &[&(minutes / 1440), &time])
+}
+
+impl Ui {
+    pub fn show_balance(&self) {
+        let balance = self.trading.balance.get().map_or("–".to_owned(), number);
+        self.controls
+            .trade
+            .balance
+            .set_text(&(t("Balance: ").to_owned() + &balance));
+    }
+
+    pub fn change_balance(&self) {
+        let amount = self.controls.trade.money.text().parse::<f64>().ok();
+        let Some(amount) = amount.filter(|amount| (0.0..=999_999_999.0).contains(amount)) else {
+            self.status(t("Enter an amount between 0 and 999'999'999."));
+            return;
+        };
+        let old = self.trading.balance.get().map_or("?".to_owned(), number);
+        let question = tf(
+            "Change the balance from {0} to {1}?",
+            &[&old, &number(amount)],
+        );
+        if !self.main.confirm(&question, TITLE) {
+            return;
+        }
+        match run_on_main(move || set_money(amount)) {
+            None => self.status(t(NOT_RESPONDING)),
+            Some(Ok(())) => self.status(&tf("The balance is now {0}.", &[&number(amount)])),
+            Some(Err(error)) => self.status(t(error.as_str())),
+        }
+    }
+
+    pub fn show_deals(&self) {
+        for (deal, offer) in self.controls.deals.iter().zip(self.trading.offers.get()) {
+            deal.time.update_text(&offer_text(&offer));
+        }
+    }
+
+    pub fn change_deal(&self, index: usize, change: DealChange) {
+        let (deal, name) = (Deal::ALL[index], t(DEAL_NAMES[index]));
+        let offer = self.trading.offers.get()[index];
+        if change == DealChange::New && offer.open && !offer.busy {
+            let question = tf("{0}: replace the open offer with a new one now?", &[&name]);
+            if !self.main.confirm(&question, TITLE) {
+                return;
+            }
+        }
+        let answer = run_on_main(move || {
+            let result = change_deal(deal, change);
+            (
+                result,
+                World::find().ok().map(|world| deal_tick(&world, false)),
+            )
+        });
+        let Some((result, offers)) = answer else {
+            self.status(t(NOT_RESPONDING));
+            return;
+        };
+        if let Some(offers) = offers {
+            self.trading.offers.set(offers);
+            self.show_deals();
+        }
+        let text = match result {
+            Err(error) => {
+                log!("offer {deal:?}: {error}");
+                t(error.as_str()).to_owned()
+            }
+            Ok(()) => {
+                let new = if change == DealChange::New {
+                    t("new offer, ")
+                } else {
+                    ""
+                };
+                new.to_owned() + &offer_text(&self.trading.offers.get()[index])
+            }
+        };
+        self.status(&format!("{name}: {text}"));
+    }
+
+    /// The lowest price for selling. An empty field keeps the last one.
+    pub fn sell_minimum(&self) -> i32 {
+        let typed = self.controls.trade.minimum.text().parse().unwrap_or(0);
+        if typed < 1 {
+            self.trading.minimum.get()
+        } else {
+            typed.min(300)
+        }
+    }
+
+    pub fn show_sale(&self, sale: &Sale) {
+        let percent = if sale.value > 0.0 {
+            format!("{}", (100.0 * sale.price / sale.value).round())
+        } else {
+            "?".to_owned()
+        };
+        let text = match (sale.sold, sale.online) {
+            (true, true) => "Sold online: {0} for {1} $ ({2} % of the value).",
+            (true, false) => "Sold on site: {0} for {1} $ ({2} % of the value).",
+            (false, _) => "Customer turned down: {1} $ for {0} ({2} % of the value).",
+        };
+        self.report(&tf(text, &[&sale.name, &number(sale.price), &percent]));
+    }
+
+    pub fn show_trucks(&self, trucks: &TruckReport) {
+        if trucks.full {
+            self.status(t(
+                "The storage is full. The rest stays on the delivery truck.",
+            ));
+        } else if trucks.stored > 0 {
+            self.report(&tf("Delivery stored: {0} items.", &[&trucks.stored]));
+        }
+        if trucks.sold > 0 {
+            self.report(&tf("{0} damaged parts loaded for sale.", &[&trucks.sold]));
+        }
+    }
+
+    pub fn show_safes(&self, safes: &SafeReport) {
+        if safes.taken > 0 {
+            self.report(&tf("Safe taken into the inventory: {0}.", &[&safes.from]));
+            self.refresh(true);
+        }
+        if safes.full && !self.trading.told_full.get() {
+            self.report(&tf(
+                "Not enough space for the safe from {0}: 8 slots of the inventory stay free, because the game needs them to open a safe.",
+                &[&safes.from],
+            ));
+        }
+        if safes.full || safes.taken > 0 {
+            self.trading.told_full.set(safes.full);
+        }
+    }
+}

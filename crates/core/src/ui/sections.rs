@@ -1,0 +1,184 @@
+//! The sections that can be folded, with the summaries in their title rows.
+
+use super::Ui;
+use super::activity::ActKind;
+use super::layout::Scope;
+use crate::game::types::Lock;
+use crate::jobs::start::model_name;
+use crate::lang::{t, tf};
+
+/// The numbers are part of the settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Section {
+    Edit,
+    Trade,
+    Deals,
+    Extras,
+    Sale,
+    Spawn,
+    Items,
+    Activity,
+}
+
+impl Section {
+    pub const COUNT: usize = 8;
+    pub const ALL: [Self; Self::COUNT] = [
+        Self::Edit,
+        Self::Trade,
+        Self::Deals,
+        Self::Extras,
+        Self::Sale,
+        Self::Spawn,
+        Self::Items,
+        Self::Activity,
+    ];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Edit => "Edit vehicles",
+            Self::Trade => "Trading and balance",
+            Self::Deals => "Contracts and offers",
+            Self::Extras => "Player and extras",
+            Self::Sale => "Put up for sale",
+            Self::Spawn => "Spawn a vehicle",
+            Self::Items => "Inventory and storage",
+            Self::Activity => "Activity and sale queue",
+        }
+    }
+
+    /// The key in the settings that tells whether it is open.
+    pub fn key(self) -> String {
+        format!("Open{}", self as usize)
+    }
+
+    /// Whether it is open the first time.
+    pub fn starts_open(self) -> bool {
+        matches!(self, Self::Edit | Self::Sale | Self::Activity)
+    }
+}
+
+impl Ui {
+    pub fn section_summary(&self, section: Section) -> String {
+        let controls = &self.controls;
+        match section {
+            Section::Edit => match self.chosen().len() {
+                0 => String::new(),
+                number => tf("{0} ticked", &[&number]),
+            },
+            Section::Trade => self.trade_summary(),
+            Section::Deals if controls.hold.is_checked() => t("time is held").to_owned(),
+            Section::Deals | Section::Items => String::new(),
+            Section::Extras => {
+                let extras = &controls.extras;
+                let checks = [
+                    extras.tablet,
+                    extras.trucks,
+                    extras.endless_fuel,
+                    extras.strong_wash,
+                    extras.full_speed,
+                    extras.odometer,
+                    extras.safes,
+                    extras.lockpicks,
+                    extras.unlock,
+                ];
+                let checked = checks.iter().filter(|check| check.is_checked()).count();
+                let times = self
+                    .trading
+                    .times
+                    .get()
+                    .iter()
+                    .filter(|&&times| times > 1)
+                    .count();
+                match checked + times {
+                    0 => String::new(),
+                    number => tf("{0} active", &[&number]),
+                }
+            }
+            Section::Sale => {
+                let mut text = self.scope_text(self.layout.scope.get());
+                if controls.show.keep_full.is_checked() {
+                    text += " · ";
+                    text += t("showroom");
+                }
+                text
+            }
+            Section::Spawn => controls
+                .spawn
+                .model
+                .selected_data()
+                .map(model_name)
+                .unwrap_or_default(),
+            Section::Activity => self.activity_summary(),
+        }
+    }
+
+    fn trade_summary(&self) -> String {
+        let trade = &self.controls.trade;
+        let mut parts = Vec::new();
+        let (buying, selling) = (trade.buying.is_checked(), trade.selling.is_checked());
+        if trade.talk.selected().is_some_and(|index| index > 0) && (buying || selling) {
+            let range = trade.talk.selected_text().unwrap_or_default();
+            let mut text = format!("{} {range}", t("Negotiations:"));
+            if buying != selling {
+                text += &format!(" ({})", t(if buying { "Buying" } else { "Selling" }));
+            }
+            parts.push(text);
+        }
+        if trade.sell_on_site.is_checked() || trade.sell_online.is_checked() {
+            parts.push(t("automatic sale").to_owned());
+        }
+        parts.join(" · ")
+    }
+
+    fn activity_summary(&self) -> String {
+        let mut parts = Vec::new();
+        if let Some(act) = self
+            .activity
+            .acts
+            .get()
+            .first()
+            .filter(|act| act.kind == ActKind::Now)
+        {
+            parts.push(format!("{}: {}", act.task, act.car));
+        }
+        let (waiting, is_paused) = self.queue.with(|queue| (queue.places.len(), queue.paused));
+        if waiting > 0 {
+            let mut text = tf("{0} in the sale queue", &[&waiting]);
+            if is_paused {
+                text += &format!(" ({})", t("paused"));
+            }
+            parts.push(text);
+        }
+        parts.join(" · ")
+    }
+
+    pub fn scope_text(&self, scope: Scope) -> String {
+        match scope {
+            Scope::Ticked => tf("Ticked ({0})", &[&self.chosen().len()]),
+            Scope::All => {
+                let number = self.table.snapshot.with(|snapshot| {
+                    let cars = snapshot.cars.iter();
+                    cars.filter(|car| car.lock == Lock::Free && !car.service)
+                        .count()
+                });
+                tf("All ({0})", &[&number])
+            }
+            Scope::Current => {
+                let current = self.current.get();
+                let name = self.name_by_id(&current.id);
+                if name.is_empty() {
+                    t("Current/last vehicle: unknown").to_owned()
+                } else {
+                    tf(
+                        if current.sitting {
+                            "Current: {0}"
+                        } else {
+                            "Last: {0}"
+                        },
+                        &[&name],
+                    )
+                }
+            }
+        }
+    }
+}

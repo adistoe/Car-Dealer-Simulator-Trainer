@@ -1,0 +1,30 @@
+//! What the mod does in the game. Everything here runs on the main thread of the game.
+
+pub mod area_loading;
+pub mod auto_sell;
+pub mod contracts;
+pub mod device_apps;
+pub mod diagnostics;
+pub mod extras;
+pub mod items;
+pub mod negotiation;
+pub mod paint;
+pub(crate) mod parking;
+pub mod photo;
+mod png;
+pub mod poll;
+pub mod repair;
+mod rows;
+pub mod safes;
+pub mod sale_ads;
+pub mod showroom;
+pub mod snapshot;
+pub mod spawn;
+pub mod teleport;
+mod timer;
+mod tow_transporter;
+mod tracker;
+pub mod trucks;
+pub mod types;
+pub mod vehicles;
+pub mod world;

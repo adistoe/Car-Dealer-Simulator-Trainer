@@ -1,0 +1,477 @@
+//! Starts jobs and lines them up.
+
+use std::rc::Rc;
+use std::time::Instant;
+
+use windows_sys::Win32::UI::Controls::{PBM_SETPOS, PBM_SETRANGE32};
+use windows_sys::Win32::UI::WindowsAndMessaging::{IDOK, MB_ICONQUESTION, MB_OKCANCEL};
+
+use super::{Job, PAINT_DELAY, Run, SaleMode, SaleTask, Task};
+use crate::game::sale_ads::{PriceRange, SaleOptions};
+use crate::game::spawn::MODELS;
+use crate::game::types::{Car, Lock, Options, PartsMode, Place};
+use crate::game::vehicles::COLORS;
+use crate::lang::{t, tf};
+use crate::log;
+use crate::ui::layout::Scope;
+use crate::ui::{Ui, timer};
+
+/// The vehicle is for sale or waits for a space.
+pub fn has_ad(car: &Car) -> bool {
+    matches!(car.lock, Lock::ForSale | Lock::Waiting)
+}
+
+impl Ui {
+    pub fn is_busy(&self) -> bool {
+        self.run.with(|run| run.job.is_some())
+    }
+
+    /// The running job uses it only for a moment.
+    pub fn is_editable(&self, car: &Car) -> bool {
+        let is_held = || self.held.with(|held| held.contains(&car.id));
+        car.lock == Lock::Free || (car.lock == Lock::InUse && is_held())
+    }
+
+    /// Vehicles for sale can be ticked too, but only for changing or removing their ads. Everything
+    /// else still leaves them alone.
+    pub fn is_tickable(&self, car: &Car) -> bool {
+        self.is_editable(car) || has_ad(car)
+    }
+
+    /// When the game shows the paint that a job has changed.
+    pub fn paint_ready(&self, id: &str) -> Instant {
+        self.painted
+            .with(|painted| painted.get(id).map(|&at| at + PAINT_DELAY))
+            .unwrap_or_else(Instant::now)
+    }
+
+    pub fn job_name(&self, job: &Job) -> String {
+        match &job.task {
+            Task::Spawn { .. } => t("Spawn a vehicle").to_owned(),
+            Task::Sale(sale) if sale.automatic => t("Sale queue").to_owned(),
+            Task::Sale(sale) => t(match sale.mode {
+                SaleMode::New => "Put up for sale",
+                SaleMode::Edit => "Change ad",
+                SaleMode::Remove => "Take off sale",
+            })
+            .to_owned(),
+            Task::Teleport(place) => format!("{}: {}", t("Teleport"), place_name(*place)),
+            Task::Paint(color) => format!("{}: {}", t("Change color"), t(COLORS[*color].name)),
+            Task::Repair {
+                options: Some(_), ..
+            } => t("Care and repair").to_owned(),
+            Task::Repair { options: None, .. } => t("Take photos").to_owned(),
+        }
+    }
+
+    pub fn job_cars(&self, job: &Job) -> String {
+        match (&job.task, &job.ids[..]) {
+            (Task::Spawn { model, .. }, _) => model_name(*model),
+            (_, [id]) => self.name_by_id(id),
+            (_, ids) => tf("{0} vehicles", &[&ids.len()]),
+        }
+    }
+
+    /// The vehicles chosen under "Apply to". `ads` chooses only those with an ad. Asks first if it
+    /// is for all vehicles; a running job goes on meanwhile.
+    fn collect(&self, ads: bool, question: impl Fn(usize) -> String) -> Option<Vec<String>> {
+        const NO_ADS: &str = "None of the chosen vehicles is for sale.";
+        let chosen = self.chosen();
+        if !self.refresh(true) {
+            return None;
+        }
+        let snapshot = self.table.snapshot.get();
+        let fits = |car: &&Car| {
+            if ads {
+                has_ad(car)
+            } else {
+                self.is_editable(car)
+            }
+        };
+        let scope = self.layout.scope.get();
+        let ids: Vec<String> = match scope {
+            Scope::Current => {
+                let Some(id) = self.current_id() else {
+                    self.status(t(
+                        "No vehicle known yet. Get into the vehicle once while the trainer is running.",
+                    ));
+                    return None;
+                };
+                let Some(car) = snapshot.cars.iter().find(|car| car.id == id) else {
+                    self.status(t("The last vehicle no longer exists in this save."));
+                    return None;
+                };
+                if ads && car.lock == Lock::Free {
+                    self.status(t(NO_ADS));
+                    return None;
+                }
+                if !fits(&car) {
+                    self.status(
+                        &(t("This vehicle is not touched: ").to_owned() + t(car.lock.text())),
+                    );
+                    return None;
+                }
+                vec![id]
+            }
+            Scope::All => {
+                let cars = snapshot.cars.iter().filter(|car| fits(car) && !car.service);
+                cars.map(|car| car.id.clone()).collect()
+            }
+            Scope::Ticked => {
+                let cars = snapshot
+                    .cars
+                    .iter()
+                    .filter(|car| fits(car) && chosen.contains(&car.id));
+                cars.map(|car| car.id.clone()).collect()
+            }
+        };
+        if ids.is_empty() {
+            self.status(t(if ads {
+                NO_ADS
+            } else if scope == Scope::All {
+                "No editable vehicle found."
+            } else if chosen.is_empty() {
+                "Tick at least one vehicle on the left."
+            } else {
+                "The ticked vehicles are for sale or waiting for it and are not touched. Change or remove their ads under «Put up for sale»."
+            }));
+            return None;
+        }
+        if scope == Scope::All {
+            let style = MB_OKCANCEL | MB_ICONQUESTION;
+            let answer = self
+                .main
+                .message_box(&question(ids.len()), t("All vehicles"), style);
+            self.content.redraw_all(0);
+            if answer != IDOK {
+                return None;
+            }
+        }
+        Some(ids)
+    }
+
+    /// Shows or hides what belongs to a running job.
+    pub(super) fn show_busy(&self) {
+        let is_busy = self.is_busy();
+        self.controls.title.reload.enable(!is_busy);
+        self.controls.bar.cancel.set_visible(is_busy);
+        self.controls.bar.progress.set_visible(is_busy);
+        self.arrange_bar();
+    }
+
+    pub(super) fn set_progress(&self, position: usize) {
+        self.controls
+            .bar
+            .progress
+            .send_number(PBM_SETPOS, position, 0);
+    }
+
+    /// Continues the job after some milliseconds.
+    pub(super) fn step_in(&self, milliseconds: u32) {
+        self.main.start_timer(timer::STEP, milliseconds);
+    }
+
+    /// `follows`: comes right after another job.
+    fn run_job(&self, job: Job, follows: bool) {
+        self.log_job(&job);
+        let job = Rc::new(job);
+        let total = job.ids.len();
+        self.run.set(Run {
+            job: Some(job.clone()),
+            queue: job.ids.iter().cloned().collect(),
+            total,
+            ..Default::default()
+        });
+        if follows {
+            self.results
+                .update(|results| results.retain(|id, _| !job.ids.contains(id)));
+        } else if !job.is_automatic() {
+            // The sale queue leaves the results of the last job in the table.
+            self.results.update(|results| results.clear());
+        }
+        let steps = match job.task {
+            Task::Spawn { .. } => 3,
+            _ if job.takes_photos() => 2 * total,
+            _ => total,
+        };
+        self.controls
+            .bar
+            .progress
+            .send_number(PBM_SETRANGE32, 0, steps as isize);
+        self.set_progress(0);
+        self.held.set(job.ids.iter().cloned().collect());
+        if job.is_automatic() {
+            self.untick(&job.ids);
+        } else {
+            self.fill(&self.ticked());
+        }
+        self.show_busy();
+        self.main.stop_timer(timer::AFTER);
+        self.step_in(50);
+    }
+
+    fn log_job(&self, job: &Job) {
+        let number = job.ids.len();
+        match &job.task {
+            Task::Spawn {
+                model,
+                color,
+                place,
+            } => {
+                log!(
+                    "Spawn: {}, color {color}, area {}",
+                    model_name(*model),
+                    place.0
+                );
+            }
+            Task::Sale(sale) if sale.automatic => {
+                log!(
+                    "Sale queue: {} waiting",
+                    self.queue.with(|queue| queue.places.len())
+                );
+            }
+            Task::Sale(sale) => {
+                log!(
+                    "Sale: {number} vehicles, {:?}, {:?}",
+                    sale.mode,
+                    sale.options.range
+                );
+            }
+            Task::Teleport(place) => log!("Teleport: {number} vehicles to area {}", place.0),
+            Task::Paint(color) => log!("Paint: {number} vehicles, color {color}"),
+            Task::Repair { options, photos } => {
+                log!("Start: {number} vehicles, photos {photos}, {options:?}");
+            }
+        }
+    }
+
+    /// Starts the job, or lines it up behind the others.
+    fn submit(&self, ids: Vec<String>, task: Task) {
+        self.last_job.set(self.last_job.get() + 1);
+        let job = Job {
+            number: self.last_job.get(),
+            ids,
+            task,
+        };
+        if !matches!(job.task, Task::Spawn { .. }) {
+            self.untick(&job.ids);
+        }
+        if !self.is_busy() && self.lineup.with(|jobs| jobs.is_empty()) {
+            self.run_job(job, false);
+            return;
+        }
+        let text = tf(
+            "Lined up: {0}, {1}.",
+            &[&self.job_name(&job), &self.job_cars(&job)],
+        );
+        self.lineup.update(|jobs| jobs.push_back(job));
+        self.status(&text);
+        self.show_activity();
+    }
+
+    pub fn next_job(&self) {
+        if self.is_busy() || self.close_after.get() {
+            return;
+        }
+        if let Some(job) = self.lineup.update(|jobs| jobs.pop_front()) {
+            self.run_job(job, true);
+        }
+    }
+
+    pub fn start_repair(&self) {
+        let edit = &self.controls.edit;
+        let options = Options {
+            wash: edit.wash.is_checked(),
+            body: edit.body.is_checked(),
+            repair: edit.repair.is_checked(),
+            plates: edit.plates.is_checked(),
+            fuel: edit.fuel.is_checked(),
+            mileage: edit.mileage.is_checked(),
+            parts: PartsMode::ALL[edit.parts.selected().unwrap_or(0)],
+        };
+        let nothing = Options {
+            wash: false,
+            body: false,
+            repair: false,
+            plates: false,
+            fuel: false,
+            ..Options::default()
+        };
+        let photos = edit.photos.is_checked();
+        let repairs = options != nothing;
+        if !photos && !repairs {
+            self.status(t("Choose at least one thing to do."));
+            return;
+        }
+        if options.parts.needs_dlc() && !self.table.snapshot.with(|snapshot| snapshot.dlc) {
+            self.status(t(
+                "Sport and race parts belong to the tuning DLC, which is not active here.",
+            ));
+            return;
+        }
+        let ids = self.collect(false, |number| {
+            let mut text = tf(
+                "Edit {0} vehicles?\n\nVehicles that are for sale are not touched. Tow truck and tow transporter are left out.",
+                &[&number],
+            );
+            if options.parts != PartsMode::Keep {
+                text += t("\nInstalled parts are replaced and not returned to storage.");
+            }
+            if options.mileage {
+                text += t("\nThe mileage is set to 0.");
+            }
+            if photos {
+                text += t("\nPhotos take a few seconds per vehicle and replace the old ones.");
+            }
+            text
+        });
+        if let Some(ids) = ids {
+            self.submit(
+                ids,
+                Task::Repair {
+                    options: repairs.then_some(options),
+                    photos,
+                },
+            );
+        }
+    }
+
+    pub fn start_teleport(&self) {
+        let place = self.places.teleport.selected(self.controls.edit.place);
+        let ids = self.collect(false, |number| {
+            tf(
+                "Teleport {0} vehicles to «{1}»?",
+                &[&number, &place_name(place)],
+            )
+        });
+        let Some(ids) = ids else {
+            return;
+        };
+        if place == Place::POSITION && ids.len() > 1 {
+            self.status(t("Only one vehicle fits at your position. Tick just one."));
+            return;
+        }
+        self.submit(ids, Task::Teleport(place));
+    }
+
+    pub fn start_paint(&self) {
+        let Some(color) = self.controls.edit.color.selected() else {
+            return;
+        };
+        let ids = self.collect(false, |number| {
+            tf(
+                "Paint {0} vehicles {1}?",
+                &[&number, &t(COLORS[color].name)],
+            )
+        });
+        if let Some(ids) = ids {
+            self.submit(ids, Task::Paint(color));
+        }
+    }
+
+    pub fn start_sale(&self, mode: SaleMode) {
+        let ads = &self.controls.ads;
+        let Some(range) = ads.range.selected().map(|index| PriceRange::ALL[index]) else {
+            return;
+        };
+        let own = self.controls.sale.price.text().parse().unwrap_or(0.0);
+        if mode != SaleMode::Remove && range == PriceRange::Own && own < 1.0 {
+            self.status(t("Enter a price first"));
+            self.controls.sale.price.focus();
+            return;
+        }
+        if mode == SaleMode::New && range == PriceRange::Keep {
+            self.status(t("A new ad needs a price"));
+            return;
+        }
+        let task = SaleTask {
+            mode,
+            options: SaleOptions {
+                range,
+                own,
+                fixed: ads.fixed.is_checked(),
+                leasing: ads.leasing.is_checked(),
+                online: ads.online.is_checked(),
+                warranty: ads.warranty.is_checked(),
+            },
+            park: ads.park.is_checked(),
+            photos: ads.photos.is_checked(),
+            automatic: false,
+        };
+        let ids = self.collect(mode != SaleMode::New, |number| {
+            let question = match mode {
+                SaleMode::New => "Put {0} vehicles up for sale?",
+                SaleMode::Edit => "Change the ads of {0} vehicles?",
+                SaleMode::Remove => "Take {0} vehicles off sale?",
+            };
+            tf(question, &[&number])
+        });
+        if let Some(ids) = ids {
+            self.submit(ids, Task::Sale(task));
+        }
+    }
+
+    /// Puts a vehicle from the sale queue up for sale.
+    pub fn start_queued(&self, id: &str) {
+        if self.is_busy() || !self.lineup.with(|jobs| jobs.is_empty()) {
+            return;
+        }
+        let waiting = self.queue.with(|queue| {
+            queue
+                .find(id)
+                .map(|waiting| (waiting.options, waiting.photos))
+        });
+        if let Some((options, photos)) = waiting {
+            let task = SaleTask {
+                mode: SaleMode::New,
+                options,
+                park: true,
+                photos,
+                automatic: true,
+            };
+            self.run_job(
+                Job {
+                    number: 0,
+                    ids: vec![id.to_owned()],
+                    task: Task::Sale(task),
+                },
+                false,
+            );
+        }
+    }
+
+    pub fn start_spawn(&self) {
+        let spawn = &self.controls.spawn;
+        if let Some(model) = spawn.model.selected_data() {
+            let place = self.places.spawn.selected(spawn.place);
+            let color = spawn.color.selected().unwrap_or(0);
+            self.submit(
+                Vec::new(),
+                Task::Spawn {
+                    model,
+                    color,
+                    place,
+                },
+            );
+        }
+    }
+}
+
+pub fn model_name(model: usize) -> String {
+    format!("{} {}", MODELS[model].brand, MODELS[model].name)
+}
+
+/// The name of a place where vehicles can be put.
+pub fn place_name(place: Place) -> &'static str {
+    t(match place {
+        Place::WAREHOUSE => "Warehouse parking",
+        Place::SIDE => "Side parking",
+        Place::FRONT => "Front parking",
+        Place::TUNING_AREA => "Tuning garage parking",
+        Place::TRANSPORTER => "Tow Transporter",
+        Place::GARAGE => "Underground garage",
+        Place::OFFICE => "Transporter place behind the office",
+        Place::WHOLESALER => "Transporter place at the wholesaler",
+        _ => "My position (next to the driver's door)",
+    })
+}

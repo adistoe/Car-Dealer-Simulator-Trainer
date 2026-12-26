@@ -1,0 +1,370 @@
+//! What the buttons, lists and fields of the window do.
+
+use std::fs::File;
+use std::io::{BufWriter, Write};
+use std::time::{Duration, Instant};
+
+use windows_sys::Win32::UI::Controls::BST_CHECKED;
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    BM_GETCHECK, BN_CLICKED, BN_DOUBLECLICKED, CBN_CLOSEUP, CBN_DROPDOWN, CBN_SELCHANGE, EN_CHANGE,
+    EN_KILLFOCUS, IDCANCEL, IDOK, MB_ICONQUESTION, MB_OKCANCEL,
+};
+
+use super::controls::id;
+use super::layout::Scope;
+use super::sections::Section;
+use super::trading::{TIMES, times};
+use super::{NOT_RESPONDING, Ui};
+use crate::app::{VERSION, dir, is_in_game, request_reload, run_on_main, run_on_main_within};
+use crate::game::contracts::DealChange;
+use crate::game::diagnostics::diagnose;
+use crate::game::extras::extras_off;
+use crate::game::items::Store;
+use crate::game::spawn::MODELS;
+use crate::jobs::{SaleMode, Task};
+use crate::lang::{LANGUAGES, t};
+use crate::log;
+use crate::win::{Combo, Window};
+
+const DEAL_CHANGES: [DealChange; 3] = [DealChange::DayLess, DealChange::DayMore, DealChange::New];
+
+const ENTER: u16 = IDOK as u16;
+const ESCAPE: u16 = IDCANCEL as u16;
+
+/// The buttons that start a job
+const JOB_BUTTONS: [u16; 7] = [
+    id::REPAIR,
+    id::SELL,
+    id::EDIT_AD,
+    id::OFF_SALE,
+    id::TELEPORT,
+    id::PAINT,
+    id::SPAWN,
+];
+
+/// The position in a group of controls with consecutive numbers.
+fn index_in(id: u16, first: u16, count: usize) -> Option<usize> {
+    id.checked_sub(first)
+        .map(usize::from)
+        .filter(|&index| index < count)
+}
+
+impl Ui {
+    /// `event` is the notification code of the control. Returns false if there was nothing to do.
+    pub fn on_command(&self, id: u16, event: u32) -> bool {
+        if event == BN_DOUBLECLICKED && JOB_BUTTONS.contains(&id) {
+            return false; // a double click starts only one job
+        }
+        self.on_group_command(id, event)
+            || self.on_window_command(id, event)
+            || self.on_vehicle_command(id, event)
+            || self.on_trade_command(id, event)
+            || self.on_other_command(id, event)
+    }
+
+    /// The controls of which there are several.
+    fn on_group_command(&self, id: u16, event: u32) -> bool {
+        if let Some(index) = index_in(id, id::SECTION, Section::COUNT) {
+            self.toggle_section(Section::ALL[index]);
+        } else if let Some(index) = index_in(id, id::SCOPE, Scope::ALL.len()) {
+            self.layout.scope.set(Scope::ALL[index]);
+            self.settings.set("Scope", index);
+        } else if let Some(index) = index_in(id, id::DEAL, usize::from(id::DEAL_END - id::DEAL)) {
+            self.change_deal(index / 3, DEAL_CHANGES[index % 3]);
+        } else if let Some(index) = index_in(id, id::TIMES, TIMES.len()) {
+            self.on_times_typed(index, event);
+        } else if let Some(index) = index_in(id, id::TIMES_STEP, 2 * TIMES.len()) {
+            self.step_times(index / 2, if index % 2 == 1 { 1 } else { -1 });
+        } else if let Some(index) = index_in(id, id::STORE, 2) {
+            self.choose_store([Store::Inventory, Store::Storage][index]);
+        } else {
+            return false;
+        }
+        true
+    }
+
+    /// Title bar, status bar and keys.
+    fn on_window_command(&self, id: u16, event: u32) -> bool {
+        match id {
+            id::RESET => self.reset_all(),
+            id::DIAGNOSTICS => self.run_diagnostics(),
+            id::RELOAD => {
+                self.status(t("Reloading mod …"));
+                request_reload();
+            }
+            id::LANGUAGE if event == CBN_SELCHANGE => self.change_language(),
+            id::CANCEL_JOB => self.cancel_job(),
+            ENTER => self.on_enter(),
+            ESCAPE => {
+                let search = self.controls.list.search;
+                if search.has_focus() {
+                    search.set_text("");
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// The vehicle table, editing, selling and creating vehicles.
+    fn on_vehicle_command(&self, id: u16, event: u32) -> bool {
+        let controls = &self.controls;
+        let is_selected = event == CBN_SELCHANGE;
+        match id {
+            id::WORN => self.tick_worn(),
+            id::FILTER if is_selected => self.fill(&self.ticked()),
+            id::SEARCH if event == EN_CHANGE => self.fill(&self.ticked()),
+            id::CLEAR => {
+                controls.list.filter.select(0);
+                controls.list.search.set_text("");
+                self.fill(&self.ticked());
+                controls.list.search.focus();
+            }
+            id::TICK_ALL => {
+                let state = controls.list.tick_all.send_number(BM_GETCHECK, 0, 0);
+                self.tick_all(state != BST_CHECKED as isize);
+            }
+            id::REPAIR => self.start_repair(),
+            id::TELEPORT => self.start_teleport(),
+            id::PAINT => self.start_paint(),
+            id::PARTS if is_selected => self.store_choice(controls.edit.parts, "Parts"),
+            id::COLOR if is_selected => self.store_choice(controls.edit.color, "Color"),
+            id::PLACE if is_selected => {
+                self.store_place(&self.places.teleport, controls.edit.place, "TeleportTarget");
+            }
+            id::SELL => self.start_sale(SaleMode::New),
+            id::EDIT_AD => self.start_sale(SaleMode::Edit),
+            id::OFF_SALE => self.start_sale(SaleMode::Remove),
+            id::LOAD_AD => self.load_ad(),
+            id::RANGE => self.on_price_range(event),
+            id::PRICE if event == EN_KILLFOCUS => {
+                self.store_text(controls.sale.price, "SalePrice");
+            }
+            id::SHOW_MODEL if event == CBN_DROPDOWN => self.fill_show_models(),
+            id::SHOW_MODEL | id::SHOW_ORDER | id::SHOW_COLOR if is_selected => {
+                self.store_show_options();
+            }
+            id::SPAWN => self.start_spawn(),
+            id::BRAND | id::MODEL if is_selected => self.on_model(id == id::BRAND),
+            id::NEW_COLOR if is_selected => self.store_choice(controls.spawn.color, "SpawnColor"),
+            id::NEW_PLACE if is_selected => {
+                self.store_place(&self.places.spawn, controls.spawn.place, "SpawnTarget");
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    fn on_trade_command(&self, id: u16, event: u32) -> bool {
+        let trade = &self.controls.trade;
+        match id {
+            id::TALK if event == CBN_SELCHANGE => self.store_choice(trade.talk, "Negotiation"),
+            id::HAGGLING if event == CBN_SELCHANGE => {
+                self.save_settings();
+                self.show_sell_hint();
+            }
+            id::MINIMUM if event == EN_CHANGE => {
+                self.poll.typed_at.set(Some(Instant::now()));
+            }
+            id::MONEY if event == EN_KILLFOCUS => self.store_text(trade.money, "Amount"),
+            id::SET_MONEY => self.change_balance(),
+            _ => return false,
+        }
+        true
+    }
+
+    /// Options, items and the sale queue.
+    fn on_other_command(&self, id: u16, event: u32) -> bool {
+        match id {
+            id::OPTION if event == BN_CLICKED => self.save_settings(),
+            id::ITEM_SEARCH if event == EN_CHANGE => self.fill_items(),
+            id::NEW_KIND if event == CBN_SELCHANGE => self.fill_new_items(),
+            id::ADD_ITEM => self.add_item(),
+            id::QUEUE_DROP => self.drop_waiting(),
+            id::QUEUE_FIRST => self.put_waiting_first(),
+            id::QUEUE_PAUSE => {
+                let is_paused = !self.queue.with(|queue| queue.paused);
+                self.pause_queue(is_paused);
+                self.status(t(if is_paused {
+                    "The sale queue is paused."
+                } else {
+                    "The sale queue continues."
+                }));
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    fn store_choice(&self, combo: Combo, key: &str) {
+        self.settings.set(key, combo.selected().unwrap_or(0));
+    }
+
+    fn store_text(&self, field: Window, key: &str) {
+        self.settings.set(key, field.text());
+    }
+
+    fn toggle_section(&self, section: Section) {
+        self.close_cell(false);
+        let is_open = !self.layout.is_open(section);
+        self.layout.open[section as usize].set(is_open);
+        self.settings.set_flag(&section.key(), is_open);
+        self.arrange();
+    }
+
+    /// Switches every option off, so that the game behaves as without the mod. What was already
+    /// changed in the save stays.
+    fn reset_all(&self) {
+        let question = t(
+            "Switch off all options, so that the game runs as without the mod?\n\nVehicles that were already repaired, painted or moved, the balance and changed contracts stay as they are.",
+        );
+        let style = MB_OKCANCEL | MB_ICONQUESTION;
+        if self.main.message_box(question, t("Reset all"), style) != IDOK {
+            return;
+        }
+        let controls = &self.controls;
+        let (edit, extras, trade) = (&controls.edit, &controls.extras, &controls.trade);
+        for check in [
+            extras.odometer,
+            extras.endless_fuel,
+            extras.strong_wash,
+            extras.full_speed,
+            controls.hold,
+            extras.tablet,
+            extras.trucks,
+            extras.safes,
+            extras.lockpicks,
+            extras.unlock,
+            trade.sell_on_site,
+            trade.sell_online,
+            controls.show.keep_full,
+            edit.photos,
+            edit.mileage,
+        ] {
+            check.set_checked(false);
+        }
+        for check in [edit.wash, edit.body, edit.repair, edit.plates, edit.fuel] {
+            check.set_checked(true);
+        }
+        extras.times.iter().for_each(|row| row.field.set_text("1"));
+        self.trading.times.set([1; TIMES.len()]);
+        self.poll.typed_at.set(None);
+        trade.talk.select(0);
+        self.settings.set("Negotiation", 0);
+        edit.parts.select(0);
+        self.settings.set("Parts", 0);
+        if self.queue.with(|queue| !queue.places.is_empty()) {
+            self.pause_queue(true);
+        }
+        self.save_settings();
+        let is_done = !is_in_game() || run_on_main(extras_off).is_some();
+        log!(
+            "All options reset{}",
+            if is_done {
+                ""
+            } else {
+                " (game not responding)"
+            }
+        );
+        self.status(t(if is_done {
+            "All options are off. The game runs as without the mod."
+        } else {
+            "All options are off. The game is not responding right now and takes this over later."
+        }));
+    }
+
+    fn run_diagnostics(&self) {
+        let path = dir().unwrap_or_default().join("CDSTrainer-Diagnostics.txt");
+        let Ok(file) = File::create(path) else {
+            self.status(t("The diagnostics file cannot be written."));
+            return;
+        };
+        let mut file = BufWriter::new(file);
+        let answer = run_on_main_within(Duration::from_secs(30), || {
+            writeln!(file, "Car Dealer Simulator Trainer {VERSION}")?;
+            diagnose(&mut file)?;
+            file.flush()
+        });
+        self.status(t(match answer {
+            Some(Ok(())) => "Diagnostics saved: CDSTrainer-Diagnostics.txt (in the trainer folder)",
+            Some(Err(_)) => "The diagnostics file cannot be written.",
+            None => NOT_RESPONDING,
+        }));
+    }
+
+    fn change_language(&self) {
+        let selected = self.controls.title.language.selected().unwrap_or(0);
+        let language = selected
+            .checked_sub(1)
+            .and_then(|index| LANGUAGES.get(index));
+        self.settings.set(
+            "Language",
+            language.map_or("auto", |language| language.code),
+        );
+        self.apply_language();
+        self.refresh(false);
+    }
+
+    fn cancel_job(&self) {
+        let Some(job) = self.run.with(|run| run.job.clone()) else {
+            return;
+        };
+        if matches!(&job.task, Task::Sale(sale) if sale.automatic) {
+            self.pause_queue(true); // otherwise the queue would start again at once
+        }
+        self.finish("Cancelled");
+    }
+
+    fn on_enter(&self) {
+        if !self.is_ready() {
+            return;
+        }
+        if self.controls.list.limit.has_focus() {
+            self.tick_worn();
+        } else if self.controls.trade.money.has_focus() {
+            self.change_balance();
+        }
+    }
+
+    /// Moving an open list would disturb it, so the window is arranged once it is closed.
+    fn on_price_range(&self, event: u32) {
+        let range = self.controls.ads.range;
+        let is_selected = event == CBN_SELCHANGE;
+        if is_selected {
+            self.store_choice(range, "SaleRange");
+        }
+        if event == CBN_CLOSEUP || (is_selected && !range.is_open()) {
+            self.arrange();
+        }
+    }
+
+    fn on_model(&self, is_new_brand: bool) {
+        if is_new_brand {
+            self.fill_models(None);
+        }
+        if let Some(model) = self.controls.spawn.model.selected_data() {
+            self.settings.set("SpawnModel", MODELS[model].name);
+        }
+        self.controls.heads[Section::Spawn as usize].invalidate();
+    }
+
+    fn on_times_typed(&self, index: usize, event: u32) {
+        self.poll.typed_at.set(Some(Instant::now()));
+        if event == EN_KILLFOCUS {
+            let field = self.controls.extras.times[index].field;
+            // An empty field or 0 becomes 1.
+            field.update_text(&times(field).to_string());
+            self.save_settings();
+        }
+    }
+
+    fn step_times(&self, index: usize, change: i32) {
+        let field = self.controls.extras.times[index].field;
+        let number = (times(field) + change).clamp(1, 99);
+        field.set_text(&number.to_string());
+        self.save_settings();
+        let mut all = self.trading.times.get();
+        all[index] = number;
+        self.trading.times.set(all);
+    }
+}

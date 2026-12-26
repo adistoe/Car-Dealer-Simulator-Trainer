@@ -1,0 +1,1043 @@
+//! The vehicle table: rows, search, filter, sorting and ticks.
+
+use std::cell::{Cell, RefCell};
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::{Duration, Instant};
+
+use windows_sys::Win32::Foundation::LRESULT;
+use windows_sys::Win32::Graphics::Gdi::PtInRect;
+use windows_sys::Win32::System::SystemServices::{MK_CONTROL, MK_SHIFT};
+use windows_sys::Win32::UI::Controls::{BST_CHECKED, BST_INDETERMINATE, BST_UNCHECKED};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    AppendMenuW, BM_GETCHECK, BM_SETCHECK, CreatePopupMenu, DestroyMenu, MF_STRING, TPM_RETURNCMD,
+    TPM_RIGHTBUTTON, TrackPopupMenu, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
+};
+
+use trainer_common::wide::wide;
+
+use super::connection::Link;
+use super::format::{compare, number, percent};
+use super::state::State;
+use super::theme::Theme;
+use super::{NOT_RESPONDING, Ui, with_ui};
+use crate::app::run_on_main;
+use crate::game::types::{Car, Lock, Place, Snapshot};
+use crate::jobs::start::{has_ad, place_name};
+use crate::lang::{t, tf};
+use crate::log;
+use crate::settings::Settings;
+use crate::win::common_controls::Message;
+use crate::win::window::cursor;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Column {
+    Name,
+    Safes,
+    Kind,
+    Color,
+    Plates,
+    Id,
+    Year,
+    Distance,
+    Condition,
+    Paint,
+    Body,
+    Technical,
+    Parts,
+    Fuel,
+    Mileage,
+    Value,
+    Rating,
+    Photos,
+    Place,
+    Status,
+}
+
+impl Column {
+    pub const ALL: [Self; 20] = [
+        Self::Name,
+        Self::Safes,
+        Self::Kind,
+        Self::Color,
+        Self::Plates,
+        Self::Id,
+        Self::Year,
+        Self::Distance,
+        Self::Condition,
+        Self::Paint,
+        Self::Body,
+        Self::Technical,
+        Self::Parts,
+        Self::Fuel,
+        Self::Mileage,
+        Self::Value,
+        Self::Rating,
+        Self::Photos,
+        Self::Place,
+        Self::Status,
+    ];
+
+    /// The columns with text for the search
+    const SEARCHED: [Self; 9] = [
+        Self::Name,
+        Self::Kind,
+        Self::Color,
+        Self::Plates,
+        Self::Id,
+        Self::Year,
+        Self::Parts,
+        Self::Place,
+        Self::Status,
+    ];
+
+    /// The English title, also used in the settings.
+    pub fn title(self) -> &'static str {
+        self.info().0
+    }
+
+    /// The first width at 100 % display scaling.
+    pub fn width(self) -> i32 {
+        self.info().1
+    }
+
+    fn info(self) -> (&'static str, i32) {
+        match self {
+            Self::Name => ("Vehicle", 170),
+            Self::Safes => ("Safe", 56),
+            Self::Kind => ("Type", 82),
+            Self::Color => ("Color", 86),
+            Self::Plates => ("Plates", 98),
+            Self::Id => ("No.", 62),
+            Self::Year => ("Year", 58),
+            Self::Distance => ("Distance", 74),
+            Self::Condition => ("Condition", 66),
+            Self::Paint => ("Paint", 52),
+            Self::Body => ("Body", 74),
+            Self::Technical => ("Technical", 62),
+            Self::Parts => ("Parts", 56),
+            Self::Fuel => ("Fuel", 52),
+            Self::Mileage => ("km", 62),
+            Self::Value => ("Value", 66),
+            Self::Rating => ("Game rating", 84),
+            Self::Photos => ("Photos", 52),
+            Self::Place => ("Location", 176),
+            Self::Status => ("Status", 196),
+        }
+    }
+}
+
+/// Which vehicles the table shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Filter {
+    All,
+    Editable,
+    New,
+    ForSale,
+    ByUser,
+    Locked,
+    InGarage,
+    WithSafe,
+    Waiting,
+}
+
+const FILTERS: [(Filter, &str); 9] = [
+    (Filter::All, "All vehicles"),
+    (Filter::Editable, "Editable"),
+    (Filter::New, "New vehicles"),
+    (Filter::ForSale, "For sale"),
+    (Filter::ByUser, "Locked by you"),
+    (Filter::Locked, "Not editable right now"),
+    (Filter::InGarage, "In the underground garage"),
+    (Filter::WithSafe, "With a safe"),
+    (Filter::Waiting, "Waiting for a sales space"),
+];
+
+/// Sorting by a column title: the first click is ascending, the second descending, the third back
+/// to the usual order (free vehicles first, nearest on top). Shift+click adds a column that decides
+/// between rows that are the same so far.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SortKey {
+    column: Column,
+    down: bool,
+}
+
+/// The row of the last click with the state that it got.
+#[derive(Clone, Debug, Default)]
+struct Anchor {
+    id: String,
+    on: bool,
+}
+
+pub struct VehicleTable {
+    pub snapshot: State<Snapshot>,
+    /// The vehicle of each row; the search hides the others
+    pub rows: State<Vec<usize>>,
+    sort: State<Vec<SortKey>>,
+    /// The program changes the table right now, not the player
+    pub filling: Cell<bool>,
+    /// Ticks of vehicles that the search or the filter hides. They come back with them, but nothing
+    /// is done to them.
+    hidden_ticks: State<BTreeSet<String>>,
+    anchor: RefCell<Anchor>,
+    /// What the third choice of "Apply to" shows
+    shown_current: RefCell<(bool, String)>,
+}
+
+impl VehicleTable {
+    pub fn load(settings: &Settings) -> Self {
+        let columns = settings.text("SortBy");
+        let columns = columns.split('|').filter_map(|title| {
+            Column::ALL
+                .into_iter()
+                .find(|column| column.title() == title)
+        });
+        let down = settings.text("SortDown");
+        let down = down
+            .chars()
+            .map(|c| c == '1')
+            .chain(std::iter::repeat(false));
+        let sort = columns
+            .zip(down)
+            .map(|(column, down)| SortKey { column, down })
+            .collect();
+        Self {
+            snapshot: State::default(),
+            rows: State::default(),
+            sort: State::new(sort),
+            filling: Cell::new(false),
+            hidden_ticks: State::default(),
+            anchor: RefCell::new(Anchor {
+                on: true,
+                ..Default::default()
+            }),
+            shown_current: RefCell::default(),
+        }
+    }
+
+    /// The vehicle of a row.
+    pub fn car(&self, row: usize) -> Option<Car> {
+        let index = self.rows.with(|rows| rows.get(row).copied())?;
+        self.snapshot
+            .with(|snapshot| snapshot.cars.get(index).cloned())
+    }
+}
+
+/// The widths of the last time, those of missing columns are 0.
+pub fn saved_widths(settings: &Settings, theme: &Theme) -> Vec<i32> {
+    let mut widths: Vec<i32> = settings
+        .text("ColumnWidths")
+        .split(',')
+        .filter_map(|width| width.parse().ok())
+        .collect();
+    let mut add = |count: usize, index: usize, column: Column| {
+        if widths.len() == count {
+            widths.insert(index, theme.scale(column.width()));
+        }
+    };
+    add(18, 16, Column::Photos); // stored by 0.16.0
+    add(19, 1, Column::Safes); // stored up to 0.25.0
+    if widths.len() != Column::ALL.len() {
+        widths = vec![0; Column::ALL.len()];
+    }
+    widths
+}
+
+fn place_text(car: &Car) -> String {
+    let Some(place) = car.place else {
+        return "–".to_owned();
+    };
+    const ZONES: [&str; 7] = [
+        "photo studio",
+        "paint booth",
+        "car wash",
+        "body workshop",
+        "lift",
+        "air compressor",
+        "fuel dispenser",
+    ];
+    let zone = usize::try_from(place.0)
+        .ok()
+        .and_then(|index| ZONES.get(index));
+    let name = match (zone, place) {
+        (Some(zone), _) => t(zone),
+        _ if place.is_parking_area() || place.is_truck_zone() => place_name(place),
+        (_, Place::GARAGE) => t("underground garage"),
+        (_, Place::LOADING) => t("loading space for the transporter"),
+        (_, Place::TRANSPORTER) => t("Tow Transporter"),
+        (_, Place::TOW_TRUCK) => t("tow truck"),
+        (_, Place::TUNING) => t("tuning workshop"),
+        (_, Place::SHOWROOM) => t("showroom"),
+        _ => t("parking space"),
+    };
+    if car.spot.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{name}, {}", tf("no. {0}", &[&car.spot]))
+    }
+}
+
+/// The number that a column is sorted by, if it is not the text.
+fn sort_number(car: &Car, column: Column) -> Option<f64> {
+    Some(match column {
+        // First click: vehicles with a safe on top
+        Column::Safes => -(car.safes as f64),
+        Column::Year => car.year.into(),
+        Column::Distance => car.distance.unwrap_or(-1.0),
+        Column::Condition => car.condition,
+        Column::Paint => car.paint,
+        Column::Body => car.body,
+        Column::Technical => car.parts,
+        Column::Fuel => car.fuel,
+        Column::Mileage => car.km,
+        Column::Value => car.value,
+        Column::Rating => car.rating,
+        Column::Photos => car.photos.map_or(-1.0, |photos| photos as f64),
+        _ => return None,
+    })
+}
+
+impl Ui {
+    pub fn name_by_id(&self, id: &str) -> String {
+        self.table.snapshot.with(|snapshot| {
+            let car = snapshot.cars.iter().find(|car| car.id == id);
+            car.map(|car| car.name.clone()).unwrap_or_default()
+        })
+    }
+
+    pub fn is_in_garage(&self, id: &str) -> bool {
+        self.table
+            .snapshot
+            .with(|snapshot| snapshot.cars.iter().any(|car| car.id == id && car.garage))
+    }
+
+    /// Shows the current vehicle on the third choice of "Apply to".
+    pub fn show_current(&self) {
+        let current = self.current.get();
+        let shown = (current.sitting, self.name_by_id(&current.id) + &current.id);
+        if self.table.shown_current.replace(shown.clone()) != shown {
+            self.controls.edit.scope[2].invalidate();
+        }
+    }
+
+    /// The ticked vehicles in the table.
+    pub fn chosen(&self) -> BTreeSet<String> {
+        let table = self.controls.list.table;
+        let snapshot = self.table.snapshot.get();
+        let rows = self.table.rows.get();
+        let shown = rows.iter().enumerate().take(table.len());
+        shown
+            .filter(|&(row, _)| table.is_ticked(row))
+            .filter_map(|(_, &index)| snapshot.cars.get(index))
+            .map(|car| car.id.clone())
+            .collect()
+    }
+
+    /// The ticked vehicles with those that are hidden, for restoring the ticks.
+    pub fn ticked(&self) -> BTreeSet<String> {
+        let mut ticked = self.chosen();
+        ticked.extend(self.table.hidden_ticks.get().iter().cloned());
+        ticked
+    }
+
+    pub fn state_text(&self, car: &Car) -> String {
+        if self.held.with(|held| held.contains(&car.id)) {
+            return t("in the current job").to_owned();
+        }
+        let lock = t(car.lock.text());
+        let place = self.queue.with(|queue| queue.places.get(&car.id).copied());
+        if let Some(place) = place.filter(|_| car.lock != Lock::ForSale) {
+            let text = tf("waiting for a sales space (no. {0})", &[&place]);
+            return if car.lock == Lock::Waiting {
+                text
+            } else {
+                format!("{text}, {lock}")
+            };
+        }
+        let for_sale = || tf("FOR SALE: {0} $", &[&number(car.ad.price)]);
+        match car.lock {
+            Lock::InUse if car.place.is_some() => t("in use").to_owned(),
+            Lock::ForSale if car.ad.price > 0.0 && car.fresh => {
+                format!("{}, {}", for_sale(), t("new vehicle"))
+            }
+            Lock::ForSale if car.ad.price > 0.0 => for_sale(),
+            Lock::ByUser if car.ad.price > 0.0 => format!("{}, {lock}", for_sale()),
+            Lock::Free => {
+                let result = self.results.with(|results| results.get(&car.id).cloned());
+                result.unwrap_or_else(|| {
+                    t(if car.fresh {
+                        "new vehicle"
+                    } else if car.service {
+                        "service vehicle – only when ticked"
+                    } else {
+                        "ready"
+                    })
+                    .to_owned()
+                })
+            }
+            _ => lock.to_owned(),
+        }
+    }
+
+    fn cell_text(&self, car: &Car, column: Column) -> String {
+        const NONE: &str = "–";
+        match column {
+            Column::Name => car.name.clone(),
+            Column::Safes if car.safes == 0 => NONE.to_owned(),
+            Column::Safes => car.safes.to_string(),
+            Column::Kind | Column::Id if car.service => NONE.to_owned(),
+            Column::Kind => t(car.kind).to_owned(),
+            Column::Color => t(car.color).to_owned(),
+            Column::Plates => {
+                let age = t(if car.plate { "new" } else { "old" });
+                if car.state.is_empty() {
+                    age.to_owned()
+                } else {
+                    format!("{}, {age}", car.state)
+                }
+            }
+            Column::Id => car.id.chars().take(6).collect(),
+            Column::Year => car.year.to_string(),
+            Column::Distance => car
+                .distance
+                .map_or(NONE.to_owned(), |meters| format!("{} m", number(meters))),
+            Column::Condition => percent(car.condition),
+            Column::Paint => percent(car.paint),
+            Column::Body => percent(car.body),
+            Column::Technical => percent(car.parts),
+            Column::Parts => if car.slots == 0 {
+                "?"
+            } else if car.race == car.slots {
+                "Race"
+            } else if car.sport == car.slots {
+                "Sport"
+            } else {
+                t(if car.race + car.sport == 0 {
+                    "stock"
+                } else {
+                    "mixed"
+                })
+            }
+            .to_owned(),
+            Column::Fuel => percent(car.fuel),
+            Column::Mileage => number(car.km),
+            Column::Value => number(car.value),
+            Column::Rating => percent(car.rating),
+            Column::Photos => match car.photos {
+                None => "?".to_owned(),
+                Some(0) => NONE.to_owned(),
+                Some(photos) => photos.to_string(),
+            },
+            Column::Place => place_text(car),
+            Column::Status => self.state_text(car),
+        }
+    }
+
+    /// Updates the check box in the table header and the numbers above the table.
+    pub fn show_ticks(&self) {
+        let list = &self.controls.list;
+        let snapshot = self.table.snapshot.get();
+        let rows = self.table.rows.get();
+        let (mut possible, mut on, mut ticked, mut ads) = (0, 0, 0, 0);
+        for (row, &index) in rows.iter().enumerate().take(list.table.len()) {
+            let Some(car) = snapshot.cars.get(index) else {
+                continue;
+            };
+            let is_ticked = list.table.is_ticked(row);
+            let is_meant = car.lock == Lock::Free && !car.service;
+            ticked += usize::from(is_ticked);
+            possible += usize::from(is_meant);
+            on += usize::from(is_meant && is_ticked);
+            ads += usize::from(has_ad(car));
+        }
+        if possible == 0 {
+            // Only vehicles for sale in the list: the header box is for them.
+            (possible, on) = (ads, ticked);
+        }
+        let state = if ticked == 0 {
+            BST_UNCHECKED
+        } else if on == possible {
+            BST_CHECKED
+        } else {
+            BST_INDETERMINATE
+        };
+        if list.tick_all.send_number(BM_GETCHECK, 0, 0) != state as LRESULT {
+            list.tick_all.send_number(BM_SETCHECK, state as usize, 0);
+        }
+        let total = snapshot.cars.len();
+        let text = if rows.len() == total {
+            let garage = snapshot.cars.iter().filter(|car| car.garage).count();
+            let free = snapshot
+                .cars
+                .iter()
+                .filter(|car| car.lock == Lock::Free)
+                .count();
+            tf(
+                "{0} vehicles · {1} editable · {2} in the underground garage · {3} ticked",
+                &[&total, &free, &garage, &ticked],
+            )
+        } else {
+            let found = tf("{0} of {1} found", &[&rows.len(), &total]);
+            let hidden = self.table.hidden_ticks.with(BTreeSet::len);
+            let hidden = if hidden == 0 {
+                String::new()
+            } else {
+                tf(" (+ {0} hidden, not included)", &[&hidden])
+            };
+            format!("{found} · {}{hidden}", tf("{0} ticked", &[&ticked]))
+        };
+        list.count.update_text(&text);
+        self.redraw_heads();
+    }
+
+    fn passes(&self, car: &Car, filter: Filter) -> bool {
+        let for_sale = car.lock == Lock::ForSale || car.ad.price > 0.0;
+        match filter {
+            Filter::All => true,
+            Filter::Editable => car.lock == Lock::Free,
+            Filter::New => car.fresh,
+            Filter::ForSale => for_sale,
+            Filter::ByUser => car.lock == Lock::ByUser,
+            Filter::Locked => {
+                !matches!(car.lock, Lock::Free | Lock::ByUser | Lock::Waiting) && !for_sale
+            }
+            Filter::InGarage => car.garage,
+            Filter::WithSafe => car.safes > 0,
+            Filter::Waiting => self.queue.with(|queue| queue.places.contains_key(&car.id)),
+        }
+    }
+
+    /// Every word of the search has to occur in one of the text columns.
+    fn contains_words(&self, car: &Car, words: &[&str]) -> bool {
+        if words.is_empty() {
+            return true;
+        }
+        let mut text = String::new();
+        if car.safes > 0 {
+            text += t("Safe");
+            text.push('\n');
+        }
+        for column in Column::SEARCHED {
+            text += &self.cell_text(car, column);
+            text.push('\n');
+        }
+        let text = text.to_lowercase();
+        words.iter().all(|word| text.contains(word))
+    }
+
+    fn search(&self, keep: &BTreeSet<String>) {
+        let list = &self.controls.list;
+        let words = list.search.text().to_lowercase();
+        let words: Vec<&str> = words.split_whitespace().collect();
+        let filter = FILTERS[list.filter.selected().unwrap_or(0)].0;
+        let snapshot = self.table.snapshot.get();
+        let mut rows = Vec::new();
+        let mut hidden = BTreeSet::new();
+        for (index, car) in snapshot.cars.iter().enumerate() {
+            if self.passes(car, filter) && self.contains_words(car, &words) {
+                rows.push(index);
+            } else if self.is_tickable(car) && keep.contains(&car.id) {
+                hidden.insert(car.id.clone());
+            }
+        }
+        self.table.rows.set(rows);
+        self.table.hidden_ticks.set(hidden);
+    }
+
+    /// Shows the vehicles and ticks some of them. Rows are reused and only changed cells are
+    /// written, so nothing flickers.
+    pub fn fill(&self, keep: &BTreeSet<String>) {
+        let table = self.controls.list.table;
+        self.table.filling.set(true);
+        self.search(keep);
+        let snapshot = self.table.snapshot.get();
+        let rows = self.table.rows.get();
+        table.resize(rows.len());
+        let mut has_new_colors = false;
+        for (row, &index) in rows.iter().enumerate() {
+            let car = &snapshot.cars[index];
+            for (at, column) in Column::ALL.into_iter().enumerate() {
+                table.set_cell(row, at, &self.cell_text(car, column));
+            }
+            let is_ticked = self.is_tickable(car) && keep.contains(&car.id);
+            if table.is_ticked(row) != is_ticked {
+                table.tick(row, is_ticked);
+            }
+            let is_held = self.held.with(|held| held.contains(&car.id));
+            let look =
+                car.lock as isize + 100 * isize::from(car.fresh) + 1000 * isize::from(is_held);
+            if table.row_data(row) != look {
+                table.set_row_data(row, look);
+                has_new_colors = true;
+            }
+        }
+        self.table.filling.set(false);
+        if has_new_colors {
+            table.invalidate();
+        }
+        self.show_ticks();
+    }
+
+    fn sort_mark(&self, column: Column) -> String {
+        let sort = self.table.sort.get();
+        let Some(at) = sort.iter().position(|key| key.column == column) else {
+            return String::new();
+        };
+        let arrow = if sort[at].down { "↓" } else { "↑" };
+        if sort.len() > 1 {
+            format!("{arrow}{} ", at + 1)
+        } else {
+            format!("{arrow} ")
+        }
+    }
+
+    pub fn show_headers(&self) {
+        for (index, column) in Column::ALL.into_iter().enumerate() {
+            // Room for the check box
+            let room = if index == 0 { "       " } else { "" };
+            let title = format!("{room}{}{}", self.sort_mark(column), t(column.title()));
+            self.controls.list.table.set_column_title(index, &title);
+        }
+        let activity = &self.controls.activity;
+        for (index, title) in ["Activity", "Vehicle", "Status"].into_iter().enumerate() {
+            activity.table.set_column_title(index, t(title));
+        }
+        for (index, title) in ["Time", "Event"].into_iter().enumerate() {
+            activity.log.set_column_title(index, t(title));
+        }
+    }
+
+    /// The names of the filters.
+    pub fn fill_filters(&self) {
+        let filter = self.controls.list.filter;
+        let selected = filter.selected().unwrap_or(0);
+        filter.fill(FILTERS.map(|(_, name)| t(name)), selected);
+    }
+
+    fn sort(&self, cars: &mut Vec<Car>) {
+        enum Value {
+            Number(f64),
+            Text(String),
+        }
+        let sort = self.table.sort.get();
+        if sort.is_empty() {
+            return;
+        }
+        let value = |car: &Car, column| {
+            sort_number(car, column)
+                .map_or_else(|| Value::Text(self.cell_text(car, column)), Value::Number)
+        };
+        let mut keyed: Vec<(Vec<Value>, Car)> = std::mem::take(cars)
+            .into_iter()
+            .map(|car| {
+                (
+                    sort.iter().map(|key| value(&car, key.column)).collect(),
+                    car,
+                )
+            })
+            .collect();
+        keyed.sort_by(|(a, _), (b, _)| {
+            let compared = sort.iter().zip(a.iter().zip(b)).map(|(key, pair)| {
+                let order = match pair {
+                    (Value::Number(a), Value::Number(b)) => {
+                        // Without a distance (garage): always at the end
+                        if key.column == Column::Distance && (*a < 0.0) != (*b < 0.0) {
+                            return b.total_cmp(a);
+                        }
+                        a.total_cmp(b)
+                    }
+                    (Value::Text(a), Value::Text(b)) => compare(a, b),
+                    _ => Ordering::Equal,
+                };
+                if key.down { order.reverse() } else { order }
+            });
+            compared
+                .into_iter()
+                .find(|order| order.is_ne())
+                .unwrap_or(Ordering::Equal)
+        });
+        *cars = keyed.into_iter().map(|(_, car)| car).collect();
+    }
+
+    /// Marks the vehicles that the player has locked and those in the sale queue.
+    fn mark(&self, cars: &mut [Car]) {
+        let locks = self.locks.get();
+        for car in cars.iter_mut().filter(|car| locks.contains(&car.id)) {
+            car.lock = Lock::ByUser;
+        }
+        self.queue.update(|queue| queue.mark(cars));
+    }
+
+    /// Reads all vehicles. Returns false if that is not possible.
+    pub fn refresh(&self, quiet: bool) -> bool {
+        if !crate::app::is_in_game() {
+            self.show_waiting();
+            return false;
+        }
+        let keep = self.ticked();
+        let Some(mut snapshot) = run_on_main(self.setup.take_snapshot) else {
+            self.status(t(NOT_RESPONDING));
+            return false;
+        };
+        self.mark(&mut snapshot.cars);
+        self.sort(&mut snapshot.cars);
+        self.table.snapshot.set(snapshot);
+        self.poll.updated_at.set(Some(Instant::now()));
+        self.fill(&keep);
+        self.show_places();
+        self.show_current();
+        let snapshot = self.table.snapshot.get();
+        if let Some(error) = &snapshot.error {
+            log!("{error}");
+            self.set_link(Link::NoSave);
+            self.status(t(error.as_str()));
+            return false;
+        }
+        self.set_link(Link::Ready);
+        if !quiet {
+            let free = snapshot.cars.iter().filter(|car| car.lock == Lock::Free);
+            let garage = free.clone().filter(|car| car.garage).count();
+            let mut text = tf(
+                "{0} own vehicles, {1} of them editable ({2} in the garage).",
+                &[&snapshot.cars.len(), &free.count(), &garage],
+            );
+            if !snapshot.dlc {
+                text += t(" Sport and race parts are not available without the tuning DLC.");
+            }
+            self.status(&text);
+        }
+        true
+    }
+
+    fn is_mouse_over_table(&self) -> bool {
+        let rect = self.controls.list.table.rect();
+        // SAFETY: The rectangle is valid.
+        self.main.is_foreground() && unsafe { PtInRect(&rect, cursor()) != 0 }
+    }
+
+    /// Shows new data from the running game. The order stays as it is while the mouse is over the
+    /// table.
+    pub fn live_update(&self, mut snapshot: Snapshot) {
+        if snapshot.error.is_some() {
+            return;
+        }
+        self.mark(&mut snapshot.cars);
+        let keep = self.ticked();
+        if self
+            .poll
+            .result_at
+            .get()
+            .is_some_and(|at| at.elapsed() > Duration::from_secs(60))
+        {
+            self.results.update(BTreeMap::clear);
+            self.poll.result_at.set(None);
+        }
+        if self.is_mouse_over_table() {
+            let old = self.table.snapshot.get();
+            let places: BTreeMap<&str, usize> = old
+                .cars
+                .iter()
+                .zip(0..)
+                .map(|(car, at)| (car.id.as_str(), at))
+                .collect();
+            snapshot
+                .cars
+                .sort_by_key(|car| places.get(car.id.as_str()).copied().unwrap_or(usize::MAX));
+        } else {
+            self.sort(&mut snapshot.cars);
+        }
+        self.table.snapshot.set(snapshot);
+        self.fill(&keep);
+        self.show_places();
+        self.show_current();
+    }
+
+    /// A click sorts by one column: ascending, descending, off. Shift+click does the same for one
+    /// more column.
+    pub fn sort_by(&self, column: usize, more: bool) {
+        let Some(&column) = Column::ALL.get(column) else {
+            return;
+        };
+        self.table.sort.update(|sort| {
+            let at = sort.iter().position(|key| key.column == column);
+            match at {
+                Some(at) if more || sort.len() == 1 => {
+                    if sort[at].down {
+                        sort.remove(at);
+                    } else {
+                        sort[at].down = true;
+                    }
+                }
+                _ => {
+                    if !more {
+                        sort.clear();
+                    }
+                    sort.push(SortKey {
+                        column,
+                        down: false,
+                    });
+                }
+            }
+        });
+        let sort = self.table.sort.get();
+        let titles: Vec<&str> = sort.iter().map(|key| key.column.title()).collect();
+        let down: String = sort
+            .iter()
+            .map(|key| if key.down { '1' } else { '0' })
+            .collect();
+        self.settings.set("SortBy", titles.join("|"));
+        self.settings
+            .set("SortDown", if down.is_empty() { "0" } else { &down });
+        let keep = self.ticked();
+        let mut cars = self.table.snapshot.with(|snapshot| snapshot.cars.clone());
+        if sort.is_empty() {
+            crate::game::vehicles::sort_cars(&mut cars);
+        } else {
+            self.sort(&mut cars);
+        }
+        self.table.snapshot.update(|snapshot| snapshot.cars = cars);
+        self.show_headers();
+        self.fill(&keep);
+    }
+
+    /// The vehicles in the table that fit, together with the hidden ticks.
+    fn with_hidden(&self, fits: impl Fn(&Car) -> bool) -> BTreeSet<String> {
+        let snapshot = self.table.snapshot.get();
+        let mut ids = BTreeSet::clone(&self.table.hidden_ticks.get());
+        let cars = self.table.rows.get();
+        let cars = cars.iter().map(|&index| &snapshot.cars[index]);
+        ids.extend(cars.filter(|car| fits(car)).map(|car| car.id.clone()));
+        ids
+    }
+
+    /// Ticks all vehicles in the table that can be edited, or none. The tow vehicles are left out
+    /// here like everywhere else where "all" is meant.
+    pub fn tick_all(&self, on: bool) {
+        let hidden = self.table.hidden_ticks.get();
+        let mut keep = BTreeSet::clone(&hidden);
+        if on {
+            keep = self.with_hidden(|car| car.lock == Lock::Free && !car.service);
+            if keep.len() == hidden.len() {
+                keep = self.with_hidden(has_ad);
+            }
+        }
+        self.fill(&keep);
+        if !self.is_busy() {
+            self.status(&tf("{0} vehicles ticked.", &[&self.chosen().len()]));
+        }
+    }
+
+    /// The vehicles of a job lose their ticks, so that the next one can be prepared.
+    pub fn untick(&self, ids: &[String]) {
+        let mut keep = self.ticked();
+        self.returning_ticks
+            .set(ids.iter().filter(|id| keep.remove(*id)).cloned().collect());
+        self.fill(&keep);
+    }
+
+    /// Shows a new ad right away, without reading all vehicles again.
+    pub fn show_for_sale(&self, id: &str, price: f64) {
+        self.table.snapshot.update(|snapshot| {
+            if let Some(car) = snapshot.cars.iter_mut().find(|car| car.id == id) {
+                car.lock = Lock::ForSale;
+                car.ad.price = price;
+            }
+        });
+    }
+
+    /// Ticks all vehicles in the table whose condition is below the limit.
+    pub fn tick_worn(&self) {
+        let field = self.controls.list.limit;
+        let limit = field.text().parse().unwrap_or(100).clamp(1, 100);
+        field.set_text(&limit.to_string());
+        self.settings.set("ConditionLimit", limit);
+        let least = f64::from(limit) / 100.0 - 1e-9;
+        let keep =
+            self.with_hidden(|car| car.lock == Lock::Free && !car.service && car.condition < least);
+        self.fill(&keep);
+        if !self.is_busy() {
+            let number = keep.len() - self.table.hidden_ticks.with(BTreeSet::len).min(keep.len());
+            self.status(&tf(
+                "{0} vehicles with a condition below {1} % ticked.",
+                &[&number, &limit],
+            ));
+        }
+    }
+
+    /// Ctrl+click ticks or unticks a row, Shift+click does the same for everything between the last
+    /// click and this row.
+    fn on_click(&self, message: Message) -> Option<LRESULT> {
+        let table = self.controls.list.table;
+        let (row, _) = table.hit_test(message.point())?;
+        let car = self.table.car(row)?;
+        let keys = message.wparam as u32;
+        let (ctrl, shift) = (keys & MK_CONTROL != 0, keys & MK_SHIFT != 0);
+        if !ctrl && !shift {
+            let was_ticked = table.is_ticked(row);
+            let result = message.default();
+            let on = !(was_ticked && row < table.len() && !table.is_ticked(row));
+            self.table.anchor.replace(Anchor { id: car.id, on });
+            return Some(result);
+        }
+        table.focus();
+        table.focus_row(row);
+        let anchor = self.table.anchor.borrow().clone();
+        let mut from = row;
+        let mut on = !table.is_ticked(row);
+        if shift {
+            let rows = self.table.rows.with(Vec::len);
+            let last =
+                (0..rows).find(|&row| self.table.car(row).is_some_and(|car| car.id == anchor.id));
+            from = last.unwrap_or(row);
+            on = anchor.on;
+        } else if !self.is_tickable(&car) {
+            self.refuse_tick(&car);
+            return Some(0);
+        }
+        self.table.filling.set(true);
+        for row in from.min(row)..=from.max(row) {
+            if self
+                .table
+                .car(row)
+                .is_some_and(|car| self.is_tickable(&car))
+            {
+                table.tick(row, on);
+            }
+        }
+        self.table.filling.set(false);
+        self.show_ticks();
+        if !shift {
+            self.table.anchor.replace(Anchor { id: car.id, on });
+        }
+        Some(0)
+    }
+
+    pub fn refuse_tick(&self, car: &Car) {
+        let text = t("This vehicle is not touched: ").to_owned() + &self.state_text(car);
+        self.status(&text);
+    }
+
+    /// Right-click on a vehicle: locks or unlocks it, or all ticked ones.
+    pub fn lock_menu(&self, row: usize) {
+        #[derive(Clone, Copy)]
+        enum Choice {
+            Toggle,
+            LockTicked,
+            UnlockAll,
+            Unqueue,
+        }
+        let Some(car) = self.table.car(row) else {
+            return;
+        };
+        let ticked = self.chosen();
+        let is_locked = self.locks.with(|locks| locks.contains(&car.id));
+        let mut entries = vec![(
+            Choice::Toggle,
+            tf(
+                if is_locked { "Unlock {0}" } else { "Lock {0}" },
+                &[&car.name],
+            ),
+        )];
+        if ticked.len() > 1 && ticked.contains(&car.id) {
+            let text = tf("Lock all {0} ticked vehicles", &[&ticked.len()]);
+            entries.push((Choice::LockTicked, text));
+        }
+        if is_locked && self.locks.with(|locks| locks.ids().len() > 1) {
+            entries.push((Choice::UnlockAll, t("Unlock all vehicles").to_owned()));
+        }
+        if self.queue.with(|queue| queue.places.contains_key(&car.id))
+            && !self.held.with(|held| held.contains(&car.id))
+        {
+            entries.push((
+                Choice::Unqueue,
+                tf("Remove {0} from the sale queue", &[&car.name]),
+            ));
+        }
+        let texts: Vec<&str> = entries.iter().map(|(_, text)| text.as_str()).collect();
+        let Some((choice, _)) = self.show_menu(&texts).and_then(|index| entries.get(index)) else {
+            return;
+        };
+        let text = match choice {
+            Choice::Unqueue => {
+                self.unqueue(&car.id);
+                self.fill(&self.ticked());
+                self.status(&tf("{0} is no longer in the sale queue.", &[&car.name]));
+                return;
+            }
+            Choice::Toggle if is_locked => {
+                self.lock(&car.id, false);
+                tf("{0} is unlocked.", &[&car.name])
+            }
+            Choice::Toggle => {
+                self.lock(&car.id, true);
+                tf(
+                    "{0} is locked. Nothing changes it until you unlock it.",
+                    &[&car.name],
+                )
+            }
+            Choice::LockTicked => {
+                ticked.iter().for_each(|id| self.lock(id, true));
+                tf(
+                    "{0} vehicles are locked. Nothing changes them until you unlock them.",
+                    &[&ticked.len()],
+                )
+            }
+            Choice::UnlockAll => {
+                // Only those of this save
+                for car in &self.table.snapshot.get().cars {
+                    if self.locks.with(|locks| locks.contains(&car.id)) {
+                        self.lock(&car.id, false);
+                    }
+                }
+                t("All vehicles are unlocked.").to_owned()
+            }
+        };
+        // The selection would hide the color.
+        self.controls.list.table.select_none();
+        self.refresh(true);
+        self.status(&text);
+    }
+
+    fn lock(&self, id: &str, on: bool) {
+        self.locks.update(|locks| locks.set(&self.settings, id, on));
+        if on {
+            self.unqueue(id);
+            self.drop_from_jobs(id);
+        }
+    }
+
+    /// Shows a menu at the mouse position and returns the number of the chosen entry.
+    fn show_menu(&self, entries: &[&str]) -> Option<usize> {
+        let at = cursor();
+        self.main.bring_to_front();
+        // SAFETY: The menu is valid until it is destroyed; the texts are zero-terminated and
+        // copied.
+        let chosen = unsafe {
+            let menu = CreatePopupMenu();
+            for (index, entry) in entries.iter().enumerate() {
+                AppendMenuW(menu, MF_STRING, index + 1, wide(entry).as_ptr());
+            }
+            let flags = TPM_RETURNCMD | TPM_RIGHTBUTTON;
+            let chosen = TrackPopupMenu(menu, flags, at.x, at.y, 0, self.main.0, std::ptr::null());
+            DestroyMenu(menu);
+            chosen
+        };
+        usize::try_from(chosen).ok()?.checked_sub(1)
+    }
+
+    pub fn save_columns(&self) {
+        let table = self.controls.list.table;
+        let widths: Vec<String> = (0..Column::ALL.len())
+            .map(|index| table.column_width(index).to_string())
+            .collect();
+        self.settings.set("ColumnWidths", widths.join(","));
+    }
+}
+
+/// The messages of the vehicle table.
+pub fn on_vehicles(message: Message) -> Option<LRESULT> {
+    if matches!(message.id, WM_LBUTTONDOWN | WM_LBUTTONDBLCLK) {
+        return with_ui(|ui| ui.on_click(message)).flatten();
+    }
+    None
+}
