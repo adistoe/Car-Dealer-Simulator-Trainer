@@ -31,7 +31,7 @@ static LRESULT CALLBACK GameWndHook(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             r->fn(r->ctx);
             InterlockedExchange(&r->state, 3);
             SetEvent(r->done);
-        } else {              // The caller gave up; clean up here.
+        } else {  // The caller gave up; clean up here.
             CloseHandle(r->done);
             delete r;
         }
@@ -43,26 +43,32 @@ static LRESULT CALLBACK GameWndHook(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 static bool RunOnMain(void (*fn)(void*), void* ctx, uint32_t timeoutMs) {
     MainRequest* r = new MainRequest{fn, ctx, 0, CreateEventW(nullptr, TRUE, FALSE, nullptr)};
     if (!PostMessageW(g_api.gameWnd, WM_TRAINER_RUN, RUN_MAGIC, (LPARAM)r)) {
-        CloseHandle(r->done); delete r; return false;
+        CloseHandle(r->done);
+        delete r;
+        return false;
     }
     if (WaitForSingleObject(r->done, timeoutMs) != WAIT_OBJECT_0) {
-        if (InterlockedCompareExchange(&r->state, 2, 0) == 0) return false;  // the hook frees r
-        WaitForSingleObject(r->done, INFINITE);                              // already running: wait
+        if (InterlockedCompareExchange(&r->state, 2, 0) == 0)
+            return false;                        // the hook frees r
+        WaitForSingleObject(r->done, INFINITE);  // already running: wait
     }
     CloseHandle(r->done);
     delete r;
     return true;
 }
 
-static void RequestReload() { SetEvent(g_reloadEvent); }
+static void RequestReload() {
+    SetEvent(g_reloadEvent);
+}
 
 static void UnloadCore() {
-    if (!g_core) return;
+    if (!g_core)
+        return;
     auto stop = (CoreStop_t)(void*)GetProcAddress(g_core, "CoreStop");
     if (stop && stop()) {
         FreeLibrary(g_core);
         DeleteFileW(g_corePath);
-    }   // otherwise keep the old version in memory instead of risking a crash
+    }  // otherwise keep the old version in memory instead of risking a crash
     g_core = nullptr;
 }
 
@@ -75,38 +81,60 @@ static void LoadCore() {
     CreateDirectoryW(tmpDir, nullptr);
     swprintf(g_corePath, MAX_PATH, L"%ls\\core_%lu_%lu.dll", tmpDir, GetCurrentProcessId(), GetTickCount());
     if (!CopyFileW(src, g_corePath, FALSE)) {
-        MessageBoxW(nullptr, L"CDSTrainerCore.dll was not found or is locked.\nIt must be in the same folder as CDSTrainer.exe.",
+        MessageBoxW(nullptr,
+                    L"CDSTrainerCore.dll was not found or is locked.\nIt must be in the same folder as CDSTrainer.exe.",
                     L"Car Dealer Simulator Trainer", MB_ICONERROR | MB_TOPMOST);
         return;
     }
     g_core = LoadLibraryW(g_corePath);
     auto start = g_core ? (CoreStart_t)(void*)GetProcAddress(g_core, "CoreStart") : nullptr;
     if (!start || !start(&g_api)) {
-        if (g_core) { FreeLibrary(g_core); g_core = nullptr; }
+        if (g_core) {
+            FreeLibrary(g_core);
+            g_core = nullptr;
+        }
         DeleteFileW(g_corePath);
-        MessageBoxW(nullptr, L"The mod could not be started (see CDSTrainer.log; an antivirus program may also block it).",
+        MessageBoxW(nullptr,
+                    L"The mod could not be started (see CDSTrainer.log; an antivirus program may also block it).",
                     L"Car Dealer Simulator Trainer", MB_ICONERROR | MB_TOPMOST);
     }
 }
 
-struct FindCtx { HWND best; long area; };
+struct FindCtx {
+    HWND best;
+    long area;
+};
+
 static BOOL CALLBACK FindGameWnd(HWND h, LPARAM lp) {
-    DWORD pid = 0; GetWindowThreadProcessId(h, &pid);
-    if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || GetWindow(h, GW_OWNER)) return TRUE;
-    wchar_t cls[64]; GetClassNameW(h, cls, 64);
-    if (wcscmp(cls, L"UnrealWindow") != 0) return TRUE;
-    RECT r; GetWindowRect(h, &r);
+    DWORD pid = 0;
+    GetWindowThreadProcessId(h, &pid);
+    if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || GetWindow(h, GW_OWNER))
+        return TRUE;
+    wchar_t cls[64];
+    GetClassNameW(h, cls, 64);
+    if (wcscmp(cls, L"UnrealWindow") != 0)
+        return TRUE;
+    RECT r;
+    GetWindowRect(h, &r);
     long a = (r.right - r.left) * (r.bottom - r.top);
     FindCtx* c = (FindCtx*)lp;
-    if (!c->best || a > c->area) { c->best = h; c->area = a; }
+    if (!c->best || a > c->area) {
+        c->best = h;
+        c->area = a;
+    }
     return TRUE;
 }
 
 static DWORD WINAPI LoaderThread(LPVOID) {
     FindCtx c{};
-    for (int i = 0; i < 600 && !c.best; i++) { EnumWindows(FindGameWnd, (LPARAM)&c); if (!c.best) Sleep(100); }
+    for (int i = 0; i < 600 && !c.best; i++) {
+        EnumWindows(FindGameWnd, (LPARAM)&c);
+        if (!c.best)
+            Sleep(100);
+    }
     if (!c.best) {
-        MessageBoxW(nullptr, L"The game window was not found.", L"Car Dealer Simulator Trainer", MB_ICONERROR | MB_TOPMOST);
+        MessageBoxW(nullptr, L"The game window was not found.", L"Car Dealer Simulator Trainer",
+                    MB_ICONERROR | MB_TOPMOST);
         return 0;
     }
     g_api.gameWnd = c.best;
@@ -126,13 +154,15 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
         g_api.version = CDSTRAINER_LOADER_API_VERSION;
         g_api.RunOnMain = RunOnMain;
         g_api.RequestReload = RequestReload;
-        g_api.winX = 80; g_api.winY = 80;
+        g_api.winX = 80;
+        g_api.winY = 80;
         GetModuleFileNameW(inst, g_api.dir, MAX_PATH);
         wchar_t* slash = wcsrchr(g_api.dir, L'\\');
-        if (slash) slash[1] = 0;
+        if (slash)
+            slash[1] = 0;
         wchar_t name[64];
         swprintf(name, 64, L"Local\\CDSTrainerReload_%lu", GetCurrentProcessId());
-        g_reloadEvent = CreateEventW(nullptr, FALSE, FALSE, name);   // auto-reset
+        g_reloadEvent = CreateEventW(nullptr, FALSE, FALSE, name);  // auto-reset
         CloseHandle(CreateThread(nullptr, 0, LoaderThread, nullptr, 0, nullptr));
     }
     return TRUE;

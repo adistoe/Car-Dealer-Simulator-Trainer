@@ -13,10 +13,10 @@ struct LoaderApi {
     // Asks the loader to unload the mod and load the current CDSTrainerCore.dll again.
     void (*RequestReload)();
     HWND gameWnd;
-    wchar_t dir[MAX_PATH];   // folder of CDSTrainer.exe / core / log, with trailing backslash
-    int winX, winY;          // window position, survives a reload
+    wchar_t dir[MAX_PATH];  // folder of CDSTrainer.exe / core / log, with trailing backslash
+    int winX, winY;         // window position, survives a reload
 };
 
 // Exports of the core DLL
-typedef bool (*CoreStart_t)(LoaderApi* api);   // starts the mod window (own UI thread)
-typedef bool (*CoreStop_t)();                  // closes the window; false = hangs, do not unload
+typedef bool (*CoreStart_t)(LoaderApi* api);  // starts the mod window (own UI thread)
+typedef bool (*CoreStop_t)();                 // closes the window; false = hangs, do not unload
