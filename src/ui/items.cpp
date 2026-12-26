@@ -15,6 +15,7 @@
 #include "game/types.h"
 #include "game/world.h"
 #include "lang/lang.h"
+#include "ui/connection.h"
 #include "ui/controls.h"
 #include "ui/format.h"
 #include "ui/status.h"
@@ -166,6 +167,8 @@ void FillNewItems() {  // the items of the chosen kind
 
 // Changing the items in the inventory and in the storage; the list itself is further up.
 static void ReadItems() {
+    if (!Ready())
+        return;
     game::ItemList l;
     int where = Where();
     if (RunOnMain(

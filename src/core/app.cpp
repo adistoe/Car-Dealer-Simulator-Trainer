@@ -31,5 +31,5 @@ static void Trampoline(void* c) {
 }
 
 bool RunOnMain(std::function<void()> fn, UINT ms) {
-    return g_app.loader->RunOnMain(Trampoline, &fn, ms);
+    return g_app.loader->RunOnMain && g_app.loader->RunOnMain(Trampoline, &fn, ms);
 }

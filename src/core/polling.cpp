@@ -19,6 +19,7 @@
 #include "game/types.h"
 #include "game/world.h"
 #include "lang/lang.h"
+#include "ui/connection.h"
 #include "ui/controls.h"
 #include "ui/format.h"
 #include "ui/items.h"
@@ -33,6 +34,10 @@ CurrentVehicle g_current;
 static DWORD g_nextPoll;
 
 void Poll() {
+    if (!Ready()) {
+        WaitForSave();
+        return;
+    }
     DWORD now = GetTickCount();
     if ((int)(now - g_nextPoll) < 0)
         return;
@@ -95,10 +100,16 @@ void Poll() {
         in.catalog = g_items.catalog.empty();
     }
     game::PollOut r;
-    if (!RunOnMain([&] { r = game::Poll(in); }, 500) || !r.ok) {
+    bool answered = RunOnMain([&] { r = game::Poll(in); }, 500);
+    if (answered && !r.ok && !g_run.busy && SaveIsLoaded() == false) {  // back in the main menu
+        SetLink(Link::NO_SAVE);
+        ShowWaiting();
+        return;
+    }
+    if (!answered || !r.ok) {
         g_nextPoll = GetTickCount() + 5000;
         return;
-    }  // main menu or loading: check less often
+    }  // loading: check less often
     SetTimer(g_window.main, TM_POLL, r.talk.open ? 80 : 300, nullptr);
     if (r.money != g_trading.balance) {
         g_trading.balance = r.money;

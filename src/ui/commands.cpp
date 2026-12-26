@@ -20,6 +20,7 @@
 #include "game/spawn.h"
 #include "lang/lang.h"
 #include "ui/activity.h"
+#include "ui/connection.h"
 #include "ui/controls.h"
 #include "ui/drawing.h"
 #include "ui/items.h"
@@ -86,7 +87,7 @@ static void ResetAll() {
     if (!g_saleQueue.places.empty())
         SetPaused(true);
     SaveSettings();
-    bool ok = RunOnMain([] { game::ExtrasOff(); });
+    bool ok = !HasGame() || RunOnMain([] { game::ExtrasOff(); });
     Log("All options reset%s", ok ? "" : " (game not responding)");
     Status(T(ok ? L"All options are off. The game runs as without the mod."
                 : L"All options are off. The game is not responding right now and takes this over later."));
@@ -134,9 +135,9 @@ static void OnSection(int k) {
 }
 
 static void OnEnter() {
-    if (GetFocus() == g_listControls.limit)
+    if (GetFocus() == g_listControls.limit && Ready())
         TickWorn();
-    else if (GetFocus() == g_tradeControls.money)
+    else if (GetFocus() == g_tradeControls.money && Ready())
         ChangeBalance();
 }
 

@@ -116,7 +116,7 @@ bool FindWorld(World& w, std::string& err) {
     if (w.i18n)
         g_i18n.set(w.i18n);
     if (!w.gameMode) {
-        err = "No save loaded. Load your save first.";
+        err = NO_SAVE_LOADED;
         return false;
     }
     if (!w.strLib) {

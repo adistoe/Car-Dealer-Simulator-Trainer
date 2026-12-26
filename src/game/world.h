@@ -142,6 +142,7 @@ const char* LockText(Lock l);
 std::wstring W(const std::string& s);
 std::string A(const std::wstring& s);
 std::wstring Str(const FString& s);
+inline const char* const NO_SAVE_LOADED = "No save loaded. Load your save first.";
 bool FindWorld(World& w, std::string& err);
 bool MakeName(const World& w, const std::string& s, FName& out);
 

@@ -67,8 +67,14 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 2. Start the game, load your save and save once manually.
 3. Start `CDSTrainer.exe`. The window lists your own vehicles and keeps itself up to date.
 
+**Starting the trainer first:** you can also open `CDSTrainer.exe` before the game. The window then waits, and you
+can already choose options; the buttons that need the game are gray. When the game starts, the window closes for a
+moment and opens again in the same place. A few seconds after you have loaded your save, everything is available.
+In the main menu the trainer waits for a save again, and after you quit the game it waits for the next start.
+
 **Update without restarting the game:** copy the new `CDSTrainerCore.dll` over the old one and click
-**Reload**, or start `CDSTrainer.exe` again. Only a new `CDSTrainerLoader.dll` needs a game restart.
+**Reload**, or start `CDSTrainer.exe` again. Only a new `CDSTrainerLoader.dll` needs a game restart. To replace
+`CDSTrainer.exe`, close the trainer window first, because the program keeps running in the background.
 
 **Update from version 0.26.0 or older:** the files were called `CDTrainer…` then. Replace all three, delete the old
 ones and restart the game once.

@@ -517,6 +517,10 @@ const LangTable GERMAN = {
     {L"wash follows after driving out", L"W\u00E4sche folgt beim Herausfahren"},
     // messages
     {L"Reading vehicles \u2026", L"Lese Fahrzeuge \u2026"},
+    {L"Waiting for Car Dealer Simulator. Start the game and the trainer connects by itself.",
+     L"Warte auf Car Dealer Simulator. Starte das Spiel, der Trainer verbindet sich von selbst."},
+    {L"Connected to the game. Load your save and the trainer continues by itself.",
+     L"Mit dem Spiel verbunden. Lade deinen Spielstand, der Trainer macht von selbst weiter."},
     {L"Reloading mod \u2026", L"Lade Mod neu \u2026"},
     {L"The game is not responding right now (loading?). Try again in a moment.",
      L"Das Spiel antwortet gerade nicht (l\u00E4dt es?). Versuch es gleich noch einmal."},

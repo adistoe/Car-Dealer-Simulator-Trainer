@@ -20,6 +20,7 @@
 #include "game/vehicles.h"
 #include "game/world.h"
 #include "lang/lang.h"
+#include "ui/connection.h"
 #include "ui/controls.h"
 #include "ui/drawing.h"
 #include "ui/format.h"
@@ -415,6 +416,10 @@ static void SortTable(std::vector<game::Car>& cars) {
 }
 
 bool Refresh(bool quiet) {
+    if (!HasGame()) {
+        ShowWaiting();
+        return false;
+    }
     std::set<std::wstring> keep = Checked();
     game::Snapshot s;
     if (!RunOnMain([&] { s = game::TakeSnapshot(); })) {
@@ -430,9 +435,11 @@ bool Refresh(bool quiet) {
     ShowCurrent();
     if (!s.err.empty()) {
         Log("%s", s.err.c_str());
+        SetLink(Link::NO_SAVE);
         Status(T(game::W(s.err)));
         return false;
     }
+    SetLink(Link::READY);
     int free = 0, garage = 0;
     for (auto& c : g_table.snapshot.cars)
         if (c.lock == game::L_FREE) {

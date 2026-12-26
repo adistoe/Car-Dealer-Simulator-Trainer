@@ -4,6 +4,7 @@
 #include <commctrl.h>
 
 #include <algorithm>
+#include <cwchar>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,7 @@
 #include "lang/lang.h"
 #include "ui/activity.h"
 #include "ui/commands.h"
+#include "ui/connection.h"
 #include "ui/controls.h"
 #include "ui/create_controls.h"
 #include "ui/drawing.h"
@@ -31,6 +33,7 @@
 #include "ui/theme.h"
 #include "ui/vehicle_table.h"
 #include "win/gdi.h"
+#include "win/handles.h"
 
 static bool g_first = true;  // the vehicles were not read yet
 
@@ -77,16 +80,22 @@ static void OnDrawItem(DRAWITEMSTRUCT* d) {
 // Independent of running jobs
 static void UpdateApps() {
     static DWORD next;
-    if (g_first || !IsOn(g_extraControls.tablet) || (int)(GetTickCount() - next) < 0)
+    if (!Ready() || !IsOn(g_extraControls.tablet) || (int)(GetTickCount() - next) < 0)
         return;
     if (!RunOnMain([] { game::AppsTick(); }, 300))
         next = GetTickCount() + 3000;  // main menu or loading: check less often
 }
 
 static void ReadFirstTime() {
-    ApplyLanguage();
-    Status(T(L"Reading vehicles \u2026"));
     g_first = false;
+    SetLink(HasGame() ? Link::NO_SAVE : Link::NO_GAME);
+    bool loaded = HasGame() && SaveIsLoaded().value_or(false);
+    ApplyLanguage();
+    if (!loaded) {
+        ShowWaiting();
+        return;
+    }
+    Status(T(L"Reading vehicles \u2026"));
     Refresh();
 }
 
@@ -152,6 +161,14 @@ static void Shutdown(HWND h) {
     DestroyWindow(h);
 }
 
+// CDSTrainer.exe waits for the next game only if the player did not close the window.
+static void TellClosed() {
+    wchar_t name[64];
+    swprintf(name, 64, CLOSED_EVENT, GetCurrentProcessId());
+    if (win::Handle ev{OpenEventW(EVENT_MODIFY_STATE, FALSE, name)})
+        SetEvent(ev.get());
+}
+
 // Closing the window ends the mod; the loader stays in the game, and starting CDSTrainer.exe again loads the mod anew.
 static void OnClose(HWND h) {
     g_lineup.jobs.clear();
@@ -161,6 +178,7 @@ static void OnClose(HWND h) {
         return;
     }
     Log("Window closed");
+    TellClosed();
     Shutdown(h);
 }
 
@@ -172,6 +190,33 @@ static void StorePosition(HWND h) {
         IniSet(L"WindowW", std::to_wstring(r.right - r.left));
         IniSet(L"WindowH", std::to_wstring(r.bottom - r.top));
     }
+}
+
+// The window in the game continues where the waiting one stopped: time and whether it was minimized
+static void StoreHandover(HWND h) {
+    IniSet(L"Handover", std::to_wstring(GetTickCount()) + (IsIconic(h) ? L",1" : L",0"));
+}
+
+// Shows the window. After a handover it does not cover the game, which is just starting.
+static void ShowFirst(HWND h) {
+    DWORD at = 0;
+    int minimized = 0;
+    bool handover = HasGame() && swscanf(IniStr(L"Handover").c_str(), L"%lu,%d", &at, &minimized) == 2 &&
+                    GetTickCount() - at < 60000;
+    if (HasGame())
+        WritePrivateProfileStringW(L"Settings", L"Handover", nullptr, g_app.iniPath);
+    if (!handover) {
+        ShowWindow(h, SW_SHOW);
+        SetForegroundWindow(h);
+        return;
+    }
+    if (minimized) {
+        ShowWindow(h, SW_SHOWMINNOACTIVE);
+        return;
+    }
+    HWND front = GetForegroundWindow();
+    SetWindowPos(h, front == g_app.loader->gameWnd ? front : HWND_TOP, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
 
 static void OnDestroy(HWND h) {
@@ -212,6 +257,8 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         OnClose(h);
         return 0;
     case WM_TRAINER_STOP:
+        if (!HasGame())
+            StoreHandover(h);
         Shutdown(h);
         return 0;
     case WM_EXITSIZEMOVE:  // the window was moved or resized
@@ -300,8 +347,7 @@ DWORD WINAPI UiThread(LPVOID ready) {
     }
     HWND w = CreateWindowExW(0, L"CDSTrainerWnd", L"Car Dealer Simulator Trainer", st, g_app.loader->winX,
                              g_app.loader->winY, cw, ch, nullptr, nullptr, g_app.instance, nullptr);
-    ShowWindow(w, SW_SHOW);
-    SetForegroundWindow(w);
+    ShowFirst(w);
     SetEvent((HANDLE)ready);
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0)

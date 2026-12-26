@@ -13,6 +13,7 @@
 #include "game/vehicles.h"
 #include "game/world.h"
 #include "lang/lang.h"
+#include "ui/connection.h"
 #include "ui/controls.h"
 #include "ui/drawing.h"
 #include "ui/items.h"
@@ -26,8 +27,13 @@ void ApplyLanguage() {
     std::wstring code;
     if (sel > 0)
         code = LANGS[sel - 1].code;
-    else
-        RunOnMain([&] { code = game::GameLanguage(); }, 5000);
+    else {
+        RunOnMain([&] { code = game::GameLanguage(); }, Ready() ? 5000 : 500);
+        if (code.empty())
+            code = IniStr(L"GameLanguage");  // the last known one
+        else
+            IniSet(L"GameLanguage", code);
+    }
     SelectLanguage(code);
     SetWindowTextW(g_window.main, (std::wstring(L"Car Dealer Simulator Trainer (") + VERSION + L")").c_str());
     for (auto& t : g_controlGroups.translated)

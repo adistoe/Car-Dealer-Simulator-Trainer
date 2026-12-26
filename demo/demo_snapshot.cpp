@@ -4,6 +4,10 @@
 #include <algorithm>
 
 namespace game {
+bool SaveLoaded(std::string&) {
+    return true;
+}
+
 Snapshot TakeSnapshot() {
     Snapshot s;
     s.dlc = true;
