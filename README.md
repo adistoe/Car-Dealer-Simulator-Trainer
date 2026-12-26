@@ -358,11 +358,24 @@ game update, the trainer may need an update too.
 
 ## Build
 
-Needs MinGW-w64 (`x86_64-w64-mingw32-g++` and `windres`):
+Needs CMake, Ninja and MinGW-w64 on Windows:
 
-```sh
-cd src
-sh build.sh
+```powershell
+winget install Kitware.CMake Ninja-build.Ninja BrechtSanders.WinLibs.POSIX.UCRT
+```
+
+Then, in a new terminal:
+
+```powershell
+cmake --preset release
+cmake --build --preset release
+```
+
+The EXE and both DLLs are in `build/release`. The preset `debug` also builds `CDSTrainerDemo.exe`, which draws
+the window with invented vehicles for the screenshot:
+
+```powershell
+build/debug/CDSTrainerDemo.exe <existing folder> 1572 1720 en
 ```
 
 ## License
