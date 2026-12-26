@@ -375,7 +375,7 @@ The EXE and both DLLs are in `build/release`. The preset `debug` also builds `CD
 the window with invented vehicles for the screenshot:
 
 ```powershell
-build/debug/CDSTrainerDemo.exe <existing folder> 1572 1720 en
+build/debug/CDSTrainerDemo.exe <existing folder> 1572 2000 en
 ```
 
 ### Source code
