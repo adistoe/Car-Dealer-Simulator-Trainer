@@ -22,8 +22,7 @@
 #include "ui/trading.h"
 #include "ui/vehicle_table.h"
 
-void CreateControls() {
-    // Title bar
+static void CreateTitleBar() {
     g_window.title = Ctl(L"STATIC", L"Car Dealer Simulator Trainer", SS_LEFT | SS_NOPREFIX, 0);
     SendMessageW(g_window.title, WM_SETFONT, (WPARAM)g_theme.fontTitle, TRUE);
     g_controlGroups.onBackground.insert(g_window.title);
@@ -36,8 +35,52 @@ void CreateControls() {
     g_controlGroups.onBackground.insert(TCtl(L"BUTTON", L"Reset all", BS_OWNERDRAW | WS_TABSTOP, ID_RESET));
     g_controlGroups.onBackground.insert(TCtl(L"BUTTON", L"Diagnostics", BS_OWNERDRAW | WS_TABSTOP, ID_DIAG));
     g_controlGroups.onBackground.insert(TCtl(L"BUTTON", L"Reload", BS_OWNERDRAW | WS_TABSTOP, ID_RELOAD));
+}
 
-    // Vehicle table
+static const int WIDTHS[COLUMNS] = {170, 56, 82, 86, 98, 62, 58, 74, 66, 52, 74, 62, 56, 52, 62, 66, 84, 52, 176, 196};
+
+// The widths of the last time, empty if there are none
+static std::vector<int> SavedWidths() {
+    std::vector<int> saved;
+    std::wstring s = IniStr(L"ColumnWidths") + L",";
+    size_t a = 0, b;
+    while ((b = s.find(L',', a)) != s.npos) {
+        if (b > a)
+            saved.push_back(_wtoi(s.substr(a, b - a).c_str()));
+        a = b + 1;
+    }
+    if (saved.size() == 18)
+        saved.insert(saved.begin() + 16, S(WIDTHS[17]));  // widths stored by 0.16.0, without the photos
+    if (saved.size() == 19)
+        saved.insert(saved.begin() + 1, S(WIDTHS[1]));  // ... and up to 0.25.0, without the safes
+    return saved;
+}
+
+static void AddColumns() {
+    std::vector<int> saved = SavedWidths();
+    for (int i = 0; i < COLUMNS; i++) {
+        int w = saved.size() == (size_t)COLUMNS && saved[i] >= 20 && saved[i] < 2000 ? saved[i] : S(WIDTHS[i]);
+        LVCOLUMNW c{};
+        c.mask = LVCF_WIDTH | LVCF_TEXT;
+        c.pszText = (wchar_t*)L" ";
+        c.cx = w;
+        ListView_InsertColumn(g_listControls.table, i, &c);
+    }
+}
+
+// The box in the header that ticks all vehicles
+static void CreateTickAll() {
+    HWND head = ListView_GetHeader(g_listControls.table);
+    SetWindowLongPtrW(head, GWL_STYLE, GetWindowLongPtrW(head, GWL_STYLE) | WS_CLIPCHILDREN);
+    RECT hr;
+    GetClientRect(head, &hr);
+    g_listControls.tickAll = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | BS_3STATE, S(6),
+                                             std::max(0, (int)(hr.bottom - S(13)) / 2), S(13), S(13), head,
+                                             (HMENU)(INT_PTR)ID_TICKALL, g_app.instance, nullptr);
+    g_comctl.setSubclass(head, HeaderProc, 1, 0);
+}
+
+static void CreateVehicleTable() {
     g_listControls.title = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 0);
     g_controlGroups.translated.push_back({g_listControls.title, L"Vehicles"});
     SendMessageW(g_listControls.title, WM_SETFONT, (WPARAM)g_theme.fontSection, TRUE);
@@ -62,42 +105,17 @@ void CreateControls() {
         g_comctl.setTheme(g_listControls.table, L"Explorer", nullptr);
     ListView_SetExtendedListViewStyle(g_listControls.table, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT |
                                                                 LVS_EX_DOUBLEBUFFER | LVS_EX_HEADERDRAGDROP);
-    static const int widths[COLUMNS] = {170, 56, 82, 86, 98, 62, 58, 74, 66,  52,
-                                        74,  62, 56, 52, 62, 66, 84, 52, 176, 196};
-    std::vector<int> saved;
-    {
-        std::wstring s = IniStr(L"ColumnWidths") + L",";
-        size_t a = 0, b;
-        while ((b = s.find(L',', a)) != s.npos) {
-            if (b > a)
-                saved.push_back(_wtoi(s.substr(a, b - a).c_str()));
-            a = b + 1;
-        }
-    }
-    if (saved.size() == 18)
-        saved.insert(saved.begin() + 16, S(widths[17]));  // widths stored by 0.16.0, without the photos
-    if (saved.size() == 19)
-        saved.insert(saved.begin() + 1, S(widths[1]));  // ... and up to 0.25.0, without the safes
-    for (int i = 0; i < COLUMNS; i++) {
-        int w = saved.size() == (size_t)COLUMNS && saved[i] >= 20 && saved[i] < 2000 ? saved[i] : S(widths[i]);
-        LVCOLUMNW c{};
-        c.mask = LVCF_WIDTH | LVCF_TEXT;
-        c.pszText = (wchar_t*)L" ";
-        c.cx = w;
-        ListView_InsertColumn(g_listControls.table, i, &c);
-    }
-    HWND head = ListView_GetHeader(g_listControls.table);
-    SetWindowLongPtrW(head, GWL_STYLE, GetWindowLongPtrW(head, GWL_STYLE) | WS_CLIPCHILDREN);
-    RECT hr;
-    GetClientRect(head, &hr);
-    g_listControls.tickAll = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | BS_3STATE, S(6),
-                                             std::max(0, (int)(hr.bottom - S(13)) / 2), S(13), S(13), head,
-                                             (HMENU)(INT_PTR)ID_TICKALL, g_app.instance, nullptr);
-    g_comctl.setSubclass(head, HeaderProc, 1, 0);
+    AddColumns();
+    CreateTickAll();
+}
+
+static void CreateSectionHeads() {
     for (int k = 0; k < 8; k++)
         g_window.sections[k] = Ctl(L"BUTTON", L"", BS_OWNERDRAW | WS_TABSTOP, ID_SECTION + k);
+}
 
-    // 0: edit vehicles
+// Section 0: edit vehicles
+static void CreateEditControls() {
     g_editControls.scopeLabel = TCtl(L"STATIC", L"Apply to:", SS_LEFT, 0, 0);
     for (int i = 0; i < 3; i++)
         g_editControls.scope[i] = Ctl(L"BUTTON", L"", BS_OWNERDRAW | WS_TABSTOP, ID_SCOPE + i, 0);
@@ -122,8 +140,10 @@ void CreateControls() {
     g_editControls.color = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_COLOR, 0);
     g_editControls.colorNote = Muted(L"Not for tuned vehicles. Special colors need a condition of 95 %.", 0);
     Pill(L"Paint now", ID_PAINT, 0);
+}
 
-    // 1: trading and balance
+// Section 1: trading and balance
+static void CreateTradeControls() {
     g_tradeControls.talkLabel = TCtl(L"STATIC", L"Negotiations:", SS_LEFT, 0, 1);
     g_tradeControls.talk = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_TALK, 1);
     g_tradeControls.buying = TCtl(L"BUTTON", L"Buying", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 1);
@@ -151,8 +171,10 @@ void CreateControls() {
     SendMessageW(g_tradeControls.money, EM_SETLIMITTEXT, 9, 0);
     SetWindowTextW(g_tradeControls.money, IniStr(L"Amount").c_str());
     TCtl(L"BUTTON", L"Set balance", BS_OWNERDRAW | WS_TABSTOP, ID_SETMONEY, 1);
+}
 
-    // 2: contracts and offers
+// Section 2: contracts and offers
+static void CreateDealControls() {
     for (int k = 0; k < game::DEALS; k++) {
         g_dealControls.names[k] = TCtl(L"STATIC", DEAL_NAMES[k], SS_LEFT, 0, 2);
         g_dealControls.times[k] = Ctl(L"STATIC", L"\u2013", SS_LEFT | SS_NOPREFIX, 0, 2);
@@ -162,86 +184,10 @@ void CreateControls() {
     }
     g_dealControls.hold =
         TCtl(L"BUTTON", L"Hold the time (open offers do not run out)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_HOLD, 2);
+}
 
-    // 3: player and extras
-    g_extraControls.hint = Muted(L"If another mod has the same option, switch it off there.", 3);
-    // 4: put up for sale (shown below the first section)
-    g_adControls.hint = Muted(
-        L"For the vehicles chosen under \u00ABApply to\u00BB, like the ad on the office computer. The price is the highest one within the color range.",
-        4);
-    g_adControls.rangeLabel = TCtl(L"STATIC", L"Price:", SS_LEFT, 0, 4);
-    g_adControls.range = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_RANGE, 4);
-    g_adControls.fixed = TCtl(L"BUTTON", L"Non-negotiable", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 4);
-    g_adControls.leasing =
-        TCtl(L"BUTTON", L"Allow leasing (from level 12)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 4);
-    g_adControls.online =
-        TCtl(L"BUTTON", L"Available for online sale (from level 10)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 4);
-    g_adControls.warranty =
-        TCtl(L"BUTTON", L"Offer warranty (not for new vehicles)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 4);
-    g_adControls.park =
-        TCtl(L"BUTTON", L"Move to the front parking if needed", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 4);
-    g_adControls.photos =
-        TCtl(L"BUTTON", L"Take photos if there are none", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 4);
-    g_showroomControls.keepFull = TCtl(L"BUTTON", L"Keep the showroom full", BS_AUTOCHECKBOX | WS_TABSTOP, ID_AUTO, 4);
-    g_showroomControls.labels[0] = TCtl(L"STATIC", L"Prefer:", SS_LEFT, 0, 4);
-    g_showroomControls.labels[1] = TCtl(L"STATIC", L"Model:", SS_LEFT, 0, 4);
-    g_showroomControls.labels[2] = TCtl(L"STATIC", L"Color:", SS_LEFT, 0, 4);
-    g_showroomControls.order = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_SHOWBY, 4);
-    g_showroomControls.model = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_SHOWMODEL, 4);
-    g_showroomControls.color = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_SHOWCOLOR, 4);
-    g_adControls.price =
-        Ctl(L"EDIT", L"", ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL | WS_TABSTOP, ID_PRICE, 4, WS_EX_CLIENTEDGE);
-    SendMessageW(g_adControls.price, EM_SETLIMITTEXT, 9, 0);
-    SetWindowTextW(g_adControls.price, IniStr(L"SalePrice").c_str());
-    Pill(L"Put up for sale", ID_SALE, 4);
-    Pill(L"Change ad", ID_EDITAD, 4);
-    Pill(L"Take off sale", ID_OFFSALE, 4);
-    Pill(L"Load ad", ID_LOADAD, 4);
-
-    // 5: spawn a vehicle (shown below the sales section)
-    g_spawnControls.hint = Muted(
-        L"The new vehicle belongs to you: condition 100 %, full tank, 0 km. Free of charge; it counts towards the vehicle limit.",
-        5, SS_LEFT | SS_ENDELLIPSIS);
-    g_spawnControls.brandLabel = TCtl(L"STATIC", L"Brand:", SS_LEFT, 0, 5);
-    g_spawnControls.modelLabel = TCtl(L"STATIC", L"Model:", SS_LEFT, 0, 5);
-    g_spawnControls.colorLabel = TCtl(L"STATIC", L"Color:", SS_LEFT, 0, 5);
-    g_spawnControls.zoneLabel = TCtl(L"STATIC", L"Destination:", SS_LEFT, 0, 5);
-    for (auto& x :
-         {std::make_pair(&g_spawnControls.brand, ID_BRAND), std::make_pair(&g_spawnControls.model, ID_MODEL),
-          std::make_pair(&g_spawnControls.color, ID_NEWCOLOR), std::make_pair(&g_spawnControls.zone, ID_NEWZONE)})
-        *x.first = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, x.second, 5);
-    {
-        std::wstring last = IniStr(L"SpawnModel");
-        int select = 0;
-        for (int i = 0; i < game::MODEL_COUNT; i++) {
-            if (!i || wcscmp(game::MODELS[i].brand, game::MODELS[i - 1].brand))
-                SendMessageW(g_spawnControls.brand, CB_ADDSTRING, 0, (LPARAM)game::MODELS[i].brand);
-            if (last == game::MODELS[i].name)
-                select = i;
-        }
-        SendMessageW(g_spawnControls.brand, CB_SELECTSTRING, (WPARAM)-1, (LPARAM)game::MODELS[select].brand);
-        FillModels(select);
-    }
-    Pill(L"Spawn now", ID_SPAWN, 5);
-
-    g_extraControls.trucks =
-        TCtl(L"BUTTON", L"Load and unload delivery trucks at once", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
-    g_extraControls.tablet =
-        TCtl(L"BUTTON", L"Computer and tablet both have all apps", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
-    g_extraControls.endlessFuel =
-        TCtl(L"BUTTON", L"Endless fuel (vehicle you are driving)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
-    g_extraControls.strongWash =
-        TCtl(L"BUTTON", L"Stronger washing, waxing and polishing", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
-    g_extraControls.fullSpeed =
-        TCtl(L"BUTTON", L"Full speed at once (on foot)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
-    g_extraControls.odometer =
-        TCtl(L"BUTTON", L"Unlimited odometer rollback (needle stays at zero)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_ODO, 3);
-    g_extraControls.safes =
-        TCtl(L"BUTTON", L"Take safes from vehicles into the inventory", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
-    g_extraControls.lockpicks = TCtl(L"BUTTON", L"Lockpicks do not break", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
-    g_extraControls.unlock =
-        TCtl(L"BUTTON", L"Pick locks at once (safes and vehicles)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
-
+// The number fields with minus and plus
+static void CreateTimesFields() {
     const struct {
         HWND* h;
         const wchar_t *text, *key;
@@ -261,24 +207,107 @@ void CreateControls() {
         Ctl(L"BUTTON", L"+", BS_OWNERDRAW | WS_TABSTOP, ID_STEP + i * 2 + 1, 3);
         SetWindowTextW(*lists[i].h, std::to_wstring(std::min(std::max(IniInt(lists[i].key, 1), 1), 99)).c_str());
     }
+}
 
-    // 6: inventory and storage
-    auto edit = [](const wchar_t* text, int id, DWORD st, int most) {
-        HWND h = Ctl(L"EDIT", text, st | ES_AUTOHSCROLL | WS_TABSTOP, id, 6, WS_EX_CLIENTEDGE);
-        SendMessageW(h, EM_SETLIMITTEXT, most, 0);
-        return h;
-    };
-    Pill(L"Inventory", ID_WHERE, 6);
-    Pill(L"Storage", ID_WHERE + 1, 6);
-    g_items.where = IniInt(L"ItemsIn", 0) == 1;
-    g_itemControls.search = edit(L"", ID_ITEMSEARCH, 0, 60);
-    g_itemControls.count = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, 0, 6);
-    g_controlGroups.muted.insert(g_itemControls.count);
-    g_itemControls.hint = TCtl(
-        L"STATIC",
-        L"Click a condition or a number in the table to change it. Several rows: select them with Ctrl or Shift, then change one of them.",
-        SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, 0, 6);
-    g_controlGroups.muted.insert(g_itemControls.hint);
+// Section 3: player and extras
+static void CreateExtraControls() {
+    g_extraControls.hint = Muted(L"If another mod has the same option, switch it off there.", 3);
+    g_extraControls.trucks =
+        TCtl(L"BUTTON", L"Load and unload delivery trucks at once", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
+    g_extraControls.tablet =
+        TCtl(L"BUTTON", L"Computer and tablet both have all apps", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
+    g_extraControls.endlessFuel =
+        TCtl(L"BUTTON", L"Endless fuel (vehicle you are driving)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
+    g_extraControls.strongWash =
+        TCtl(L"BUTTON", L"Stronger washing, waxing and polishing", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
+    g_extraControls.fullSpeed =
+        TCtl(L"BUTTON", L"Full speed at once (on foot)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
+    g_extraControls.odometer =
+        TCtl(L"BUTTON", L"Unlimited odometer rollback (needle stays at zero)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_ODO, 3);
+    g_extraControls.safes =
+        TCtl(L"BUTTON", L"Take safes from vehicles into the inventory", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
+    g_extraControls.lockpicks = TCtl(L"BUTTON", L"Lockpicks do not break", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
+    g_extraControls.unlock =
+        TCtl(L"BUTTON", L"Pick locks at once (safes and vehicles)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_EXTRA, 3);
+    CreateTimesFields();
+}
+
+static void CreateShowroomControls() {
+    g_showroomControls.keepFull = TCtl(L"BUTTON", L"Keep the showroom full", BS_AUTOCHECKBOX | WS_TABSTOP, ID_AUTO, 4);
+    g_showroomControls.labels[0] = TCtl(L"STATIC", L"Prefer:", SS_LEFT, 0, 4);
+    g_showroomControls.labels[1] = TCtl(L"STATIC", L"Model:", SS_LEFT, 0, 4);
+    g_showroomControls.labels[2] = TCtl(L"STATIC", L"Color:", SS_LEFT, 0, 4);
+    g_showroomControls.order = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_SHOWBY, 4);
+    g_showroomControls.model = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_SHOWMODEL, 4);
+    g_showroomControls.color = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_SHOWCOLOR, 4);
+}
+
+// Section 4: put up for sale
+static void CreateSaleControls() {
+    g_adControls.hint = Muted(
+        L"For the vehicles chosen under \u00ABApply to\u00BB, like the ad on the office computer. The price is the highest one within the color range.",
+        4);
+    g_adControls.rangeLabel = TCtl(L"STATIC", L"Price:", SS_LEFT, 0, 4);
+    g_adControls.range = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_RANGE, 4);
+    g_adControls.fixed = TCtl(L"BUTTON", L"Non-negotiable", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 4);
+    g_adControls.leasing =
+        TCtl(L"BUTTON", L"Allow leasing (from level 12)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 4);
+    g_adControls.online =
+        TCtl(L"BUTTON", L"Available for online sale (from level 10)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 4);
+    g_adControls.warranty =
+        TCtl(L"BUTTON", L"Offer warranty (not for new vehicles)", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 4);
+    g_adControls.park =
+        TCtl(L"BUTTON", L"Move to the front parking if needed", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 4);
+    g_adControls.photos =
+        TCtl(L"BUTTON", L"Take photos if there are none", BS_AUTOCHECKBOX | WS_TABSTOP, ID_SALEOPT, 4);
+    CreateShowroomControls();
+    g_adControls.price =
+        Ctl(L"EDIT", L"", ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL | WS_TABSTOP, ID_PRICE, 4, WS_EX_CLIENTEDGE);
+    SendMessageW(g_adControls.price, EM_SETLIMITTEXT, 9, 0);
+    SetWindowTextW(g_adControls.price, IniStr(L"SalePrice").c_str());
+    Pill(L"Put up for sale", ID_SALE, 4);
+    Pill(L"Change ad", ID_EDITAD, 4);
+    Pill(L"Take off sale", ID_OFFSALE, 4);
+    Pill(L"Load ad", ID_LOADAD, 4);
+}
+
+static void FillBrands() {
+    std::wstring last = IniStr(L"SpawnModel");
+    int select = 0;
+    for (int i = 0; i < game::MODEL_COUNT; i++) {
+        if (!i || wcscmp(game::MODELS[i].brand, game::MODELS[i - 1].brand))
+            SendMessageW(g_spawnControls.brand, CB_ADDSTRING, 0, (LPARAM)game::MODELS[i].brand);
+        if (last == game::MODELS[i].name)
+            select = i;
+    }
+    SendMessageW(g_spawnControls.brand, CB_SELECTSTRING, (WPARAM)-1, (LPARAM)game::MODELS[select].brand);
+    FillModels(select);
+}
+
+// Section 5: spawn a vehicle
+static void CreateSpawnControls() {
+    g_spawnControls.hint = Muted(
+        L"The new vehicle belongs to you: condition 100 %, full tank, 0 km. Free of charge; it counts towards the vehicle limit.",
+        5, SS_LEFT | SS_ENDELLIPSIS);
+    g_spawnControls.brandLabel = TCtl(L"STATIC", L"Brand:", SS_LEFT, 0, 5);
+    g_spawnControls.modelLabel = TCtl(L"STATIC", L"Model:", SS_LEFT, 0, 5);
+    g_spawnControls.colorLabel = TCtl(L"STATIC", L"Color:", SS_LEFT, 0, 5);
+    g_spawnControls.zoneLabel = TCtl(L"STATIC", L"Destination:", SS_LEFT, 0, 5);
+    for (auto& x :
+         {std::make_pair(&g_spawnControls.brand, ID_BRAND), std::make_pair(&g_spawnControls.model, ID_MODEL),
+          std::make_pair(&g_spawnControls.color, ID_NEWCOLOR), std::make_pair(&g_spawnControls.zone, ID_NEWZONE)})
+        *x.first = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, x.second, 5);
+    FillBrands();
+    Pill(L"Spawn now", ID_SPAWN, 5);
+}
+
+static HWND ItemField(const wchar_t* text, int id, DWORD style, int most) {
+    HWND h = Ctl(L"EDIT", text, style | ES_AUTOHSCROLL | WS_TABSTOP, id, 6, WS_EX_CLIENTEDGE);
+    SendMessageW(h, EM_SETLIMITTEXT, most, 0);
+    return h;
+}
+
+static void CreateItemTable() {
     g_itemControls.table =
         Ctl(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SHOWSELALWAYS | WS_BORDER | WS_TABSTOP | WS_CLIPCHILDREN, ID_ITEMS, 6);
     g_comctl.setSubclass(g_itemControls.table, ItemsProc, 5, 0);
@@ -297,17 +326,39 @@ void CreateControls() {
         c.cx = S(100);
         ListView_InsertColumn(g_itemControls.table, i, &c);
     }
+}
+
+static void CreateNewItemRow() {
     static const wchar_t* const words[4] = {L"New item:", L"Number:", L"Condition:", nullptr};
     for (int i = 0; i < 4; i++)
         g_itemControls.labels[i] =
             words[i] ? TCtl(L"STATIC", words[i], SS_LEFT, 0, 6) : Ctl(L"STATIC", L"%", SS_LEFT, 0, 6);
     g_itemControls.newKind = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_NEWKIND, 6);
     g_itemControls.newItem = Ctl(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_NEWITEM, 6);
-    g_itemControls.newNumber = edit(L"1", 0, ES_NUMBER | ES_CENTER, 3);
-    g_itemControls.newCondition = edit(L"100", 0, ES_NUMBER | ES_CENTER, 3);
+    g_itemControls.newNumber = ItemField(L"1", 0, ES_NUMBER | ES_CENTER, 3);
+    g_itemControls.newCondition = ItemField(L"100", 0, ES_NUMBER | ES_CENTER, 3);
     Pill(L"Add", ID_ITEMADD, 6);
+}
 
-    // 7: activity and sale queue (shown below the table)
+// Section 6: inventory and storage
+static void CreateItemControls() {
+    Pill(L"Inventory", ID_WHERE, 6);
+    Pill(L"Storage", ID_WHERE + 1, 6);
+    g_items.where = IniInt(L"ItemsIn", 0) == 1;
+    g_itemControls.search = ItemField(L"", ID_ITEMSEARCH, 0, 60);
+    g_itemControls.count = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, 0, 6);
+    g_controlGroups.muted.insert(g_itemControls.count);
+    g_itemControls.hint = TCtl(
+        L"STATIC",
+        L"Click a condition or a number in the table to change it. Several rows: select them with Ctrl or Shift, then change one of them.",
+        SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, 0, 6);
+    g_controlGroups.muted.insert(g_itemControls.hint);
+    CreateItemTable();
+    CreateNewItemRow();
+}
+
+// Section 7: activity and sale queue
+static void CreateActivityControls() {
     g_activityControls.table =
         Ctl(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SHOWSELALWAYS | LVS_NOSORTHEADER | WS_BORDER | WS_TABSTOP, ID_ACTS, 7);
     g_activityControls.log =
@@ -328,29 +379,35 @@ void CreateControls() {
     Pill(L"Remove from the queue", ID_QDROP, 7);
     Pill(L"Put first", ID_QFIRST, 7);
     Pill(L"Pause queue", ID_QPAUSE, 7);
+}
 
-    // Status bar
+static void CreateStatusBar() {
     g_window.status = Ctl(L"STATIC", L"", SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, 0, -1, 0, g_window.bar);
     g_window.progress = Ctl(PROGRESS_CLASSW, L"", 0, 0, -1, 0, g_window.bar);
     ShowWindow(g_window.progress, SW_HIDE);
     g_window.cancel = Ctl(L"BUTTON", L"", BS_OWNERDRAW | WS_TABSTOP, ID_CANCEL_JOB, -1, 0, g_window.bar);
     g_controlGroups.translated.push_back({g_window.cancel, L"Cancel"});
     ShowWindow(g_window.cancel, SW_HIDE);
+}
 
-    {
-        std::wstring by = IniStr(L"SortBy") + L"|", down = IniStr(L"SortDown");
-        size_t a = 0, b;
-        while ((b = by.find(L'|', a)) != by.npos) {
-            for (int i = 0; i < COLUMNS; i++)
-                if (by.substr(a, b - a) == TITLES[i])
-                    g_table.sort.push_back({i, g_table.sort.size() < down.size() && down[g_table.sort.size()] == L'1'});
-            a = b + 1;
-        }
+static void LoadSortOrder() {
+    std::wstring by = IniStr(L"SortBy") + L"|", down = IniStr(L"SortDown");
+    size_t a = 0, b;
+    while ((b = by.find(L'|', a)) != by.npos) {
+        for (int i = 0; i < COLUMNS; i++)
+            if (by.substr(a, b - a) == TITLES[i])
+                g_table.sort.push_back({i, g_table.sort.size() < down.size() && down[g_table.sort.size()] == L'1'});
+        a = b + 1;
     }
+}
+
+static void LoadLayout() {
     g_layout.scope = std::min(std::max(IniInt(L"Scope", 0), 0), 2);
     for (int k = 0; k < 8; k++)
         g_layout.open[k] = IniInt((L"Open" + std::to_wstring(k)).c_str(), k == 0 || k == 4 || k == 7) != 0;
+}
 
+static void LoadCheckBoxes() {
     const struct {
         HWND h;
         const wchar_t* key;
@@ -386,6 +443,9 @@ void CreateControls() {
 
     for (auto& b : boxes)
         SendMessageW(b.h, BM_SETCHECK, IniInt(b.key, b.def) ? BST_CHECKED : BST_UNCHECKED, 0);
+}
+
+static void FillLanguages() {
     SendMessageW(g_window.language, CB_ADDSTRING, 0, (LPARAM)L"");
     std::wstring lang = IniStr(L"Language");
     int sel = 0;
@@ -395,5 +455,25 @@ void CreateControls() {
             sel = i + 1;
     }
     SendMessageW(g_window.language, CB_SETCURSEL, sel, 0);
+}
+
+// The order decides where the Tab key goes next.
+void CreateControls() {
+    CreateTitleBar();
+    CreateVehicleTable();
+    CreateSectionHeads();
+    CreateEditControls();
+    CreateTradeControls();
+    CreateDealControls();
+    CreateSaleControls();
+    CreateSpawnControls();
+    CreateExtraControls();
+    CreateItemControls();
+    CreateActivityControls();
+    CreateStatusBar();
+    LoadSortOrder();
+    LoadLayout();
+    LoadCheckBoxes();
+    FillLanguages();
     Layout();
 }
