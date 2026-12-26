@@ -14,6 +14,7 @@
 #include "loader/loader_api.h"
 #include "ui/controls.h"
 #include "ui/window.h"
+#include "win/handles.h"
 
 static HANDLE g_uiThread;
 
@@ -29,10 +30,9 @@ extern "C" __declspec(dllexport) bool CoreStart(LoaderApi* api) {
     LoadOwn();
     LoadQueue();
     Log("Mod %ls started", VERSION);
-    HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    g_uiThread = CreateThread(nullptr, 0, UiThread, ready, 0, nullptr);
-    WaitForSingleObject(ready, 10000);
-    CloseHandle(ready);
+    win::Handle ready(CreateEventW(nullptr, TRUE, FALSE, nullptr));
+    g_uiThread = CreateThread(nullptr, 0, UiThread, ready.get(), 0, nullptr);
+    WaitForSingleObject(ready.get(), 10000);
     return g_uiThread != nullptr;
 }
 

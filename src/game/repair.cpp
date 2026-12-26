@@ -13,6 +13,7 @@
 #include "game/png.h"
 #include "game/vehicles.h"
 #include "game/world.h"
+#include "win/handles.h"
 
 namespace game {
 
@@ -24,11 +25,11 @@ static bool WriteMask(const std::wstring& path, uint8_t alpha) {
     if (data.empty())
         data = png::Uniform(2048, 0, 0, 0, alpha);
     std::wstring tmp = path + L".tmp";
-    FILE* f = _wfopen(tmp.c_str(), L"wb");
+    win::File f(_wfopen(tmp.c_str(), L"wb"));
     if (!f)
         return false;
-    bool ok = fwrite(data.data(), 1, data.size(), f) == data.size();
-    ok = fclose(f) == 0 && ok;
+    bool ok = fwrite(data.data(), 1, data.size(), f.get()) == data.size();
+    ok = fclose(f.release()) == 0 && ok;
     return ok && MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
 }
 
@@ -183,7 +184,8 @@ Result Improve(const std::wstring& id, const Options& o) {
                     }
                     // ServiceInstallation books the replacement into the vehicle value, exactly like a repair in the
                     // game.
-                    bool replaced = !p.installed || p.durability < 1 - 1e-9 || _stricmp(p.id.c_str(), want.c_str()) != 0;
+                    bool replaced =
+                        !p.installed || p.durability < 1 - 1e-9 || _stricmp(p.id.c_str(), want.c_str()) != 0;
                     if (!run(std::move(Call(info, "InstallPartInSlot")
                                            .in("PartName", p.slotName)
                                            .in("PartId", pid)

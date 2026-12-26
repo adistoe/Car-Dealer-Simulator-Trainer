@@ -13,6 +13,7 @@
 #include "ui/items.h"
 #include "ui/table_info.h"
 #include "ui/theme.h"
+#include "win/gdi.h"
 
 LayoutState g_layout;
 
@@ -80,9 +81,8 @@ static void PlaceTableFilter(const Area& a, int y, bool wide) {
 static int PlaceVehicleTable(const Area& a, int y, int tableH, std::vector<Card>& cards) {
     bool wide = a.width >= S(1180);
     int th = wide ? S(50) : S(88);
-    HDC dc = GetDC(g_window.content);
-    int lh = Legend(dc, a.width, false), sh = Spaces(dc, a.width, false);
-    ReleaseDC(g_window.content, dc);
+    win::WindowDc dc(g_window.content);
+    int lh = Legend(dc.get(), a.width, false), sh = Spaces(dc.get(), a.width, false);
     const int head = th, spaces = sh + S(18);
     th += spaces;
     Card c{{Margin(), y, a.panel - Margin(), y + th + tableH}, head, {}};

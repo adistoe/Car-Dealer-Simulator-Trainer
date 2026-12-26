@@ -402,6 +402,7 @@ cmake --build --preset debug --target tidy -- -k 0
 | `src/unreal` | Access to the reflection system of Unreal Engine |
 | `src/lang` | Translations |
 | `src/loader` | The EXE and the DLL that load the mod into the game |
+| `src/win` | Owners that release Windows resources on their own |
 | `demo` | Draws the window with invented vehicles for the screenshot |
 | `tests` | Unit tests |
 

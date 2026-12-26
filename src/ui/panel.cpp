@@ -8,6 +8,7 @@
 #include "ui/drawing.h"
 #include "ui/layout.h"
 #include "ui/theme.h"
+#include "win/gdi.h"
 
 LRESULT CALLBACK PanelProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     switch (m) {
@@ -33,14 +34,13 @@ LRESULT CALLBACK PanelProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         HDC dc = BeginPaint(h, &ps);
         RECT r;
         GetClientRect(h, &r);
-        HDC mem = CreateCompatibleDC(dc);
-        HBITMAP bmp = CreateCompatibleBitmap(dc, std::max(1L, r.right), std::max(1L, r.bottom));
-        HGDIOBJ ob = SelectObject(mem, bmp);
-        PaintPanel(h, mem);
-        BitBlt(dc, 0, 0, r.right, r.bottom, mem, 0, 0, SRCCOPY);
-        SelectObject(mem, ob);
-        DeleteObject(bmp);
-        DeleteDC(mem);
+        {
+            win::MemoryDc mem(CreateCompatibleDC(dc));
+            win::Bitmap bmp(CreateCompatibleBitmap(dc, std::max(1L, r.right), std::max(1L, r.bottom)));
+            win::Selected bitmap(mem.get(), bmp.get());
+            PaintPanel(h, mem.get());
+            BitBlt(dc, 0, 0, r.right, r.bottom, mem.get(), 0, 0, SRCCOPY);
+        }
         EndPaint(h, &ps);
         return 0;
     }

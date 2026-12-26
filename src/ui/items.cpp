@@ -19,6 +19,7 @@
 #include "ui/format.h"
 #include "ui/status.h"
 #include "ui/theme.h"
+#include "win/gdi.h"
 
 // The cell that is being edited
 struct CellEdit {
@@ -409,28 +410,23 @@ LRESULT DrawItemCell(NMLVCUSTOMDRAW* d) {
     ListView_GetSubItemRect(g_itemControls.table, row, col, LVIR_BOUNDS, &all);
     RECT c = CellRect(row, col);
     bool chosen = ListView_GetItemState(g_itemControls.table, row, LVIS_SELECTED);
-    HBRUSH back = CreateSolidBrush(chosen ? C_DOWN : row % 2 ? C_ROW : C_CARD);
-    FillRect(dc, &all, back);
-    DeleteObject(back);
-    HPEN pen = CreatePen(PS_SOLID, 1,
-                         g_itemControls.cell && row == g_cellEdit.row && col == g_cellEdit.column ? C_ACCENT
-                                                                                                  : RGB(200, 205, 212));
-    HBRUSH br = CreateSolidBrush(C_CARD);
-    HGDIOBJ op = SelectObject(dc, pen), ob = SelectObject(dc, br);
-    RoundRect(dc, c.left, c.top, c.right, c.bottom, S(6), S(6));
-    SelectObject(dc, op);
-    SelectObject(dc, ob);
-    DeleteObject(pen);
-    DeleteObject(br);
+    FillRect(dc, &all, win::Brush(CreateSolidBrush(chosen ? C_DOWN : row % 2 ? C_ROW : C_CARD)).get());
+    {
+        win::Pen p(CreatePen(
+            PS_SOLID, 1,
+            g_itemControls.cell && row == g_cellEdit.row && col == g_cellEdit.column ? C_ACCENT : RGB(200, 205, 212)));
+        win::Brush b(CreateSolidBrush(C_CARD));
+        win::Selected pen(dc, p.get()), brush(dc, b.get());
+        RoundRect(dc, c.left, c.top, c.right, c.bottom, S(6), S(6));
+    }
     auto& r = g_items.list.rows[g_itemRows[row]];
     std::wstring t = col == COL_DELETE      ? T(L"Delete")
                      : col == COL_CONDITION ? std::to_wstring(r.percent) + L" %"
                                             : std::to_wstring(r.count);
-    HGDIOBJ of = SelectObject(dc, g_theme.font);
+    win::Selected font(dc, g_theme.font);
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, col == COL_DELETE ? RGB(180, 40, 40) : C_TEXT);
     DrawTextW(dc, t.c_str(), -1, &c, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    SelectObject(dc, of);
     return CDRF_SKIPDEFAULT;
 }
 

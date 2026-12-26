@@ -11,18 +11,19 @@
 #include "ui/layout.h"
 #include "ui/sections.h"
 #include "ui/theme.h"
+#include "win/gdi.h"
 
 void PaintPanel(HWND h, HDC dc) {
     RECT r;
     GetClientRect(h, &r);
     FillRect(dc, &r, h == g_window.bar ? g_theme.card : g_theme.background);
-    HPEN line = CreatePen(PS_SOLID, 1, C_LINE);
-    HGDIOBJ op = SelectObject(dc, line);
+    win::Pen line(CreatePen(PS_SOLID, 1, C_LINE));
+    win::Selected pen(dc, line.get());
     if (h == g_window.bar) {
         MoveToEx(dc, 0, 0, nullptr);
         LineTo(dc, r.right, 0);
     } else {
-        HGDIOBJ ob = SelectObject(dc, g_theme.card);
+        win::Selected brush(dc, g_theme.card);
         for (auto& c : g_layout.cards) {
             RoundRect(dc, c.r.left, c.r.top, c.r.right, c.r.bottom, S(14), S(14));
             if (c.r.bottom - c.r.top > c.head + 2) {
@@ -34,10 +35,7 @@ void PaintPanel(HWND h, HDC dc) {
                 }
             }
         }
-        SelectObject(dc, ob);
     }
-    SelectObject(dc, op);
-    DeleteObject(line);
 }
 
 void DrawButton(DRAWITEMSTRUCT* d) {
@@ -52,12 +50,9 @@ void DrawButton(DRAWITEMSTRUCT* d) {
         int k = id - ID_SECTION;
         RECT a = r;
         if (hot || down) {
-            HBRUSH b = CreateSolidBrush(down ? C_DOWN : C_HOT);
-            HGDIOBJ ob = SelectObject(dc, b), op = SelectObject(dc, GetStockObject(NULL_PEN));
+            win::Brush b(CreateSolidBrush(down ? C_DOWN : C_HOT));
+            win::Selected brush(dc, b.get()), pen(dc, GetStockObject(NULL_PEN));
             RoundRect(dc, r.left + S(4), r.top + S(4), r.right - S(4) + 1, r.bottom - S(4) + 1, S(10), S(10));
-            SelectObject(dc, ob);
-            SelectObject(dc, op);
-            DeleteObject(b);
         }
         {  // arrow: down when open, right when folded
             int cx = r.left + S(26), cy = (r.top + r.bottom) / 2, d = S(5);
@@ -71,14 +66,10 @@ void DrawButton(DRAWITEMSTRUCT* d) {
                 q[1] = {cx - d / 2, cy + d};
                 q[2] = {cx + d / 2 + 1, cy};
             }
-            HBRUSH b = CreateSolidBrush(C_MUTED);
-            HPEN n = CreatePen(PS_SOLID, 1, C_MUTED);
-            HGDIOBJ ob = SelectObject(dc, b), op = SelectObject(dc, n);
+            win::Brush b(CreateSolidBrush(C_MUTED));
+            win::Pen n(CreatePen(PS_SOLID, 1, C_MUTED));
+            win::Selected brush(dc, b.get()), pen(dc, n.get());
             Polygon(dc, q, 3);
-            SelectObject(dc, ob);
-            SelectObject(dc, op);
-            DeleteObject(b);
-            DeleteObject(n);
         }
         SelectObject(dc, g_theme.fontSection);
         SetTextColor(dc, C_TEXT);
@@ -105,14 +96,16 @@ void DrawButton(DRAWITEMSTRUCT* d) {
                              : (down  ? C_DOWN
                                 : hot ? C_HOT
                                       : C_CARD);
-        HPEN pen = CreatePen(PS_SOLID, 1, on ? fill : off ? C_LINE : hot ? RGB(140, 170, 205) : RGB(200, 205, 212));
-        HBRUSH br = CreateSolidBrush(fill);
-        HGDIOBJ op = SelectObject(dc, pen), ob = SelectObject(dc, br);
-        RoundRect(dc, r.left, r.top, r.right, r.bottom, S(12), S(12));
-        SelectObject(dc, op);
-        SelectObject(dc, ob);
-        DeleteObject(pen);
-        DeleteObject(br);
+        {
+            win::Pen p(CreatePen(PS_SOLID, 1,
+                                 on    ? fill
+                                 : off ? C_LINE
+                                 : hot ? RGB(140, 170, 205)
+                                       : RGB(200, 205, 212)));
+            win::Brush b(CreateSolidBrush(fill));
+            win::Selected pen(dc, p.get()), brush(dc, b.get());
+            RoundRect(dc, r.left, r.top, r.right, r.bottom, S(12), S(12));
+        }
         SelectObject(dc, on ? g_theme.fontBold : g_theme.font);
         SetTextColor(dc, on ? RGB(255, 255, 255) : off ? RGB(160, 165, 172) : C_TEXT);
         std::wstring t;

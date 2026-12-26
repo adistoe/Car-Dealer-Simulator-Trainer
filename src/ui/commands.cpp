@@ -31,6 +31,7 @@
 #include "ui/trading.h"
 #include "ui/vehicle_table.h"
 #include "ui/zone_lists.h"
+#include "win/handles.h"
 
 static int Selected(HWND combo) {
     return (int)SendMessageW(combo, CB_GETCURSEL, 0, 0);
@@ -93,14 +94,14 @@ static void ResetAll() {
 
 static void RunDiagnostics() {
     std::wstring p = std::wstring(g_app.loader->dir) + L"CDSTrainer-Diagnostics.txt";
-    FILE* f = _wfopen(p.c_str(), L"w");
+    win::File f(_wfopen(p.c_str(), L"w"));
     if (!f) {
         Status(T(L"The diagnostics file cannot be written."));
         return;
     }
-    fprintf(f, "Car Dealer Simulator Trainer %ls\n", VERSION);
-    bool ok = RunOnMain([&] { game::Diagnose(f); }, 30000);
-    fclose(f);
+    fprintf(f.get(), "Car Dealer Simulator Trainer %ls\n", VERSION);
+    bool ok = RunOnMain([&] { game::Diagnose(f.get()); }, 30000);
+    f.reset();
     Status(T(ok ? L"Diagnostics saved: CDSTrainer-Diagnostics.txt (in the trainer folder)"
                 : L"The game is not responding right now (loading?). Try again in a moment."));
 }

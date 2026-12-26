@@ -4,7 +4,9 @@
 #include <windows.h>
 #include <cstdio>
 #include <cwchar>
+#include <memory>
 #include "loader/loader_api.h"
+#include "win/handles.h"
 
 static LoaderApi g_api;
 static WNDPROC g_origProc;
@@ -19,7 +21,7 @@ struct MainRequest {
     void (*fn)(void*);
     void* ctx;
     volatile LONG state;
-    HANDLE done;
+    win::Handle done;
 };
 
 static LRESULT CALLBACK GameWndHook(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
@@ -28,10 +30,9 @@ static LRESULT CALLBACK GameWndHook(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (InterlockedCompareExchange(&r->state, 1, 0) == 0) {
             r->fn(r->ctx);
             InterlockedExchange(&r->state, 3);
-            SetEvent(r->done);
+            SetEvent(r->done.get());
         } else {  // The caller gave up; clean up here.
-            CloseHandle(r->done);
-            delete r;
+            std::unique_ptr<MainRequest> abandoned(r);
         }
         return 1;
     }
@@ -39,19 +40,17 @@ static LRESULT CALLBACK GameWndHook(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 static bool RunOnMain(void (*fn)(void*), void* ctx, uint32_t timeoutMs) {
-    MainRequest* r = new MainRequest{fn, ctx, 0, CreateEventW(nullptr, TRUE, FALSE, nullptr)};
-    if (!PostMessageW(g_api.gameWnd, WM_TRAINER_RUN, RUN_MAGIC, (LPARAM)r)) {
-        CloseHandle(r->done);
-        delete r;
+    std::unique_ptr<MainRequest> r(
+        new MainRequest{fn, ctx, 0, win::Handle(CreateEventW(nullptr, TRUE, FALSE, nullptr))});
+    if (!r->done || !PostMessageW(g_api.gameWnd, WM_TRAINER_RUN, RUN_MAGIC, (LPARAM)r.get()))
         return false;
+    if (WaitForSingleObject(r->done.get(), timeoutMs) != WAIT_OBJECT_0) {
+        if (InterlockedCompareExchange(&r->state, 2, 0) == 0) {
+            (void)r.release();  // the hook frees it
+            return false;
+        }
+        WaitForSingleObject(r->done.get(), INFINITE);  // already running: wait
     }
-    if (WaitForSingleObject(r->done, timeoutMs) != WAIT_OBJECT_0) {
-        if (InterlockedCompareExchange(&r->state, 2, 0) == 0)
-            return false;                        // the hook frees r
-        WaitForSingleObject(r->done, INFINITE);  // already running: wait
-    }
-    CloseHandle(r->done);
-    delete r;
     return true;
 }
 
@@ -64,7 +63,7 @@ static void UnloadCore() {
         return;
     auto stop = (CoreStop_t)(void*)GetProcAddress(g_core, "CoreStop");
     if (stop && stop()) {
-        FreeLibrary(g_core);
+        win::Module(g_core).reset();
         DeleteFileW(g_corePath);
     }  // otherwise keep the old version in memory instead of risking a crash
     g_core = nullptr;
@@ -84,18 +83,17 @@ static void LoadCore() {
                     L"Car Dealer Simulator Trainer", MB_ICONERROR | MB_TOPMOST);
         return;
     }
-    g_core = LoadLibraryW(g_corePath);
-    auto start = g_core ? (CoreStart_t)(void*)GetProcAddress(g_core, "CoreStart") : nullptr;
+    win::Module core(LoadLibraryW(g_corePath));
+    auto start = core ? (CoreStart_t)(void*)GetProcAddress(core.get(), "CoreStart") : nullptr;
     if (!start || !start(&g_api)) {
-        if (g_core) {
-            FreeLibrary(g_core);
-            g_core = nullptr;
-        }
+        core.reset();
         DeleteFileW(g_corePath);
         MessageBoxW(nullptr,
                     L"The mod could not be started (see CDSTrainer.log; an antivirus program may also block it).",
                     L"Car Dealer Simulator Trainer", MB_ICONERROR | MB_TOPMOST);
+        return;
     }
+    g_core = core.release();
 }
 
 struct FindCtx {
@@ -161,7 +159,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
         wchar_t name[64];
         swprintf(name, 64, L"Local\\CDSTrainerReload_%lu", GetCurrentProcessId());
         g_reloadEvent = CreateEventW(nullptr, FALSE, FALSE, name);  // auto-reset
-        CloseHandle(CreateThread(nullptr, 0, LoaderThread, nullptr, 0, nullptr));
+        win::Handle(CreateThread(nullptr, 0, LoaderThread, nullptr, 0, nullptr));
     }
     return TRUE;
 }

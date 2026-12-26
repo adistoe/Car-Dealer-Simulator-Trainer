@@ -30,6 +30,7 @@
 #include "ui/table_info.h"
 #include "ui/theme.h"
 #include "ui/vehicle_table.h"
+#include "win/gdi.h"
 
 static bool g_first = true;  // the vehicles were not read yet
 
@@ -248,11 +249,7 @@ DWORD WINAPI UiThread(LPVOID ready) {
     INITCOMMONCONTROLSEX ic{sizeof(ic), ICC_LISTVIEW_CLASSES | ICC_PROGRESS_CLASS | ICC_STANDARD_CLASSES};
     if (icc)
         icc(&ic);
-    {
-        HDC dc = GetDC(nullptr);
-        g_theme.dpi = GetDeviceCaps(dc, LOGPIXELSY);
-        ReleaseDC(nullptr, dc);
-    }
+    g_theme.dpi = GetDeviceCaps(win::WindowDc(nullptr).get(), LOGPIXELSY);
     NONCLIENTMETRICSW ncm{};
     ncm.cbSize = sizeof(ncm);
     SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0);

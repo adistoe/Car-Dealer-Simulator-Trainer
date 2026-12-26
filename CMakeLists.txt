@@ -92,6 +92,8 @@ add_library(CDSTrainerLoader SHARED src/loader/loader.cpp)
 target_link_libraries(CDSTrainerLoader PRIVATE user32)
 
 add_executable(CDSTrainer WIN32 src/loader/injector.cpp)
+# It throws nothing; without the exception runtime the EXE is only a third of the size.
+target_compile_options(CDSTrainer PRIVATE -fno-exceptions)
 target_link_options(CDSTrainer PRIVATE -municode)
 target_link_libraries(CDSTrainer PRIVATE user32)
 

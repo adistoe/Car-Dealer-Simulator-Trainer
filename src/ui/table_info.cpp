@@ -12,6 +12,7 @@
 #include "ui/layout.h"
 #include "ui/theme.h"
 #include "ui/vehicle_table.h"
+#include "win/gdi.h"
 
 int Legend(HDC dc, int w, bool draw) {  // returns the height
 
@@ -28,7 +29,7 @@ int Legend(HDC dc, int w, bool draw) {  // returns the height
                  {C_MUTED, L"Shift+click a title to sort by several columns"}};
 
     int x = 0, y = 0;
-    HGDIOBJ of = SelectObject(dc, g_theme.font);
+    win::Selected font(dc, g_theme.font);
     SetBkMode(dc, TRANSPARENT);
     for (auto& i : items) {
         std::wstring t = T(i.text);
@@ -42,16 +43,13 @@ int Legend(HDC dc, int w, bool draw) {  // returns the height
         if (draw) {
             if (box) {
                 RECT q{x, y + S(5), x + S(10), y + S(15)};
-                HBRUSH b = CreateSolidBrush(i.color);
-                FillRect(dc, &q, b);
-                DeleteObject(b);
+                FillRect(dc, &q, win::Brush(CreateSolidBrush(i.color)).get());
             }
             SetTextColor(dc, i.color);
             TextOutW(dc, x + box, y + (S(20) - z.cy) / 2, t.c_str(), (int)t.size());
         }
         x += box + z.cx + S(20);
     }
-    SelectObject(dc, of);
     return y + S(20);
 }
 
@@ -65,7 +63,7 @@ int g_spacesH;
 
 int Spaces(HDC dc, int w, bool draw) {  // returns the height
     int x = 0, y = 0;
-    HGDIOBJ of = SelectObject(dc, g_theme.font);
+    win::Selected font(dc, g_theme.font);
     SetBkMode(dc, TRANSPARENT);
     auto width = [&](const std::wstring& t) {
         SIZE z{};
@@ -110,7 +108,6 @@ int Spaces(HDC dc, int w, bool draw) {  // returns the height
         text(x + nw + fw, rest, s.known ? C_MUTED : C_LOCKED);
         x += nw + most + rw + S(24);
     }
-    SelectObject(dc, of);
     return y + S(20);
 }
 
@@ -137,9 +134,7 @@ void ShowSpaces() {
     g_spaces = std::move(now);
     RECT r;
     GetClientRect(g_listControls.spaces, &r);
-    HDC dc = GetDC(g_listControls.spaces);
-    int h = Spaces(dc, r.right, false);
-    ReleaseDC(g_listControls.spaces, dc);
+    int h = Spaces(win::WindowDc(g_listControls.spaces).get(), r.right, false);
     if (h != g_spacesH)
         Layout();
     else
