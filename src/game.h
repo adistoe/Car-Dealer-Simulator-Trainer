@@ -2382,6 +2382,20 @@ static PollOut Poll(const PollIn& in) {
 }
 
 // ------------------------------------------------------------------ Diagnostics (read-only)
+// What a vehicle in use is reserved by, and where both are
+static void DiagnoseUse(FILE* f, Obj info) {
+    Obj veh = nullptr, p = FindProp(ClassOf(info), "ReservedBy"); FVector at_{}, q{}; Get(info, "Vehicle", veh); bool here = Alive(veh) && Location(veh, at_);
+    fprintf(f, "  in use: vehicle %s at %.0f %.0f %.0f\n", here ? NameStr(NameOf(veh)).c_str() : "-", at_.x, at_.y, at_.z);
+    if (here) for (const char* n : {"IsHauled", "IsOnTowdolly", "IsWinched", "VehicleAutomationIsAutomated"}) { bool b = false; bool ok = GetBool(veh, n, b); fprintf(f, "  %s %s\n", n, ok ? b ? "yes" : "no" : "missing"); }
+    int size = 0; FArray a{}; if (!p || !Get(info, "ReservedBy", a)) return;
+    ArrayStruct(p, size); fprintf(f, "  reserved by %d, element size %d\n", a.num, size);
+    if (size != 8 || a.num < 0 || a.num > 100 || !Readable(a.data, a.num * 8)) return;
+    for (int i = 0; i < a.num; i++) {
+        Obj o = ((Obj*)a.data)[i], on = nullptr; if (!o || !Readable(o, 64) || !Alive(o)) { fprintf(f, "  - %s\n", o ? "no longer exists" : "empty"); continue; }
+        bool place = Location(o, q); FString id{}; Get(o, "ParkingID", id); Get(o, "ParkingSlotVehicle", on);
+        fprintf(f, "  - %s (%s) at %.0f %.0f %.0f, %.0f m away, space %s, holds %s\n", NameStr(NameOf(o)).c_str(), NameStr(NameOf(ClassOf(o))).c_str(), q.x, q.y, q.z, place && here ? std::hypot(q.x - at_.x, q.y - at_.y) / 100 : -1, A(Str(id)).c_str(), !on ? "nothing" : on == veh ? "this vehicle" : "another vehicle");
+    }
+}
 static void Diagnose(FILE* f) {
     World w; std::string err;
     bool ok = FindWorld(w, err);
@@ -2421,6 +2435,7 @@ static void Diagnose(FILE* f) {
         Car c = Describe(w, i, nullptr);
         fprintf(f, "\n%s | %s | %s%s%s | condition %.3f rating %.3f paint %.3f body %.3f parts %.3f plates %d fuel %.2f km %.0f value %.0f color %s state %s type %s\n", A(c.id).c_str(), A(c.name).c_str(),
                 LockText(c.lock), c.garage ? ", garage" : "", c.service ? ", service vehicle" : "", c.condition, c.rating, c.paint, c.body, c.parts, c.plate, c.fuel, c.km, c.value, A(c.color).c_str(), A(c.state).c_str(), A(c.type).c_str());
+        if (c.lock == L_IN_USE) { DiagnoseUse(f, i.obj); fflush(f); }
         double lim = 0, wear = 0; Get(i.obj, "OdometerMileageLimit", lim); Get(i.obj, "OdometerDurability", wear);
         fprintf(f, "  odometer limit %.0f wear %.3f\n", lim, wear);
         std::vector<Part> parts; if (!ReadParts(i.obj, parts, err)) fprintf(f, "  %s\n", err.c_str());
