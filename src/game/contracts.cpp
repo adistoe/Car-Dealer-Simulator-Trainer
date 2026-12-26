@@ -183,7 +183,7 @@ bool ChangeDeal(int k, int what, std::string& err) {
     World w;
     int64_t now = 0, end = 0;
     bool loaded = false;
-    if (!FindWorld(w, err))
+    if (k < 0 || k >= DEALS || !FindWorld(w, err))
         return false;
     Obj eco = Economy(w), o = DealObj(k);
     if (!GetBool(w.gameMode, "Loaded", loaded) || !loaded || !GameNow(eco, now) || !o) {

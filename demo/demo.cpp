@@ -79,7 +79,7 @@ int wmain(int n, wchar_t** a) {  // folder, client width, client height, languag
     FILE* f = _wfopen((std::wstring(a[1]) + L"\\shot.bmp").c_str(), L"wb");
     fwrite(&h, 14, 1, f);
     fwrite(&bi.bmiHeader, 40, 1, f);
-    fwrite(bits, 4, c.right * c.bottom, f);
+    fwrite(bits, 4, (size_t)c.right * c.bottom, f);
     fclose(f);
     wprintf(L"%ld x %ld, ok %d, dpi %d\n", c.right, c.bottom, ok, g_theme.dpi);
     fflush(stdout);

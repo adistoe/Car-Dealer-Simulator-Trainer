@@ -386,7 +386,7 @@ static int Arrange(int cw, int tableH, bool apply) {
     for (const Section& s : SECTIONS)
         y += PlaceSection(a, y, s, cards);
     if (apply)
-        g_layout.cards = cards;
+        g_layout.cards = std::move(cards);
     else
         g_dwp = keep;
     return y + S(4) - top;

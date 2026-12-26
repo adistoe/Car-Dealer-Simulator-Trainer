@@ -408,6 +408,7 @@ static void SortTable(std::vector<game::Car>& cars) {
         return false;
     });
     std::vector<game::Car> r;
+    r.reserve(keys.size());
     for (auto& k : keys)
         r.push_back(cars[k.at]);
     cars.swap(r);

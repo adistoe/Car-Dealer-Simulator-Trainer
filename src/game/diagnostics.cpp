@@ -38,7 +38,7 @@ static void DiagnoseUse(FILE* f, Obj info) {
         return;
     ArrayStruct(p, size);
     fprintf(f, "  reserved by %d, element size %d\n", a.num, size);
-    if (size != 8 || a.num < 0 || a.num > 100 || !Readable(a.data, a.num * 8))
+    if (size != 8 || a.num < 0 || a.num > 100 || !Readable(a.data, (size_t)a.num * 8))
         return;
     for (int i = 0; i < a.num; i++) {
         Obj o = ((Obj*)a.data)[i], on = nullptr;

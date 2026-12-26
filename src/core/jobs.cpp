@@ -105,7 +105,8 @@ std::wstring JobCars(const Job& j) {
 }
 
 // Fills ids with the vehicles chosen under "Apply to". For all vehicles, question gets the number and asks first.
-static bool Collect(std::vector<std::wstring>& ids, std::function<std::wstring(size_t)> question, bool ads = false) {
+static bool Collect(std::vector<std::wstring>& ids, const std::function<std::wstring(size_t)>& question,
+                    bool ads = false) {
     auto fits = [&](const game::Car& c) { return ads ? HasAd(c) : Editable(c); };
     std::set<std::wstring> sel = Chosen();
     if (!Refresh(true))
@@ -496,7 +497,7 @@ void Step() {
     auto photoResult = [&](bool ok, const std::wstring& why) {
         (ok ? g_photo.done : g_photo.failed)++;
         g_photo.shooting = false;
-        std::wstring& text = g_run.results[shot];
+        std::wstring& text = g_run.results[shot];  // NOLINT(clang-analyzer-core.CallAndMessage): shot is set
         text += (text.empty() ? L"" : L", ") + (ok ? T(L"photographed") : T(L"no photos: ") + why);
         ReleaseVehicle(shot);
         SendMessageW(g_window.progress, PBM_SETPOS, g_run.total + g_photo.done + g_photo.failed, 0);

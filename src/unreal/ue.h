@@ -72,7 +72,11 @@ inline bool ItemAlive(uint8_t* it) {
     return !(*(uint32_t*)(*(Obj*)it + 8) & 0x40018000u);
 }
 
-bool Alive(Obj o);
+bool InObjectList(Obj o);
+
+inline bool Alive(Obj o) {
+    return o && InObjectList(o);
+}
 
 // Reference that can be checked later without touching a possibly freed object.
 struct Weak {

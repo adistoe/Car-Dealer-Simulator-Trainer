@@ -378,12 +378,18 @@ the window with invented vehicles for the screenshot:
 build/debug/CDSTrainerDemo.exe <existing folder> 1572 2000 en
 ```
 
-### Tests
+### Tests and static analysis
 
 The preset `debug` also builds the unit tests. They cover the parts that work without the game:
 
 ```powershell
 ctest --preset debug
+```
+
+`clang-tidy` checks all files for typical bugs (see `.clang-tidy`). It needs LLVM (`winget install LLVM.LLVM`):
+
+```powershell
+cmake --build --preset debug --target tidy -- -k 0
 ```
 
 ### Source code

@@ -143,7 +143,7 @@ bool MakeName(const World& w, const std::string& s, FName& out) {
     Call c(w.strLib, "Conv_StringToName");
     c.in("InString", fs).run();
     out = c.out<FName>("ReturnValue");
-    if (!c.ok || _stricmp(NameStr(out).c_str(), s.c_str()))
+    if (!c.ok || _stricmp(NameStr(out).c_str(), s.c_str()) != 0)
         return false;
     g_nameCache[s] = out;
     return true;

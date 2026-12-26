@@ -7,6 +7,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/app.h"
@@ -95,6 +96,7 @@ void FillItems() {  // rows are reused and the selection is kept
     for (auto& r : g_items.list.rows)
         same[r.name].insert(r.id);  // some variants of a part have the same name
     std::vector<std::wstring> now;
+    now.reserve(g_itemRows.size());
     for (int i : g_itemRows)
         now.push_back(ItemKey(g_items.list.rows[i]));
     keys.swap(now);
@@ -173,7 +175,7 @@ static void ReadItems() {
                     l = game::ReadItems(w, where);
             },
             3000)) {
-        g_items.list = l;
+        g_items.list = std::move(l);
         FillItems();
     }
     g_items.readAt = GetTickCount();

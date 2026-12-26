@@ -275,7 +275,7 @@ static void FillBrands() {
     std::wstring last = IniStr(L"SpawnModel");
     int select = 0;
     for (int i = 0; i < game::MODEL_COUNT; i++) {
-        if (!i || wcscmp(game::MODELS[i].brand, game::MODELS[i - 1].brand))
+        if (!i || wcscmp(game::MODELS[i].brand, game::MODELS[i - 1].brand) != 0)
             SendMessageW(g_spawnControls.brand, CB_ADDSTRING, 0, (LPARAM)game::MODELS[i].brand);
         if (last == game::MODELS[i].name)
             select = i;

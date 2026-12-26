@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "game/types.h"
@@ -133,7 +134,7 @@ void ShowSpaces() {
         });
     if (same)
         return;
-    g_spaces = now;
+    g_spaces = std::move(now);
     RECT r;
     GetClientRect(g_listControls.spaces, &r);
     HDC dc = GetDC(g_listControls.spaces);

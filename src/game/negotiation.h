@@ -38,7 +38,7 @@ struct Rows {
     template <class T>
     T* field(int row, const char* name) {
         Obj p = FindProp(type, name, true);
-        return p && PropSize(p) == (int)sizeof(T) ? (T*)(data + (size_t)row * size + PropOff(p)) : nullptr;
+        return data && p && PropSize(p) == (int)sizeof(T) ? (T*)(data + (size_t)row * size + PropOff(p)) : nullptr;
     }
 };
 

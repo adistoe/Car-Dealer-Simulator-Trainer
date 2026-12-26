@@ -299,6 +299,7 @@ Result PutUpForSale(const std::wstring& id, const SaleOptions& o, bool edit, Sal
         price = (double)lo;
     }
     std::vector<FString> list;
+    list.reserve(paths.size());
     for (auto& p : paths)
         list.push_back({p.c_str(), (int)p.size() + 1, (int)p.size() + 1});
     Call c(w.gameMode, "CreatePlayerVehicleOffer");

@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cwchar>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/app.h"
@@ -98,7 +99,7 @@ void ChangeDeal(int k, int what) {
         return;
     }
     if (!d.empty()) {
-        g_trading.deals = d;
+        g_trading.deals = std::move(d);
         ShowDeals();
     }
     if (!ok)

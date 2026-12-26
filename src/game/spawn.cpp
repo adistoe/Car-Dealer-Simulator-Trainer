@@ -17,9 +17,9 @@ bool Spawn(int model, int color, int zone, std::wstring& id, std::string& err) {
     World w;
     if (!FindWorld(w, err))
         return false;
-    auto fail = [&](const char* e) {
+    auto fail = [&](const std::string& e) {
         err = e;
-        Log("  spawn: %s", e);
+        Log("  spawn: %s", err.c_str());
         return false;
     };
     if (model < 0 || model >= MODEL_COUNT || color < 0 || color >= COLOR_CHOICES)
@@ -36,18 +36,16 @@ bool Spawn(int model, int color, int zone, std::wstring& id, std::string& err) {
         drop(w.gameMode, "DestroyVehicle");
     for (Call* c : {&make, &build, &drop})
         if (!c->ok)
-            return fail(c->err.c_str());
+            return fail(c->err);
     FVector to{};
     double yaw = 0;  // look for the place first, so that nothing has to be undone
     if (zone == ZONE_POSITION ? !FindNearPlayer(w, pawn, nullptr, m.heavy, to, yaw, err)
-                              : !FindSpace(w, zone, nullptr, m.heavy, to, yaw, err)) {
-        std::string e = err;
-        return fail(e.c_str());
-    }
+                              : !FindSpace(w, zone, nullptr, m.heavy, to, yaw, err))
+        return fail(err);
 
     make.in("ModelName", m.id).in("NewCarID", FString{nullptr, 0, 0}).in("ForceUndamagedCondition", true).run();
     if (!make.ok)
-        return fail(make.err.c_str());
+        return fail(make.err);
     Obj info = make.out<Obj>("VehicleInfoObject");
     if (!Alive(info) || (id = CarId(info)).empty())
         return fail("The game did not create the vehicle");

@@ -119,7 +119,7 @@ void OnlineTick(const World& w, double f, bool buying, bool selling, Negotiation
                 continue;
             uint8_t *who = m.field<uint8_t>(m.num - 1, "Sender"), *who0 = m.field<uint8_t>(0, "Sender");
             double *price = m.field<double>(m.num - 1, "OfferPrice"), *price0 = m.field<double>(0, "OfferPrice");
-            if (!who || !price || *who != 0)
+            if (!who || !who0 || !price || !price0 || *who != 0)
                 continue;  // the last message has to be the player's offer
             double offer = *price, was = *client;
             if (buy) {

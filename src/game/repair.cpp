@@ -183,7 +183,7 @@ Result Improve(const std::wstring& id, const Options& o) {
                     }
                     // ServiceInstallation books the replacement into the vehicle value, exactly like a repair in the
                     // game.
-                    bool replaced = !p.installed || p.durability < 1 - 1e-9 || _stricmp(p.id.c_str(), want.c_str());
+                    bool replaced = !p.installed || p.durability < 1 - 1e-9 || _stricmp(p.id.c_str(), want.c_str()) != 0;
                     if (!run(std::move(Call(info, "InstallPartInSlot")
                                            .in("PartName", p.slotName)
                                            .in("PartId", pid)

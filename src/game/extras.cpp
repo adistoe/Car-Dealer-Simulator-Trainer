@@ -118,8 +118,9 @@ FArray* WashStrength(Obj tool) {
 static void WashOff() {
     if (g_wash.tool.alive()) {
         FArray* a = WashStrength(g_wash.tool.o);
-        if (a && a->num == (int)g_wash.written.size() && a->num && !memcmp(a->data, g_wash.written.data(), a->num * 4))
-            memcpy(a->data, g_wash.original.data(), a->num * 4);
+        if (a && a->num == (int)g_wash.written.size() && a->num &&
+            !memcmp(a->data, g_wash.written.data(), (size_t)a->num * 4))
+            memcpy(a->data, g_wash.original.data(), (size_t)a->num * 4);
     }
     g_wash.tool = Weak();
     g_wash.original.clear();
@@ -326,7 +327,7 @@ void ExtrasTick(const World& w, Obj pawn, const Extras& x, double& money) {
             g_wash.written = g_wash.original;
             for (auto& n : g_wash.written)
                 n = std::max(n, 64) * 10;
-            memcpy(v, g_wash.written.data(), a->num * 4);
+            memcpy(v, g_wash.written.data(), (size_t)a->num * 4);
             g_wash.tool.set(tool);
         }
     }

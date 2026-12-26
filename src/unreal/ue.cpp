@@ -13,9 +13,7 @@ namespace ue {
 
 Engine g_engine;
 
-bool Alive(Obj o) {
-    if (!o)
-        return false;
+bool InObjectList(Obj o) {
     int i = at<int32_t>(o, O_INDEX);
     if (i < 0 || i >= NumObjs())
         return false;
@@ -51,7 +49,7 @@ bool NameIs(FName n, const char* s, size_t len) {  // case-insensitive, like the
     if (n.num) {                                   // "Box_1" is stored as "Box" with the number 2
         char end[16];
         size_t k = (size_t)snprintf(end, sizeof(end), "_%d", n.num - 1);
-        if (k >= len || memcmp(s + len - k, end, k))
+        if (k >= len || memcmp(s + len - k, end, k) != 0)
             return false;
         len -= k;
     }
@@ -183,7 +181,7 @@ bool Init(std::string& err) {
     uint8_t* t = nullptr;
     size_t n = 0;
     for (int i = 0; i < nt->FileHeader.NumberOfSections; i++)
-        if (!strncmp((char*)sec[i].Name, ".text", 6)) {
+        if (!strncmp((char*)sec[i].Name, ".text", sizeof(sec[i].Name))) {
             t = base + sec[i].VirtualAddress;
             n = sec[i].Misc.VirtualSize;
         }
@@ -223,7 +221,7 @@ bool Init(std::string& err) {
         return false;
     }
     void** vt = *(void***)probe;
-    if (!Readable(vt, 0x60 * 8)) {
+    if (!Readable(vt, 0x60 * sizeof(void*))) {
         err = "Vtable not plausible";
         return false;
     }
