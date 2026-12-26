@@ -1,13 +1,11 @@
 // CDSTrainerCore.dll - the mod window. Runs inside the game; the loader attaches and detaches it.
-#define UNICODE
-#define _UNICODE
 #include <windows.h>
 #include <commctrl.h>
 #include <cstdarg>
 #include <deque>
 #include <functional>
 #include <set>
-#include "loader_api.h"
+#include "loader/loader_api.h"
 #include "game.h"
 #include "lang.h"
 

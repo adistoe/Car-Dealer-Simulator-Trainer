@@ -127,6 +127,7 @@ start:
     SendMessageW(g_wnd, WM_TIMER, TM_AFTER, 0);
     Sleep(1000);
     RedrawWindow(g_wnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
+    Sleep(1000);  // until the redrawn content is on the screen
     RECT c;
     GetClientRect(g_wnd, &c);
     HDC s = GetDC(nullptr), m = CreateCompatibleDC(s);

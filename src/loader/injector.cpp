@@ -1,6 +1,4 @@
 // CDSTrainer.exe - attaches the mod to the running game or reloads it.
-#define UNICODE
-#define _UNICODE
 #include <windows.h>
 #include <tlhelp32.h>
 #include <cstdio>

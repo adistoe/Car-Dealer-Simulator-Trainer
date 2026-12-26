@@ -1,12 +1,10 @@
 // CDSTrainerLoader.dll - stays in the game and loads the actual mod
 // (CDSTrainerCore.dll) from a copy, so the mod can be replaced while the game is
 // running ("Reload" or start CDSTrainer.exe again).
-#define UNICODE
-#define _UNICODE
 #include <windows.h>
 #include <cstdio>
 #include <cwchar>
-#include "loader_api.h"
+#include "loader/loader_api.h"
 
 static LoaderApi g_api;
 static WNDPROC g_origProc;
