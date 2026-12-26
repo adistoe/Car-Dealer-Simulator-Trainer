@@ -729,9 +729,6 @@ static bool Collect(std::vector<std::wstring>& ids, std::function<std::wstring(s
     std::set<std::wstring> sel = Chosen();
     if (!Refresh(true)) return false;
     if (g_scope == CURRENT) {
-        if (g_busy) {                                         // the regular check pauses during a job
-            std::wstring id; if (RunOnMain([&] { id = game::CurrentVehicle(); }, 3000) && !id.empty() && id != g_lastId) { g_lastId = id; IniSet(L"LastVehicle", id); ShowCurrent(); }
-        }
         if (g_lastId.empty()) { Status(T(L"No vehicle known yet. Get into the vehicle once while the trainer is running.")); return false; }
         const game::Car* car = nullptr; for (auto& c : g_snap.cars) if (c.id == g_lastId) car = &c;
         if (!car) { Status(T(L"The last vehicle no longer exists in this save.")); return false; }
@@ -1242,18 +1239,18 @@ static void SaveSettings();
 static void Poll() {
     DWORD now = GetTickCount();
     if ((int)(now - g_nextPoll) < 0) return;
-    if (g_busy) { if (g_open[6] && !hCell && !IsIconic(g_wnd) && now - g_itemsAt > 3000) ReadItems(); return; }   // the items can be edited during a job
+    std::set<std::wstring> hands = g_own; hands.insert(g_job.begin(), g_job.end()); for (auto& p : g_plans) hands.insert(p.ids.begin(), p.ids.end());   // the automatic functions leave these vehicles alone
     game::PollIn in; in.odometer = IsOn(hOdo); for (auto& p : g_pending) in.pending.push_back(p.first);
     int f = (int)SendMessageW(hTalk, CB_GETCURSEL, 0, 0); in.factor = f >= 0 && f < 7 ? FACTORS[f] : 1; in.buying = IsOn(hBuying); in.selling = IsOn(hSelling);
     if (now - g_typed > 600) { g_sellMin = SellMinimum(); HWND h[5] = {hRep, hSpeed, hJump, hCrowd, hTrip}; for (int i = 0; i < 5; i++) g_times[i] = Times(h[i]); if (g_typed) { g_typed = 0; SaveSettings(); } }        // not while a number is being typed
     in.extras.fuel = IsOn(hEndless); in.extras.wash = IsOn(hSoap); in.extras.accel = IsOn(hAccel);
     in.extras.reputation = g_times[0]; in.extras.speed = g_times[1]; in.extras.jump = g_times[2]; in.extras.customers = g_times[3]; in.transport = g_times[4];
-    in.hold = IsOn(hHold); in.trucks = IsOn(hTrucks); in.safe.take = IsOn(hSafes); in.safe.keep = IsOn(hPicks); in.safe.instant = IsOn(hUnlock); in.safe.locked = g_own;
+    in.hold = IsOn(hHold); in.trucks = IsOn(hTrucks); in.safe.take = IsOn(hSafes); in.safe.keep = IsOn(hPicks); in.safe.instant = IsOn(hUnlock); in.safe.locked = hands;
     bool typing = GetFocus() == hSellMin;   // no sales while the limit is being typed
-    in.sell.onsite = IsOn(hSellSite) && !typing; in.sell.online = IsOn(hSellOnline) && !typing; in.sell.haggling = Haggling(); in.sell.minimum = g_sellMin; in.sell.locked = g_own;
-    in.show.on = IsOn(hShow); in.show.order = std::max(0, (int)SendMessageW(hShowBy, CB_GETCURSEL, 0, 0)); in.show.color = (int)SendMessageW(hShowColor, CB_GETCURSEL, 0, 0) - 1; in.show.model = g_showModel; in.show.locked = g_own;
+    in.sell.onsite = IsOn(hSellSite) && !typing; in.sell.online = IsOn(hSellOnline) && !typing; in.sell.haggling = Haggling(); in.sell.minimum = g_sellMin; in.sell.locked = hands;
+    in.show.on = IsOn(hShow); in.show.order = std::max(0, (int)SendMessageW(hShowBy, CB_GETCURSEL, 0, 0)); in.show.color = (int)SendMessageW(hShowColor, CB_GETCURSEL, 0, 0) - 1; in.show.model = g_showModel; in.show.locked = hands;
     in.track = !g_places.empty() && IsIconic(g_wnd);
-    if (!g_places.empty() && now - g_queueAt > 2000) for (auto& x : g_waiting) in.waiting.push_back({x.id, !g_paused && !g_own.count(x.id) && (!x.retry || (int)(now - x.retry) >= 0)});
+    if (!g_busy && g_plans.empty() && !g_places.empty() && now - g_queueAt > 2000) for (auto& x : g_waiting) in.waiting.push_back({x.id, !g_paused && !g_own.count(x.id) && (!x.retry || (int)(now - x.retry) >= 0)});
     in.live = !IsIconic(g_wnd) && now - g_live > 2000;
     if (g_open[6] && !IsIconic(g_wnd) && now - g_itemsAt > 3000) { in.items = Where(); in.catalog = g_catalog.empty(); }
     game::PollOut r;
@@ -1278,7 +1275,7 @@ static void Poll() {
     for (auto& id : r.onMap) {
         Pending& p = g_pending[id];
         if (!p.seen) { p.seen = now | 1; continue; }
-        if (now - p.seen < 10000 || g_own.count(id)) continue;                    // let the game finish restoring the vehicle first
+        if (now - p.seen < 10000 || hands.count(id)) continue;                    // let the game finish restoring the vehicle first
         game::Options o; o.wash = p.flags & 1; o.body = p.flags & 2; o.repair = p.flags & 4; o.plates = o.fuel = false;
         game::Result res;
         Log("after garage [%s]", game::A(id).c_str());

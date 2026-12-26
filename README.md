@@ -164,6 +164,8 @@ added.
   vehicle table, or with **Take off sale**. Locking a vehicle removes it too.
 - **Put first** moves the selected vehicles to the top. **Change ad** gives waiting vehicles the price and
   options chosen now.
+- The automatic functions, such as selling to customers, the showroom and the faster transporter, go on during
+  jobs. They only leave the vehicles of running and lined up jobs alone.
 - The queue only takes its turn when none of your own jobs is running or lined up.
 - If a vehicle cannot be put up for sale, for example because you are sitting in it, it stays in the queue,
   the reason is shown and the next attempt follows after a minute or more. The others go first meanwhile.
