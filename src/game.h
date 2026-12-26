@@ -900,6 +900,28 @@ static bool FindSpace(const World& w, int zone, Obj veh, bool heavy, FVector& to
     return true;
 }
 
+// The underground garage reserves a vehicle that the player drives in. The game's function for handing it out leaves that
+// reservation, and the vehicle would stay "in use" forever. Reservations by anything else are never touched.
+static bool ReleaseFromGarage(Obj info, double least = 0) {                   // least: only if the garage is at least this far away
+    Obj veh = nullptr; FVector a, b; bool any = false; if (!Get(info, "Vehicle", veh) || !Alive(veh) || !Location(veh, a)) return false;
+    for (Obj o : Objects(info, "ReservedBy")) {
+        if (!o || !Readable(o, 64) || !Alive(o) || NameStr(NameOf(ClassOf(o))).rfind("BP_UndergroundGarage", 0) != 0) continue;
+        if (least > 0 && (!Location(o, b) || std::hypot(a.x - b.x, a.y - b.y) < least)) continue;
+        Call c(info, "RemoveReservation"); c.in("Owner", o).run(); if (!c.ok) Log("  %s", c.err.c_str());
+        any |= c.ok;
+    }
+    return any;
+}
+// Frees vehicles that an earlier version left reserved
+static void ReleaseTick(const World& w) {
+    static ULONGLONG next; ULONGLONG now = GetTickCount64(); if (now < next) return;
+    next = now + 5000; Obj pawn = PlayerPawn(w); std::vector<Info> infos; if (!FindInfos(w, infos)) return;
+    for (auto& i : infos) {
+        bool owned = false; Obj veh = nullptr; if (i.garage || LockReason(i) != L_IN_USE || !GetBool(i.obj, "PlayerOwned", owned) || !owned || !Get(i.obj, "Vehicle", veh) || veh == pawn) continue;
+        if (ReleaseFromGarage(i.obj, 3000)) Log("released from the underground garage: [%s]", A(CarId(i.obj)).c_str());
+    }
+}
+
 static Result Teleport(const std::wstring& id, int zone) {
     Result r; World w; Info inf{}; r.kind = Result::FAILED;
     if (!FindWorld(w, r.err)) return r;
@@ -985,7 +1007,7 @@ static Result Teleport(const std::wstring& id, int zone) {
             c.in("CarID", FString{id.c_str(), (int)id.size() + 1, (int)id.size() + 1}).in("Location", to).in("Rotation", FRotator{0, q.yaw, 0}).run();
             if (!c.ok) return fail(c.err.c_str());
             veh = c.out<Obj>("SpawnedVehicle"); if (!Alive(veh)) return fail("The game did not hand out the vehicle");
-            g_wet[id] = GetTickCount64();
+            g_wet[id] = GetTickCount64(); ReleaseFromGarage(info);
         }
         Call c(truck.truck, "ForceAddCarSequence"); c.in("Car", veh).run();
         if (!c.ok) return fail(c.err.c_str());
@@ -1000,7 +1022,7 @@ static Result Teleport(const std::wstring& id, int zone) {
         if (!c.ok) return fail(c.err.c_str());
         veh = c.out<Obj>("SpawnedVehicle");
         if (!Alive(veh)) return fail("The game did not hand out the vehicle");
-        g_wet[id] = GetTickCount64();
+        g_wet[id] = GetTickCount64(); ReleaseFromGarage(info);
     } else {
         if (loaded) {
             Call c(truck.truck, "ForceReleaseVehicle"); c.in("Vehicle", veh).run(); if (!c.ok) return fail(c.err.c_str());
@@ -2351,7 +2373,7 @@ static PollOut Poll(const PollIn& in) {
     if (pawn && Get(pawn, "Controller", pc) && Alive(pc)) { LockTick(pc, in.safe.keep, in.safe.instant); if (in.safe.take) SafeTick(w, pc, in.safe.locked, r.safe); }
     if (in.items >= 0) r.items = ReadItems(w, in.items);
     if (in.catalog && r.items.ok) ReadCatalog(w, r.catalog);
-    ReleaseAreaTick();
+    ReleaseAreaTick(); ReleaseTick(w);
     ExtrasTick(w, pawn, in.extras, r.money); DealTick(w, in.hold, r.deals);
     if (pawn && IsAName(pawn, "BP_VehicleBase_C")) {                         // the player is sitting in a vehicle
         Obj info = nullptr; if (Get(pawn, "VehicleInfoObject", info) && Alive(info)) r.current = CarId(info);
