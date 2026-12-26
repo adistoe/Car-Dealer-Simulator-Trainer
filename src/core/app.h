@@ -6,7 +6,7 @@
 
 #include "loader/loader_api.h"
 
-inline const wchar_t* const VERSION = L"v1.0.0";
+inline const wchar_t* const VERSION = L"v1.1.0";
 inline constexpr UINT WM_TRAINER_STOP = WM_APP + 0x3B0;
 
 struct App {
