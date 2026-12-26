@@ -1297,16 +1297,23 @@ enum { ACT_NOW, ACT_NEXT, ACT_PLAN, ACT_WAITING, ACT_READY };
 struct Act { int kind; std::wstring id, task, car, state; };
 static std::vector<Act> g_acts;
 static std::wstring PlanId(const Job& j) { return L"#" + std::to_wstring(j.n); }
+static const wchar_t* NowText() {                             // what the running job is doing with its vehicle
+    const Job& j = g_now;
+    if (g_shooting || (g_photo && (!g_repair || (g_queue.empty() && !g_photos.empty())))) return L"photos are being taken";
+    if (j.spawn) return L"being created";
+    if (j.sale) return j.mode == SALE_NEW ? L"being put up for sale" : j.mode == SALE_EDIT ? L"ad is being changed" : L"being taken off sale";
+    return j.zone >= 0 ? L"being teleported" : j.color >= 0 ? L"being painted" : L"being repaired";
+}
 static std::vector<Act> Activities() {
     std::vector<Act> r; const std::wstring job = g_busy ? JobName(g_now) : L"";
-    if (g_busy && g_spawn) r.push_back({ACT_NOW, L"", job, JobCars(g_now), T(L"in progress")});
+    if (g_busy && g_spawn) r.push_back({ACT_NOW, L"", job, JobCars(g_now), T(NowText())});
     else if (g_busy) {
         std::wstring now = g_sale ? g_saleId : g_shooting ? g_shot : L"";
-        auto add = [&](const std::wstring& id, const wchar_t* state) { r.push_back({r.empty() ? ACT_NOW : ACT_NEXT, id, job, NameById(id), T(r.empty() ? g_shooting ? L"photos are being taken" : L"in progress" : state)}); };
+        auto add = [&](const std::wstring& id, const wchar_t* state) { r.push_back({r.empty() ? ACT_NOW : ACT_NEXT, id, job, NameById(id), T(r.empty() ? NowText() : state)}); };
         if (!now.empty()) add(now, L"");
         for (auto& id : g_queue) add(id, L"comes next");
         for (auto& p : g_photos) add(p.first, L"photos follow");
-        if (r.empty()) r.push_back({ACT_NOW, L"", job, JobCars(g_now), T(L"in progress")});   // the last vehicle
+        if (r.empty()) r.push_back({ACT_NOW, L"", job, JobCars(g_now), T(NowText())});   // the last vehicle
     }
     for (auto& p : g_plans) r.push_back({ACT_PLAN, PlanId(p), JobName(p), JobCars(p), T(L"lined up")});
     std::vector<std::pair<int, const Waiting*>> queue; for (auto& w : g_waiting) if (auto p = g_places.find(w.id); p != g_places.end() && !g_job.count(w.id)) queue.push_back({p->second, &w});
