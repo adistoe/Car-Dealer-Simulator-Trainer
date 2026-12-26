@@ -118,7 +118,7 @@ static const LangTable GERMAN = {
     {L"Color", L"Farbe"}, {L"No.", L"Nr."}, {L"Black", L"Schwarz"}, {L"Silver", L"Silber"}, {L"Red", L"Rot"}, {L"Blue", L"Blau"}, {L"Purple", L"Violett"}, {L"Navy blue", L"Marineblau"}, {L"White", L"Weiss"}, {L"Gray", L"Grau"}, {L"Gold", L"Gold"}, {L"Green", L"Gr\u00FCn"}, {L"Brown", L"Braun"}, {L"Orange", L"Orange"}, {L"Yellow", L"Gelb"}, {L"Graphite", L"Graphit"}, {L"Light blue", L"Hellblau"}, {L"Olive green", L"Olivgr\u00FCn"}, {L"Lunar Silver", L"Lunar Silver"}, {L"Royal Gold", L"Royal Gold"}, {L"Celestial Diamond", L"Celestial Diamond"}, {L"Custom", L"Individuell"}, {L"Wholesaler", L"Grosshandel"},
     {L"{0} vehicles ticked.", L"{0} Fahrzeuge markiert."},
     // places
-    {L"in use", L"in Benutzung"},
+    {L"in use", L"in Benutzung"}, {L"in the current job", L"im laufenden Auftrag"},
     {L"photo studio", L"Fotostudio"},
     {L"paint booth", L"Lackiererei"},
     {L"car wash", L"Waschanlage"},

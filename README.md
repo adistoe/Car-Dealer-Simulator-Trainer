@@ -109,6 +109,9 @@ runs, but malware uses the same technique. The files are also not signed and har
   the tow vehicles.
 - **Tick unrepaired:** ticks all vehicles in the list whose condition is below the percentage next to
   it; 100 means everything that is not perfect.
+- **While a job is running** you can sort the table and tick vehicles for the next one. The vehicles
+  of the running job lose their ticks and are gray until it is done with them. At the end they
+  are ticked again if you have ticked nothing else, except those that were put up for sale.
 - **Free spaces:** the line above the table shows the free and the total number of spaces of every parking
   area, the showroom, the underground garage and the Tow Transporter; a red 0 means it is full. An area that
   is too far away to be loaded keeps the last known numbers in gray.
