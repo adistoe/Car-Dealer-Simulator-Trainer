@@ -364,55 +364,58 @@ game update, the trainer may need an update too.
 
 ## Build
 
-Needs CMake, Ninja and MinGW-w64 on Windows:
+Needs [Rust](https://rustup.rs) on Windows with the MSVC toolchain and the C++ build tools of Visual Studio:
 
 ```powershell
-winget install Kitware.CMake Ninja-build.Ninja BrechtSanders.WinLibs.POSIX.UCRT
+cargo build --release
 ```
 
-Then, in a new terminal:
+The EXE and both DLLs are in `target/release`.
+
+An example draws the window with invented vehicles for the screenshot:
 
 ```powershell
-cmake --preset release
-cmake --build --preset release
-```
-
-The EXE and both DLLs are in `build/release`. The preset `debug` also builds `CDSTrainerDemo.exe`, which draws
-the window with invented vehicles for the screenshot:
-
-```powershell
-build/debug/CDSTrainerDemo.exe <existing folder> 1572 2000 en
+cargo run --example demo -- <existing folder> 1572 2000 en
 ```
 
 ### Tests and static analysis
 
-The preset `debug` also builds the unit tests. They cover the parts that work without the game:
+The unit tests cover the parts that work without the game:
 
 ```powershell
-ctest --preset debug
+cargo test --workspace
 ```
 
-`clang-tidy` checks all files for typical bugs (see `.clang-tidy`). It needs LLVM (`winget install LLVM.LLVM`):
+Clippy checks the code for typical mistakes, and `rustfmt` formats it:
 
 ```powershell
-cmake --build --preset debug --target tidy -- -k 0
+cargo clippy --workspace --all-targets
+```
+
+```powershell
+cargo fmt --all
 ```
 
 ### Source code
 
 | Folder | |
 |---|---|
-| `src/core` | Settings, jobs, sale queue and the regular check |
-| `src/game` | Everything that reads or changes the game, one module per topic |
-| `src/ui` | The window: controls, layout, drawing and the sections |
-| `src/unreal` | Access to the reflection system of Unreal Engine |
-| `src/lang` | Translations |
-| `src/loader` | The EXE and the DLL that load the mod into the game |
-| `src/win` | Owners that release Windows resources on their own |
-| `demo` | Draws the window with invented vehicles for the screenshot |
-| `tests` | Unit tests |
+| `crates/injector` | `CDSTrainer.exe`: finds the game and loads the mod into it |
+| `crates/loader` | `CDSTrainerLoader.dll`: stays in the game and loads or replaces the core |
+| `crates/core` | `CDSTrainerCore.dll`: the mod itself |
+| `crates/common` | What the others share, such as the interface between loader and core |
 
-The code is formatted with `clang-format` (see `.clang-format`).
+| Module of the core | |
+|---|---|
+| `ue` | Access to the reflection system of Unreal Engine |
+| `game` | Everything that reads or changes the game, one module per topic |
+| `jobs` | Jobs, the sale queue and locked vehicles |
+| `ui` | The window: controls, layout, drawing and the sections |
+| `lang` | Translations |
+| `win` | Wrappers for windows, controls and drawing |
+
+The code follows the [Rust Style Guide](https://doc.rust-lang.org/style-guide/) and the
+[Rust API Guidelines](https://rust-lang.github.io/api-guidelines/). Every `unsafe` block says why it is sound.
 
 ## License
 
