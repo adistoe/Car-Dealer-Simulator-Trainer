@@ -12,7 +12,7 @@
 #include "ui/controls.h"
 
 void Status(const std::wstring& s) {
-    SetWindowTextW(hStatus, s.c_str());
+    SetWindowTextW(g_window.status, s.c_str());
 }
 
 static std::deque<std::pair<std::wstring, std::wstring>> g_events;  // activity list; latest events: time and text
@@ -38,8 +38,8 @@ void Report(const std::wstring& s) {  // a status that is also kept in the list 
     LVITEMW it{};
     it.mask = LVIF_TEXT;
     it.pszText = (wchar_t*)at;
-    ListView_InsertItem(hLog, &it);
-    SetCell(hLog, 0, 1, s);
-    while (ListView_GetItemCount(hLog) > (int)g_events.size())
-        ListView_DeleteItem(hLog, ListView_GetItemCount(hLog) - 1);
+    ListView_InsertItem(g_activityControls.log, &it);
+    SetCell(g_activityControls.log, 0, 1, s);
+    while (ListView_GetItemCount(g_activityControls.log) > (int)g_events.size())
+        ListView_DeleteItem(g_activityControls.log, ListView_GetItemCount(g_activityControls.log) - 1);
 }

@@ -314,7 +314,8 @@ bool GroundBelow(const World& w, FVector p, double up, double down, double& z) {
         .run();
     if (!c.ok || !c.outBool("ReturnValue"))
         return false;
-    Obj hp = c.param("OutHit"), st = hp ? at<Obj>(hp, g_ext) : nullptr, ip = st ? FindProp(st, "ImpactPoint") : nullptr;
+    Obj hp = c.param("OutHit"), st = hp ? at<Obj>(hp, g_engine.typeData) : nullptr,
+        ip = st ? FindProp(st, "ImpactPoint") : nullptr;
     if (!ip)
         return false;
     z = ((FVector*)(c.mem() + PropOff(hp) + PropOff(ip)))->z;

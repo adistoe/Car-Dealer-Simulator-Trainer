@@ -100,7 +100,7 @@ static bool Announce(Obj o, const char* event, Obj arg) {
             continue;
         std::vector<uint64_t> buf(at<uint16_t>(f, FN_PARMSIZE) / 8 + 4, 0);
         *(Obj*)((uint8_t*)buf.data() + PropOff(q)) = arg;
-        g_processEvent(who, f, buf.data());
+        g_engine.processEvent(who, f, buf.data());
     }
     return true;
 }

@@ -11,9 +11,15 @@ struct Card {
     std::vector<int> lines;
 };
 
-extern bool g_open[8];
-extern int g_scope, g_scroll, g_contentH;  // which vehicles the actions use: ticked, all, current/last
-extern std::vector<Card> g_cards;
+struct LayoutState {
+    bool open[8] = {true, true, true, true, true, true, true, true};  // unfolded sections
+    int scope = 0;  // which vehicles the actions use: ticked, all, current/last
+    int scroll = 0;
+    int contentHeight = 0;
+    std::vector<Card> cards;
+};
+
+extern LayoutState g_layout;
 
 void BarLayout();
 void Layout();

@@ -15,15 +15,15 @@
 void PaintPanel(HWND h, HDC dc) {
     RECT r;
     GetClientRect(h, &r);
-    FillRect(dc, &r, h == g_bar ? g_cardBrush : g_bgBrush);
+    FillRect(dc, &r, h == g_window.bar ? g_theme.card : g_theme.background);
     HPEN line = CreatePen(PS_SOLID, 1, C_LINE);
     HGDIOBJ op = SelectObject(dc, line);
-    if (h == g_bar) {
+    if (h == g_window.bar) {
         MoveToEx(dc, 0, 0, nullptr);
         LineTo(dc, r.right, 0);
     } else {
-        HGDIOBJ ob = SelectObject(dc, g_cardBrush);
-        for (auto& c : g_cards) {
+        HGDIOBJ ob = SelectObject(dc, g_theme.card);
+        for (auto& c : g_layout.cards) {
             RoundRect(dc, c.r.left, c.r.top, c.r.right, c.r.bottom, S(14), S(14));
             if (c.r.bottom - c.r.top > c.head + 2) {
                 MoveToEx(dc, c.r.left + 1, c.r.top + c.head, nullptr);
@@ -44,8 +44,9 @@ void DrawButton(DRAWITEMSTRUCT* d) {
     int id = (int)d->CtlID;
     HDC dc = d->hDC;
     RECT r = d->rcItem;
-    bool down = d->itemState & ODS_SELECTED, off = d->itemState & ODS_DISABLED, hot = !off && g_hot == d->hwndItem;
-    FillRect(dc, &r, g_onBg.count(d->hwndItem) ? g_bgBrush : g_cardBrush);
+    bool down = d->itemState & ODS_SELECTED, off = d->itemState & ODS_DISABLED,
+         hot = !off && g_window.hot == d->hwndItem;
+    FillRect(dc, &r, g_controlGroups.onBackground.count(d->hwndItem) ? g_theme.background : g_theme.card);
     SetBkMode(dc, TRANSPARENT);
     if (id >= ID_SECTION && id < ID_SECTION + 8) {
         int k = id - ID_SECTION;
@@ -61,7 +62,7 @@ void DrawButton(DRAWITEMSTRUCT* d) {
         {  // arrow: down when open, right when folded
             int cx = r.left + S(26), cy = (r.top + r.bottom) / 2, d = S(5);
             POINT q[3];
-            if (g_open[k]) {
+            if (g_layout.open[k]) {
                 q[0] = {cx - d, cy - d / 2};
                 q[1] = {cx + d, cy - d / 2};
                 q[2] = {cx, cy + d / 2 + 1};
@@ -79,14 +80,14 @@ void DrawButton(DRAWITEMSTRUCT* d) {
             DeleteObject(b);
             DeleteObject(n);
         }
-        SelectObject(dc, g_fontSec);
+        SelectObject(dc, g_theme.fontSection);
         SetTextColor(dc, C_TEXT);
         a.left = r.left + S(44);
         std::wstring t = T(SECTIONS[k]);
         DrawTextW(dc, t.c_str(), -1, &a, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         SIZE sz;
         GetTextExtentPoint32W(dc, t.c_str(), (int)t.size(), &sz);
-        SelectObject(dc, g_font);
+        SelectObject(dc, g_theme.font);
         SetTextColor(dc, C_MUTED);
         a.left += sz.cx + S(24);
         a.right -= S(20);
@@ -94,8 +95,8 @@ void DrawButton(DRAWITEMSTRUCT* d) {
         DrawTextW(dc, s.c_str(), -1, &a, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
     } else {  // rounded buttons: blue for the main actions and the chosen vehicles, white for the rest
         bool scope = id >= ID_SCOPE && id < ID_SCOPE + 3,
-             on = scope ? g_scope == id - ID_SCOPE
-                        : id == ID_WHERE + g_where || id == ID_SEL || id == ID_TELEPORT || id == ID_PAINT ||
+             on = scope ? g_layout.scope == id - ID_SCOPE
+                        : id == ID_WHERE + g_items.where || id == ID_SEL || id == ID_TELEPORT || id == ID_PAINT ||
                               id == ID_SALE || id == ID_SPAWN || id == ID_ITEMADD;
         COLORREF fill = off  ? (on ? RGB(214, 218, 223) : C_BG)
                         : on ? (down  ? C_ACCENT_DOWN
@@ -112,7 +113,7 @@ void DrawButton(DRAWITEMSTRUCT* d) {
         SelectObject(dc, ob);
         DeleteObject(pen);
         DeleteObject(br);
-        SelectObject(dc, on ? g_fontBold : g_font);
+        SelectObject(dc, on ? g_theme.fontBold : g_theme.font);
         SetTextColor(dc, on ? RGB(255, 255, 255) : off ? RGB(160, 165, 172) : C_TEXT);
         std::wstring t;
         if (scope)
@@ -139,22 +140,22 @@ void Redraw(HWND h) {
 }
 
 void RedrawHeads() {
-    for (HWND h : hSec)
+    for (HWND h : g_window.sections)
         Redraw(h);
-    for (HWND h : hScope)
+    for (HWND h : g_editControls.scope)
         Redraw(h);
 }
 
 LRESULT CALLBACK HeaderProc(HWND h, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR) {
-    if (m == WM_COMMAND && (HWND)lp == hTick) {
+    if (m == WM_COMMAND && (HWND)lp == g_listControls.tickAll) {
         if (HIWORD(wp) == BN_CLICKED)
-            SendMessageW(g_wnd, WM_COMMAND, wp, lp);
+            SendMessageW(g_window.main, WM_COMMAND, wp, lp);
         return 0;
     }
     if (m == WM_SIZE)
-        SetWindowPos(hTick, nullptr, S(6), std::max(0, (HIWORD(lp) - S(13)) / 2), S(13), S(13),
+        SetWindowPos(g_listControls.tickAll, nullptr, S(6), std::max(0, (HIWORD(lp) - S(13)) / 2), S(13), S(13),
                      SWP_NOZORDER | SWP_NOACTIVATE);
     if (m == WM_NCDESTROY)
-        pRemoveWindowSubclass(h, HeaderProc, id);
-    return pDefSubclassProc(h, m, wp, lp);
+        g_comctl.removeSubclass(h, HeaderProc, id);
+    return g_comctl.defSubclassProc(h, m, wp, lp);
 }

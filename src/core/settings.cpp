@@ -37,57 +37,57 @@ void FindSettings(const wchar_t* trainerDir) {
                 }
         }
     }
-    swprintf(g_iniPath, MAX_PATH + 32, L"%ls", path.c_str());
+    swprintf(g_app.iniPath, MAX_PATH + 32, L"%ls", path.c_str());
 }
 
 int IniInt(const wchar_t* key, int def) {
-    return (int)GetPrivateProfileIntW(L"Settings", key, def, g_iniPath);
+    return (int)GetPrivateProfileIntW(L"Settings", key, def, g_app.iniPath);
 }
 
 void IniSet(const wchar_t* key, const std::wstring& v) {
-    WritePrivateProfileStringW(L"Settings", key, v.c_str(), g_iniPath);
+    WritePrivateProfileStringW(L"Settings", key, v.c_str(), g_app.iniPath);
 }
 
 std::wstring IniStr(const wchar_t* key) {
     wchar_t b[512];
-    GetPrivateProfileStringW(L"Settings", key, L"", b, 512, g_iniPath);
+    GetPrivateProfileStringW(L"Settings", key, L"", b, 512, g_app.iniPath);
     return b;
 }
 
 void SaveSettings() {
-    IniSet(L"Wash", std::to_wstring(IsOn(hWash)));
-    IniSet(L"Body", std::to_wstring(IsOn(hBody)));
-    IniSet(L"Repair", std::to_wstring(IsOn(hRepair)));
-    IniSet(L"Plates", std::to_wstring(IsOn(hPlates)));
-    IniSet(L"Fuel", std::to_wstring(IsOn(hFuel)));
-    IniSet(L"Photos", std::to_wstring(IsOn(hPhoto)));
-    IniSet(L"Mileage", std::to_wstring(IsOn(hKm)));
-    IniSet(L"UnlimitedOdometer", std::to_wstring(IsOn(hOdo)));
-    IniSet(L"EndlessFuel", std::to_wstring(IsOn(hEndless)));
-    IniSet(L"StrongWash", std::to_wstring(IsOn(hSoap)));
-    IniSet(L"InstantAcceleration", std::to_wstring(IsOn(hAccel)));
-    IniSet(L"HoldOffers", std::to_wstring(IsOn(hHold)));
-    IniSet(L"TabletApps", std::to_wstring(IsOn(hTablet)));
-    IniSet(L"SellOnSite", std::to_wstring(IsOn(hSellSite)));
-    IniSet(L"SellOnline", std::to_wstring(IsOn(hSellOnline)));
+    IniSet(L"Wash", std::to_wstring(IsOn(g_editControls.wash)));
+    IniSet(L"Body", std::to_wstring(IsOn(g_editControls.body)));
+    IniSet(L"Repair", std::to_wstring(IsOn(g_editControls.repair)));
+    IniSet(L"Plates", std::to_wstring(IsOn(g_editControls.plates)));
+    IniSet(L"Fuel", std::to_wstring(IsOn(g_editControls.fuel)));
+    IniSet(L"Photos", std::to_wstring(IsOn(g_editControls.photos)));
+    IniSet(L"Mileage", std::to_wstring(IsOn(g_editControls.mileage)));
+    IniSet(L"UnlimitedOdometer", std::to_wstring(IsOn(g_extraControls.odometer)));
+    IniSet(L"EndlessFuel", std::to_wstring(IsOn(g_extraControls.endlessFuel)));
+    IniSet(L"StrongWash", std::to_wstring(IsOn(g_extraControls.strongWash)));
+    IniSet(L"InstantAcceleration", std::to_wstring(IsOn(g_extraControls.fullSpeed)));
+    IniSet(L"HoldOffers", std::to_wstring(IsOn(g_dealControls.hold)));
+    IniSet(L"TabletApps", std::to_wstring(IsOn(g_extraControls.tablet)));
+    IniSet(L"SellOnSite", std::to_wstring(IsOn(g_tradeControls.sellSite)));
+    IniSet(L"SellOnline", std::to_wstring(IsOn(g_tradeControls.sellOnline)));
     IniSet(L"SellHaggling", std::to_wstring(Haggling()));
     IniSet(L"SellMinimum", std::to_wstring(SellMinimum()));
-    IniSet(L"UnloadTrucks", std::to_wstring(IsOn(hTrucks)));
-    IniSet(L"TakeSafes", std::to_wstring(IsOn(hSafes)));
-    IniSet(L"KeepLockpicks", std::to_wstring(IsOn(hPicks)));
-    IniSet(L"InstantUnlock", std::to_wstring(IsOn(hUnlock)));
-    IniSet(L"NegotiateBuying", std::to_wstring(IsOn(hBuying)));
-    IniSet(L"NegotiateSelling", std::to_wstring(IsOn(hSelling)));
-    IniSet(L"SaleFixed", std::to_wstring(IsOn(hFixed)));
-    IniSet(L"SaleLeasing", std::to_wstring(IsOn(hLeasing)));
-    IniSet(L"SaleOnline", std::to_wstring(IsOn(hOnline)));
-    IniSet(L"SaleWarranty", std::to_wstring(IsOn(hWarranty)));
-    IniSet(L"SaleParking", std::to_wstring(IsOn(hSalePark)));
-    IniSet(L"SalePhotos", std::to_wstring(IsOn(hSalePhotos)));
-    IniSet(L"KeepShowroomFull", std::to_wstring(IsOn(hShow)));
-    IniSet(L"ReputationTimes", std::to_wstring(Times(hRep)));
-    IniSet(L"CustomerTimes", std::to_wstring(Times(hCrowd)));
-    IniSet(L"TransporterTimes", std::to_wstring(Times(hTrip)));
-    IniSet(L"WalkSpeedTimes", std::to_wstring(Times(hSpeed)));
-    IniSet(L"JumpHeightTimes", std::to_wstring(Times(hJump)));
+    IniSet(L"UnloadTrucks", std::to_wstring(IsOn(g_extraControls.trucks)));
+    IniSet(L"TakeSafes", std::to_wstring(IsOn(g_extraControls.safes)));
+    IniSet(L"KeepLockpicks", std::to_wstring(IsOn(g_extraControls.lockpicks)));
+    IniSet(L"InstantUnlock", std::to_wstring(IsOn(g_extraControls.unlock)));
+    IniSet(L"NegotiateBuying", std::to_wstring(IsOn(g_tradeControls.buying)));
+    IniSet(L"NegotiateSelling", std::to_wstring(IsOn(g_tradeControls.selling)));
+    IniSet(L"SaleFixed", std::to_wstring(IsOn(g_adControls.fixed)));
+    IniSet(L"SaleLeasing", std::to_wstring(IsOn(g_adControls.leasing)));
+    IniSet(L"SaleOnline", std::to_wstring(IsOn(g_adControls.online)));
+    IniSet(L"SaleWarranty", std::to_wstring(IsOn(g_adControls.warranty)));
+    IniSet(L"SaleParking", std::to_wstring(IsOn(g_adControls.park)));
+    IniSet(L"SalePhotos", std::to_wstring(IsOn(g_adControls.photos)));
+    IniSet(L"KeepShowroomFull", std::to_wstring(IsOn(g_showroomControls.keepFull)));
+    IniSet(L"ReputationTimes", std::to_wstring(Times(g_extraControls.reputation)));
+    IniSet(L"CustomerTimes", std::to_wstring(Times(g_extraControls.customers)));
+    IniSet(L"TransporterTimes", std::to_wstring(Times(g_extraControls.trips)));
+    IniSet(L"WalkSpeedTimes", std::to_wstring(Times(g_extraControls.speed)));
+    IniSet(L"JumpHeightTimes", std::to_wstring(Times(g_extraControls.jump)));
 }

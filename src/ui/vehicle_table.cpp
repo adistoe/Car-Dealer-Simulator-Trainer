@@ -26,21 +26,20 @@
 #include "ui/status.h"
 #include "ui/zone_lists.h"
 
-game::Snapshot g_snap;
-std::vector<int> g_rows;
+VehicleTable g_table;
 
 static std::set<std::wstring> g_hiddenTicks;  // ticks of vehicles that the search or the filter hides; they come back
                                               // with them, but nothing is done to them
 
 std::wstring NameById(const std::wstring& id) {
-    for (auto& c : g_snap.cars)
+    for (auto& c : g_table.snapshot.cars)
         if (c.id == id)
             return c.name;
     return L"";
 }
 
 bool InGarage(const std::wstring& id) {
-    for (auto& c : g_snap.cars)
+    for (auto& c : g_table.snapshot.cars)
         if (c.id == id)
             return c.garage;
     return false;
@@ -48,19 +47,19 @@ bool InGarage(const std::wstring& id) {
 
 void ShowCurrent() {  // shown on the third choice of "Apply to"
     static std::wstring shown;
-    std::wstring s = (g_sitting ? L"1" : L"0") + g_lastId + NameById(g_lastId);
+    std::wstring s = (g_current.sitting ? L"1" : L"0") + g_current.id + NameById(g_current.id);
     if (s != shown) {
         shown = s;
-        if (hScope[2])
-            InvalidateRect(hScope[2], nullptr, FALSE);
+        if (g_editControls.scope[2])
+            InvalidateRect(g_editControls.scope[2], nullptr, FALSE);
     }
 }
 
 std::set<std::wstring> Chosen() {  // the ticked vehicles in the list
     std::set<std::wstring> r;
-    for (int i = 0; i < ListView_GetItemCount(hList) && i < (int)g_rows.size(); i++)
-        if (ListView_GetCheckState(hList, i))
-            r.insert(g_snap.cars[g_rows[i]].id);
+    for (int i = 0; i < ListView_GetItemCount(g_listControls.table) && i < (int)g_table.rows.size(); i++)
+        if (ListView_GetCheckState(g_listControls.table, i))
+            r.insert(g_table.snapshot.cars[g_table.rows[i]].id);
     return r;
 }
 
@@ -105,9 +104,9 @@ static std::wstring PlaceName(const game::Car& c) {  // empty if the vehicle is 
 }
 
 std::wstring StateText(const game::Car& c) {
-    if (g_job.count(c.id))
+    if (g_run.ids.count(c.id))
         return T(L"in the current job");
-    if (auto q = g_places.find(c.id); q != g_places.end() && c.lock != game::L_FOR_SALE)
+    if (auto q = g_saleQueue.places.find(c.id); q != g_saleQueue.places.end() && c.lock != game::L_FOR_SALE)
         return T(L"waiting for a sales space (no. {0})", {std::to_wstring(q->second)}) +
                (c.lock == game::L_WAITING ? L"" : L", " + T(game::W(game::LockText(c.lock))));
     if (c.lock == game::L_IN_USE && c.place >= 0)
@@ -118,8 +117,8 @@ std::wstring StateText(const game::Car& c) {
         return T(L"FOR SALE: {0} $", {Num(c.offer)}) + L", " + T(game::W(game::LockText(c.lock)));
     if (c.lock != game::L_FREE)
         return T(game::W(game::LockText(c.lock)));
-    auto res = g_result.find(c.id);
-    if (res != g_result.end())
+    auto res = g_run.results.find(c.id);
+    if (res != g_run.results.end())
         return res->second;
     if (c.fresh)
         return T(L"new vehicle");
@@ -160,9 +159,10 @@ static void RowText(const game::Car& c, std::wstring (&cols)[COLUMNS]) {
 
 void ShowTicks() {  // the check box in the table header: none, some or all
     int can = 0, on = 0, any = 0, sale = 0;
-    for (int i = 0; i < ListView_GetItemCount(hList) && i < (int)g_rows.size(); i++) {
-        const game::Car& c = g_snap.cars[g_rows[i]];
-        bool t = ListView_GetCheckState(hList, i), all = Tickable(c) && c.lock == game::L_FREE && !c.service;
+    for (int i = 0; i < ListView_GetItemCount(g_listControls.table) && i < (int)g_table.rows.size(); i++) {
+        const game::Car& c = g_table.snapshot.cars[g_table.rows[i]];
+        bool t = ListView_GetCheckState(g_listControls.table, i),
+             all = Tickable(c) && c.lock == game::L_FREE && !c.service;
         any += t;
         can += all;
         on += all && t;
@@ -173,25 +173,26 @@ void ShowTicks() {  // the check box in the table header: none, some or all
         on = any;
     }  // only vehicles for sale in the list: the header box is for them
     WPARAM s = !any ? BST_UNCHECKED : on == can ? BST_CHECKED : BST_INDETERMINATE;
-    if ((WPARAM)SendMessageW(hTick, BM_GETCHECK, 0, 0) != s)
-        SendMessageW(hTick, BM_SETCHECK, s, 0);
+    if ((WPARAM)SendMessageW(g_listControls.tickAll, BM_GETCHECK, 0, 0) != s)
+        SendMessageW(g_listControls.tickAll, BM_SETCHECK, s, 0);
     int garage = 0, free = 0;
-    for (auto& c : g_snap.cars) {
+    for (auto& c : g_table.snapshot.cars) {
         garage += c.garage;
         free += c.lock == game::L_FREE;
     }
-    std::wstring t =
-        T(L"{0} vehicles \u00B7 {1} editable \u00B7 {2} in the underground garage \u00B7 {3} ticked",
-          {std::to_wstring(g_snap.cars.size()), std::to_wstring(free), std::to_wstring(garage), std::to_wstring(any)});
-    if (g_rows.size() != g_snap.cars.size())
-        t = T(L"{0} of {1} found", {std::to_wstring(g_rows.size()), std::to_wstring(g_snap.cars.size())}) +
+    std::wstring t = T(L"{0} vehicles \u00B7 {1} editable \u00B7 {2} in the underground garage \u00B7 {3} ticked",
+                       {std::to_wstring(g_table.snapshot.cars.size()), std::to_wstring(free), std::to_wstring(garage),
+                        std::to_wstring(any)});
+    if (g_table.rows.size() != g_table.snapshot.cars.size())
+        t = T(L"{0} of {1} found",
+              {std::to_wstring(g_table.rows.size()), std::to_wstring(g_table.snapshot.cars.size())}) +
             L" \u00B7 " + T(L"{0} ticked", {std::to_wstring(any)}) +
             (g_hiddenTicks.empty() ? L""
                                    : T(L" (+ {0} hidden, not included)", {std::to_wstring(g_hiddenTicks.size())}));
     wchar_t old[256] = L"";
-    GetWindowTextW(hCount, old, 256);
+    GetWindowTextW(g_listControls.count, old, 256);
     if (t != old)
-        SetWindowTextW(hCount, t.c_str());
+        SetWindowTextW(g_listControls.count, t.c_str());
     RedrawHeads();
 }
 
@@ -213,15 +214,15 @@ static bool Shown(const game::Car& c, int filter) {
     case 7:
         return c.safes > 0;
     case 8:
-        return g_places.count(c.id) > 0;
+        return g_saleQueue.places.count(c.id) > 0;
     }
     return true;
 }
 
 static void ApplySearch(const std::set<std::wstring>& keep) {
     wchar_t t[64] = L"";
-    if (hSearch)
-        GetWindowTextW(hSearch, t, 64);
+    if (g_listControls.search)
+        GetWindowTextW(g_listControls.search, t, 64);
     std::vector<std::wstring> words;
     {
         std::wstring s = Lower(t) + L" ", w;
@@ -233,11 +234,11 @@ static void ApplySearch(const std::set<std::wstring>& keep) {
             } else
                 w += c;
     }
-    int filter = hFilter ? (int)SendMessageW(hFilter, CB_GETCURSEL, 0, 0) : 0;
-    g_rows.clear();
+    int filter = g_listControls.filter ? (int)SendMessageW(g_listControls.filter, CB_GETCURSEL, 0, 0) : 0;
+    g_table.rows.clear();
     g_hiddenTicks.clear();
-    for (size_t i = 0; i < g_snap.cars.size(); i++) {
-        const game::Car& c = g_snap.cars[i];
+    for (size_t i = 0; i < g_table.snapshot.cars.size(); i++) {
+        const game::Car& c = g_table.snapshot.cars[i];
         bool hit = Shown(c, filter);
         if (hit && !words.empty()) {
             std::wstring cols[COLUMNS], text = c.safes ? T(L"Safe") + L"\n" : L"";
@@ -249,21 +250,21 @@ static void ApplySearch(const std::set<std::wstring>& keep) {
                 hit = hit && text.find(w) != text.npos;
         }
         if (hit)
-            g_rows.push_back((int)i);
+            g_table.rows.push_back((int)i);
         else if (Tickable(c) && keep.count(c.id))
             g_hiddenTicks.insert(c.id);
     }
 }
 
 void Fill(const std::set<std::wstring>& keep) {
-    g_filling = true;
+    g_table.filling = true;
     ApplySearch(keep);
     bool recolor = false;
-    int n = (int)g_rows.size(), have = ListView_GetItemCount(hList);
+    int n = (int)g_table.rows.size(), have = ListView_GetItemCount(g_listControls.table);
     while (have > n)
-        ListView_DeleteItem(hList, --have);
+        ListView_DeleteItem(g_listControls.table, --have);
     for (int i = 0; i < n; i++) {
-        const game::Car& c = g_snap.cars[g_rows[i]];
+        const game::Car& c = g_table.snapshot.cars[g_table.rows[i]];
         std::wstring cols[COLUMNS];
         RowText(c, cols);
         if (i >= have) {
@@ -271,40 +272,39 @@ void Fill(const std::set<std::wstring>& keep) {
             it.mask = LVIF_TEXT;
             it.iItem = i;
             it.pszText = (wchar_t*)L"";
-            ListView_InsertItem(hList, &it);
+            ListView_InsertItem(g_listControls.table, &it);
         }
         for (int k = 0; k < COLUMNS; k++) {
             wchar_t old[256] = L"";
-            ListView_GetItemText(hList, i, k, old, 256);
+            ListView_GetItemText(g_listControls.table, i, k, old, 256);
             if (cols[k] != old)
-                ListView_SetItemText(hList, i, k, (wchar_t*)cols[k].c_str());
+                ListView_SetItemText(g_listControls.table, i, k, (wchar_t*)cols[k].c_str());
         }
         BOOL on = Tickable(c) && keep.count(c.id);
-        if (!!ListView_GetCheckState(hList, i) != !!on)
-            ListView_SetCheckState(hList, i, on);
-        LPARAM lock = c.lock + (c.fresh ? 100 : 0) + (g_job.count(c.id) ? 1000 : 0);
+        if (!!ListView_GetCheckState(g_listControls.table, i) != !!on)
+            ListView_SetCheckState(g_listControls.table, i, on);
+        LPARAM lock = c.lock + (c.fresh ? 100 : 0) + (g_run.ids.count(c.id) ? 1000 : 0);
         LVITEMW it{};
         it.mask = LVIF_PARAM;
         it.iItem = i;
-        ListView_GetItem(hList, &it);
+        ListView_GetItem(g_listControls.table, &it);
         if (it.lParam != lock) {
             it.lParam = lock;
-            ListView_SetItem(hList, &it);
+            ListView_SetItem(g_listControls.table, &it);
             recolor = true;
         }
     }
-    g_filling = false;
+    g_table.filling = false;
     if (recolor)
-        InvalidateRect(hList, nullptr, FALSE);
+        InvalidateRect(g_listControls.table, nullptr, FALSE);
     ShowTicks();
 }
 
-std::vector<SortKey> g_sort;
-
 static std::wstring SortMark(int column) {
-    for (size_t k = 0; k < g_sort.size(); k++)
-        if (g_sort[k].column == column)
-            return (g_sort[k].down ? L"\u2193" : L"\u2191") + (g_sort.size() > 1 ? std::to_wstring(k + 1) : L"") + L" ";
+    for (size_t k = 0; k < g_table.sort.size(); k++)
+        if (g_table.sort[k].column == column)
+            return (g_table.sort[k].down ? L"\u2193" : L"\u2191") +
+                   (g_table.sort.size() > 1 ? std::to_wstring(k + 1) : L"") + L" ";
     return L"";
 }
 
@@ -314,7 +314,7 @@ void SetHeaders() {
         LVCOLUMNW c{};
         c.mask = LVCF_TEXT;
         c.pszText = (wchar_t*)t.c_str();
-        ListView_SetColumn(hList, i, &c);
+        ListView_SetColumn(g_listControls.table, i, &c);
     }
     static const wchar_t* const acts[5] = {L"Activity", L"Vehicle", L"Status", L"Time", L"Event"};
     for (int i = 0; i < 5; i++) {
@@ -322,12 +322,12 @@ void SetHeaders() {
         LVCOLUMNW c{};
         c.mask = LVCF_TEXT;
         c.pszText = (wchar_t*)t.c_str();
-        ListView_SetColumn(i < 3 ? hActs : hLog, i < 3 ? i : i - 3, &c);
+        ListView_SetColumn(i < 3 ? g_activityControls.table : g_activityControls.log, i < 3 ? i : i - 3, &c);
     }
 }
 
 static void SortTable(std::vector<game::Car>& cars) {
-    if (g_sort.empty())
+    if (g_table.sort.empty())
         return;
 
     struct Value {
@@ -345,7 +345,7 @@ static void SortTable(std::vector<game::Car>& cars) {
         std::wstring t[COLUMNS];
         RowText(c, t);
         Key key{{}, (int)keys.size()};
-        for (auto& by : g_sort) {
+        for (auto& by : g_table.sort) {
             Value k{0, L""};
             switch (by.column) {
             case 1:
@@ -392,10 +392,10 @@ static void SortTable(std::vector<game::Car>& cars) {
         keys.push_back(key);
     }
     std::stable_sort(keys.begin(), keys.end(), [](const Key& a, const Key& b) {
-        for (size_t i = 0; i < g_sort.size(); i++) {
+        for (size_t i = 0; i < g_table.sort.size(); i++) {
             const Value &x = a.v[i], &y = b.v[i];
-            const bool down = g_sort[i].down;
-            if (g_sort[i].column == 7 && (x.n < 0) != (y.n < 0))
+            const bool down = g_table.sort[i].down;
+            if (g_table.sort[i].column == 7 && (x.n < 0) != (y.n < 0))
                 return y.n < 0;  // without a distance (garage): always at the end
             if (x.n != y.n)
                 return down ? x.n > y.n : x.n < y.n;
@@ -422,8 +422,8 @@ bool Refresh(bool quiet) {
     }
     MarkOwn(s.cars);
     SortTable(s.cars);
-    g_snap = s;
-    g_live = GetTickCount();
+    g_table.snapshot = s;
+    g_poll.updatedAt = GetTickCount();
     Fill(keep);
     FillZones();
     ShowCurrent();
@@ -433,14 +433,14 @@ bool Refresh(bool quiet) {
         return false;
     }
     int free = 0, garage = 0;
-    for (auto& c : g_snap.cars)
+    for (auto& c : g_table.snapshot.cars)
         if (c.lock == game::L_FREE) {
             free++;
             garage += c.garage;
         }
     if (!quiet)
         Status(T(L"{0} own vehicles, {1} of them editable ({2} in the garage).",
-                 {std::to_wstring(g_snap.cars.size()), std::to_wstring(free), std::to_wstring(garage)}) +
+                 {std::to_wstring(g_table.snapshot.cars.size()), std::to_wstring(free), std::to_wstring(garage)}) +
                (s.dlc ? L"" : T(L" Sport and race parts are not available without the tuning DLC.")));
     return true;
 }
@@ -450,18 +450,18 @@ void LiveUpdate(game::Snapshot& s) {
         return;
     MarkOwn(s.cars);
     std::set<std::wstring> keep = Checked();
-    if (g_resultAt && GetTickCount() - g_resultAt > 60000) {
-        g_result.clear();
-        g_resultAt = 0;
+    if (g_poll.resultAt && GetTickCount() - g_poll.resultAt > 60000) {
+        g_run.results.clear();
+        g_poll.resultAt = 0;
     }
     POINT p;
     RECT r;
     GetCursorPos(&p);
-    GetWindowRect(hList, &r);
-    if (PtInRect(&r, p) && GetForegroundWindow() == g_wnd) {
+    GetWindowRect(g_listControls.table, &r);
+    if (PtInRect(&r, p) && GetForegroundWindow() == g_window.main) {
         std::map<std::wstring, int> at;
-        for (size_t i = 0; i < g_snap.cars.size(); i++)
-            at[g_snap.cars[i].id] = (int)i;
+        for (size_t i = 0; i < g_table.snapshot.cars.size(); i++)
+            at[g_table.snapshot.cars[i].id] = (int)i;
         auto pos = [&](const game::Car& c) {
             auto f = at.find(c.id);
             return f == at.end() ? 1 << 30 : f->second;
@@ -470,7 +470,7 @@ void LiveUpdate(game::Snapshot& s) {
                          [&](const game::Car& a, const game::Car& b) { return pos(a) < pos(b); });
     } else
         SortTable(s.cars);
-    g_snap = s;
+    g_table.snapshot = s;
     Fill(keep);
     FillZones();
     ShowCurrent();
@@ -479,27 +479,28 @@ void LiveUpdate(game::Snapshot& s) {
 void SortBy(int column, bool more) {
     if (column < 0 || column >= COLUMNS)
         return;
-    auto at = std::find_if(g_sort.begin(), g_sort.end(), [&](const SortKey& k) { return k.column == column; });
-    if (!more && !(g_sort.size() == 1 && at != g_sort.end()))
-        g_sort = {{column, false}};
-    else if (at == g_sort.end())
-        g_sort.push_back({column, false});
+    auto at =
+        std::find_if(g_table.sort.begin(), g_table.sort.end(), [&](const SortKey& k) { return k.column == column; });
+    if (!more && !(g_table.sort.size() == 1 && at != g_table.sort.end()))
+        g_table.sort = {{column, false}};
+    else if (at == g_table.sort.end())
+        g_table.sort.push_back({column, false});
     else if (!at->down)
         at->down = true;
     else
-        g_sort.erase(at);
+        g_table.sort.erase(at);
     std::wstring by, down;
-    for (auto& k : g_sort) {
+    for (auto& k : g_table.sort) {
         by += (by.empty() ? L"" : L"|") + std::wstring(TITLES[k.column]);
         down += k.down ? L"1" : L"0";
     }
     IniSet(L"SortBy", by);
     IniSet(L"SortDown", down.empty() ? L"0" : down);
     std::set<std::wstring> keep = Checked();
-    if (g_sort.empty())
-        game::SortCars(g_snap.cars);
+    if (g_table.sort.empty())
+        game::SortCars(g_table.snapshot.cars);
     else
-        SortTable(g_snap.cars);
+        SortTable(g_table.snapshot.cars);
     SetHeaders();
     Fill(keep);
 }
@@ -507,31 +508,31 @@ void SortBy(int column, bool more) {
 void TickAll(bool on) {
     std::set<std::wstring> keep = g_hiddenTicks;  // the search limits this to the vehicles found
     if (on)
-        for (int i : g_rows) {
-            auto& c = g_snap.cars[i];
+        for (int i : g_table.rows) {
+            auto& c = g_table.snapshot.cars[i];
             if (Tickable(c) && c.lock == game::L_FREE && !c.service)
                 keep.insert(c.id);
         }
     if (on && keep.size() == g_hiddenTicks.size())
-        for (int i : g_rows)
-            if (HasAd(g_snap.cars[i]))
-                keep.insert(g_snap.cars[i].id);
+        for (int i : g_table.rows)
+            if (HasAd(g_table.snapshot.cars[i]))
+                keep.insert(g_table.snapshot.cars[i].id);
     Fill(keep);
-    if (!g_busy)
+    if (!g_run.busy)
         Status(T(L"{0} vehicles ticked.", {std::to_wstring(Chosen().size())}));
 }
 
 void Untick(const std::vector<std::wstring>& ids) {
     std::set<std::wstring> keep = Checked();
-    g_jobTicks.clear();
+    g_run.ticks.clear();
     for (auto& id : ids)
         if (keep.erase(id))
-            g_jobTicks.insert(id);
+            g_run.ticks.insert(id);
     Fill(keep);
 }
 
 void ShowForSale(const std::wstring& id, double price) {  // right away, without reading all vehicles again
-    for (auto& c : g_snap.cars)
+    for (auto& c : g_table.snapshot.cars)
         if (c.id == id) {
             c.lock = game::L_FOR_SALE;
             c.offer = price;
@@ -540,19 +541,19 @@ void ShowForSale(const std::wstring& id, double price) {  // right away, without
 
 void TickWorn() {
     wchar_t t[8] = L"";
-    GetWindowTextW(hLimit, t, 8);
+    GetWindowTextW(g_listControls.limit, t, 8);
     int limit = *t ? std::min(std::max(_wtoi(t), 1), 100) : 100;
-    SetWindowTextW(hLimit, std::to_wstring(limit).c_str());
+    SetWindowTextW(g_listControls.limit, std::to_wstring(limit).c_str());
     IniSet(L"ConditionLimit", std::to_wstring(limit));
     std::set<std::wstring> keep = g_hiddenTicks;
     size_t before = keep.size();
-    for (int i : g_rows) {
-        auto& c = g_snap.cars[i];
+    for (int i : g_table.rows) {
+        auto& c = g_table.snapshot.cars[i];
         if (c.lock == game::L_FREE && !c.service && c.condition < limit / 100.0 - 1e-9)
             keep.insert(c.id);
     }
     Fill(keep);
-    if (!g_busy)
+    if (!g_run.busy)
         Status(T(L"{0} vehicles with a condition below {1} % ticked.",
                  {std::to_wstring(keep.size() - before), std::to_wstring(limit)}));
 }
@@ -564,19 +565,19 @@ static bool g_anchorOn = true;
 
 LRESULT CALLBACK ListProc(HWND h, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR) {
     if (m == WM_NCDESTROY)
-        pRemoveWindowSubclass(h, ListProc, id);
+        g_comctl.removeSubclass(h, ListProc, id);
     if (m != WM_LBUTTONDOWN && m != WM_LBUTTONDBLCLK)
-        return pDefSubclassProc(h, m, wp, lp);
+        return g_comctl.defSubclassProc(h, m, wp, lp);
     LVHITTESTINFO t{};
     t.pt = {(short)LOWORD(lp), (short)HIWORD(lp)};
     int row = ListView_SubItemHitTest(h, &t);
-    if (row < 0 || row >= (int)g_rows.size())
-        return pDefSubclassProc(h, m, wp, lp);
-    std::wstring car = g_snap.cars[g_rows[row]].id;
+    if (row < 0 || row >= (int)g_table.rows.size())
+        return g_comctl.defSubclassProc(h, m, wp, lp);
+    std::wstring car = g_table.snapshot.cars[g_table.rows[row]].id;
     bool ctrl = wp & MK_CONTROL, shift = wp & MK_SHIFT;
     if (!ctrl && !shift) {
         bool was = ListView_GetCheckState(h, row);
-        LRESULT r = pDefSubclassProc(h, m, wp, lp);
+        LRESULT r = g_comctl.defSubclassProc(h, m, wp, lp);
         g_anchor = car;
         g_anchorOn = true;
         if (row < ListView_GetItemCount(h) && was && !ListView_GetCheckState(h, row))
@@ -587,19 +588,19 @@ LRESULT CALLBACK ListProc(HWND h, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, DWO
     ListView_SetItemState(h, row, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
     int from = row;
     if (shift)
-        for (size_t i = 0; i < g_rows.size(); i++)
-            if (g_snap.cars[g_rows[i]].id == g_anchor)
+        for (size_t i = 0; i < g_table.rows.size(); i++)
+            if (g_table.snapshot.cars[g_table.rows[i]].id == g_anchor)
                 from = (int)i;
     bool on = shift ? g_anchorOn : !ListView_GetCheckState(h, row);
-    if (!Tickable(g_snap.cars[g_rows[row]]) && !shift) {
-        Status(T(L"This vehicle is not touched: ") + StateText(g_snap.cars[g_rows[row]]));
+    if (!Tickable(g_table.snapshot.cars[g_table.rows[row]]) && !shift) {
+        Status(T(L"This vehicle is not touched: ") + StateText(g_table.snapshot.cars[g_table.rows[row]]));
         return 0;
     }
-    g_filling = true;
+    g_table.filling = true;
     for (int i = std::min(from, row); i <= std::max(from, row); i++)
-        if (Tickable(g_snap.cars[g_rows[i]]))
+        if (Tickable(g_table.snapshot.cars[g_table.rows[i]]))
             ListView_SetCheckState(h, i, on);
-    g_filling = false;
+    g_table.filling = false;
     ShowTicks();
     if (!shift) {
         g_anchor = car;
@@ -609,9 +610,9 @@ LRESULT CALLBACK ListProc(HWND h, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, DWO
 }
 
 void LockMenu(int row) {
-    if (row < 0 || row >= (int)g_rows.size())
+    if (row < 0 || row >= (int)g_table.rows.size())
         return;
-    game::Car car = g_snap.cars[g_rows[row]];
+    game::Car car = g_table.snapshot.cars[g_table.rows[row]];
     std::set<std::wstring> ticked = Chosen();
     bool own = g_own.count(car.id);
     HMENU m = CreatePopupMenu();
@@ -622,10 +623,10 @@ void LockMenu(int row) {
         AppendMenuW(m, MF_STRING, 2, T(L"Lock all {0} ticked vehicles", {std::to_wstring(ticked.size())}).c_str());
     if (g_own.size() > 1 && own)
         AppendMenuW(m, MF_STRING, 3, T(L"Unlock all vehicles").c_str());
-    if (g_places.count(car.id) && !g_job.count(car.id))
+    if (g_saleQueue.places.count(car.id) && !g_run.ids.count(car.id))
         AppendMenuW(m, MF_STRING, 4, T(L"Remove {0} from the sale queue", {car.name}).c_str());
-    SetForegroundWindow(g_wnd);
-    int a = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, g_wnd, nullptr);
+    SetForegroundWindow(g_window.main);
+    int a = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, g_window.main, nullptr);
     DestroyMenu(m);
     if (!a)
         return;
@@ -650,11 +651,11 @@ void LockMenu(int row) {
         }
     if (a == 3) {
         std::set<std::wstring> all = g_own;
-        for (auto& c : g_snap.cars)
+        for (auto& c : g_table.snapshot.cars)
             if (all.count(c.id))
                 SetOwn(c.id, false);
     }  // only those of this save
-    ListView_SetItemState(hList, -1, 0, LVIS_SELECTED);
+    ListView_SetItemState(g_listControls.table, -1, 0, LVIS_SELECTED);
     Refresh(true);  // the selection would hide the color
     Status(a == 3 ? T(L"All vehicles are unlocked.")
            : a == 2
@@ -666,6 +667,6 @@ void LockMenu(int row) {
 void SaveColumns() {
     std::wstring s;
     for (int i = 0; i < COLUMNS; i++)
-        s += (i ? L"," : L"") + std::to_wstring(ListView_GetColumnWidth(hList, i));
+        s += (i ? L"," : L"") + std::to_wstring(ListView_GetColumnWidth(g_listControls.table, i));
     IniSet(L"ColumnWidths", s);
 }

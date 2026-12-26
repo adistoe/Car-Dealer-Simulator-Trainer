@@ -10,12 +10,17 @@ inline constexpr COLORREF C_BG = RGB(243, 244, 246), C_CARD = RGB(255, 255, 255)
                           C_WAIT = RGB(112, 80, 190),  // vehicles in the table
     C_FULL = RGB(190, 40, 40);
 
-extern HFONT g_font;
-
 // Look: Windows 11 colors; sizes in pixels at 100 % display scaling, see S()
-extern int g_dpi;
+struct Theme {
+    int dpi = 96;
+    HFONT font = nullptr;
+    HFONT fontBold = nullptr;
+    HFONT fontSection = nullptr;
+    HFONT fontTitle = nullptr;
+    HBRUSH background = nullptr;
+    HBRUSH card = nullptr;
+};
 
-extern HBRUSH g_bgBrush, g_cardBrush;
-extern HFONT g_fontBold, g_fontSec, g_fontTitle;
+extern Theme g_theme;
 
 int S(int v);

@@ -94,7 +94,7 @@ Lock LockReason(const Info& i) {
 
 PartField PartLayout(Obj valProp) {
     PartField f;
-    Obj st = at<Obj>(valProp, g_ext);  // FStructProperty::Struct
+    Obj st = at<Obj>(valProp, g_engine.typeData);  // FStructProperty::Struct
     if (!st)
         return f;
     Obj i = FindProp(st, "Installed", true), d = FindProp(st, "Durability", true), p = FindProp(st, "PartID", true),
@@ -215,7 +215,7 @@ double VehicleValue(Obj info) {
 }
 
 Obj PresetField(Obj info, const char* name, uint8_t*& base) {
-    Obj p = FindProp(ClassOf(info), "ModelPresetInfo"), st = p ? at<Obj>(p, g_ext) : nullptr;
+    Obj p = FindProp(ClassOf(info), "ModelPresetInfo"), st = p ? at<Obj>(p, g_engine.typeData) : nullptr;
     base = p ? info + PropOff(p) : nullptr;
     return st ? FindProp(st, name, true) : nullptr;
 }
@@ -233,7 +233,7 @@ double TankCapacity(Obj info) {
 }
 
 uint8_t* ColorField(Obj info, const char* name, int size) {
-    Obj p = FindProp(ClassOf(info), "Color"), st = p ? at<Obj>(p, g_ext) : nullptr,
+    Obj p = FindProp(ClassOf(info), "Color"), st = p ? at<Obj>(p, g_engine.typeData) : nullptr,
         f = st ? FindProp(st, name, true) : nullptr;
     return f && PropSize(f) == size ? info + PropOff(p) + PropOff(f) : nullptr;
 }

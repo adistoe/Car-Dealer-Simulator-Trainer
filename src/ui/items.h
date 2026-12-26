@@ -13,11 +13,16 @@ inline const wchar_t* const KIND_NAMES[game::KINDS] = {L"Car parts", L"Component
                                                        L"Other",     L"Decoration", L"Valuables",
                                                        L"Safes",     L"Lockpicks",  L"Tuning"};
 
-extern game::ItemList g_items;
-extern std::vector<game::CatalogItem> g_catalog;
-extern int g_itemSort, g_where;
-extern bool g_itemDown;
-extern DWORD g_itemsAt;
+struct ItemTable {
+    game::ItemList list;
+    std::vector<game::CatalogItem> catalog;
+    int where = 0;  // inventory or storage
+    int sort = 0;   // column
+    bool sortDown = false;
+    DWORD readAt = 0;
+};
+
+extern ItemTable g_items;
 
 int Where();
 void ItemHeaders();
@@ -28,8 +33,8 @@ void DeleteItems(const std::vector<game::Item>& rows);
 void CloseCell(bool take);
 LRESULT CALLBACK ItemsProc(HWND h, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR);
 
-LRESULT
-DrawItemCell(NMLVCUSTOMDRAW* d);
+// The cells that can be edited look like fields, the last one is a button
+LRESULT DrawItemCell(NMLVCUSTOMDRAW* d);
 
 void ItemWidths(int w);
 void ChooseWhere(int k);

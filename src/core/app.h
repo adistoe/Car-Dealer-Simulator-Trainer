@@ -9,9 +9,14 @@
 inline const wchar_t* const VERSION = L"v1.0.0";
 inline constexpr UINT WM_TRAINER_STOP = WM_APP + 0x3B0;
 
-extern LoaderApi* g_api;
-extern HINSTANCE g_self;
-extern wchar_t g_logPath[MAX_PATH + 32], g_iniPath[MAX_PATH + 32];
+struct App {
+    LoaderApi* loader = nullptr;
+    HINSTANCE instance = nullptr;
+    wchar_t logPath[MAX_PATH + 32] = {};
+    wchar_t iniPath[MAX_PATH + 32] = {};
+};
+
+extern App g_app;
 
 void Log(const char* fmt, ...);
 bool RunOnMain(std::function<void()> fn, UINT ms = 15000);

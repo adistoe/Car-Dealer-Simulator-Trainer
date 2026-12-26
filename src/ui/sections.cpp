@@ -21,9 +21,10 @@ std::wstring SectionSummary(int k) {
         std::wstring r;
         if (!g_acts.empty() && g_acts[0].kind == ACT_NOW)
             r = g_acts[0].task + L": " + g_acts[0].car;
-        if (!g_places.empty())
-            r += (r.empty() ? L"" : L" \u00B7 ") + T(L"{0} in the sale queue", {std::to_wstring(g_places.size())}) +
-                 (g_paused ? L" (" + T(L"paused") + L")" : L"");
+        if (!g_saleQueue.places.empty())
+            r += (r.empty() ? L"" : L" \u00B7 ") +
+                 T(L"{0} in the sale queue", {std::to_wstring(g_saleQueue.places.size())}) +
+                 (g_saleQueue.paused ? L" (" + T(L"paused") + L")" : L"");
         return r;
     }
     if (k == 0) {
@@ -32,19 +33,21 @@ std::wstring SectionSummary(int k) {
     }
     if (k == 1) {
         std::wstring r;
-        int f = (int)SendMessageW(hTalk, CB_GETCURSEL, 0, 0);
-        if (f > 0 && (IsOn(hBuying) || IsOn(hSelling))) {
+        int f = (int)SendMessageW(g_tradeControls.talk, CB_GETCURSEL, 0, 0);
+        if (f > 0 && (IsOn(g_tradeControls.buying) || IsOn(g_tradeControls.selling))) {
             wchar_t t[128] = L"";
-            SendMessageW(hTalk, CB_GETLBTEXT, f, (LPARAM)t);
+            SendMessageW(g_tradeControls.talk, CB_GETLBTEXT, f, (LPARAM)t);
             r = T(L"Negotiations:") + L" " + t +
-                (IsOn(hBuying) && IsOn(hSelling) ? L"" : L" (" + T(IsOn(hBuying) ? L"Buying" : L"Selling") + L")");
+                (IsOn(g_tradeControls.buying) && IsOn(g_tradeControls.selling)
+                     ? L""
+                     : L" (" + T(IsOn(g_tradeControls.buying) ? L"Buying" : L"Selling") + L")");
         }
-        if (IsOn(hSellSite) || IsOn(hSellOnline))
+        if (IsOn(g_tradeControls.sellSite) || IsOn(g_tradeControls.sellOnline))
             r += (r.empty() ? L"" : L" \u00B7 ") + T(L"automatic sale");
         return r;
     }
     if (k == 4)
-        return ScopeText(g_scope) + (IsOn(hShow) ? L" \u00B7 " + T(L"showroom") : L"");
+        return ScopeText(g_layout.scope) + (IsOn(g_showroomControls.keepFull) ? L" \u00B7 " + T(L"showroom") : L"");
     if (k == 5) {
         int m = SpawnModel();
         return m < 0 ? L"" : std::wstring(game::MODELS[m].brand) + L" " + game::MODELS[m].name;
@@ -52,10 +55,12 @@ std::wstring SectionSummary(int k) {
     if (k == 6)
         return L"";
     if (k == 2)
-        return IsOn(hHold) ? T(L"time is held") : L"";
-    int n = IsOn(hTablet) + IsOn(hTrucks) + IsOn(hEndless) + IsOn(hSoap) + IsOn(hAccel) + IsOn(hOdo) + IsOn(hSafes) +
-            IsOn(hPicks) + IsOn(hUnlock) + (g_times[0] > 1) + (g_times[1] > 1) + (g_times[2] > 1) + (g_times[3] > 1) +
-            (g_times[4] > 1);
+        return IsOn(g_dealControls.hold) ? T(L"time is held") : L"";
+    int n = IsOn(g_extraControls.tablet) + IsOn(g_extraControls.trucks) + IsOn(g_extraControls.endlessFuel) +
+            IsOn(g_extraControls.strongWash) + IsOn(g_extraControls.fullSpeed) + IsOn(g_extraControls.odometer) +
+            IsOn(g_extraControls.safes) + IsOn(g_extraControls.lockpicks) + IsOn(g_extraControls.unlock) +
+            (g_trading.times[0] > 1) + (g_trading.times[1] > 1) + (g_trading.times[2] > 1) + (g_trading.times[3] > 1) +
+            (g_trading.times[4] > 1);
     return n ? T(L"{0} active", {std::to_wstring(n)}) : L"";
 }
 
@@ -64,10 +69,10 @@ std::wstring ScopeText(int i) {
         return T(L"Ticked ({0})", {std::to_wstring(Chosen().size())});
     if (i == 1) {
         int n = 0;
-        for (auto& c : g_snap.cars)
+        for (auto& c : g_table.snapshot.cars)
             n += c.lock == game::L_FREE && !c.service;
         return T(L"All ({0})", {std::to_wstring(n)});
     }
-    std::wstring n = g_lastId.empty() ? L"" : NameById(g_lastId);
-    return n.empty() ? T(L"Current/last vehicle: unknown") : T(g_sitting ? L"Current: {0}" : L"Last: {0}", {n});
+    std::wstring n = g_current.id.empty() ? L"" : NameById(g_current.id);
+    return n.empty() ? T(L"Current/last vehicle: unknown") : T(g_current.sitting ? L"Current: {0}" : L"Last: {0}", {n});
 }

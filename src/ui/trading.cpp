@@ -19,9 +19,7 @@
 #include "ui/status.h"
 #include "ui/vehicle_table.h"
 
-int g_times[5] = {1, 1, 1, 1, 1};
-double g_balance = -1;
-std::vector<game::TimedOffer> g_deals;
+Trading g_trading;
 
 int Times(HWND h) {
     wchar_t t[8] = L"";
@@ -30,20 +28,24 @@ int Times(HWND h) {
 }
 
 void ShowBalance() {
-    SetWindowTextW(hBalance, (T(L"Balance: ") + (g_balance < 0 ? std::wstring(L"\u2013") : Num(g_balance))).c_str());
+    SetWindowTextW(
+        g_tradeControls.balance,
+        (T(L"Balance: ") + (g_trading.balance < 0 ? std::wstring(L"\u2013") : Num(g_trading.balance))).c_str());
 }
 
 void ChangeBalance() {
     wchar_t t[32] = L"";
-    GetWindowTextW(hMoney, t, 32);
+    GetWindowTextW(g_tradeControls.money, t, 32);
     double v = _wtof(t);
     if (!*t || v > 999999999) {
         Status(T(L"Enter an amount between 0 and 999'999'999."));
         return;
     }
-    if (MessageBoxW(g_wnd,
-                    T(L"Change the balance from {0} to {1}?", {g_balance < 0 ? L"?" : Num(g_balance), Num(v)}).c_str(),
-                    L"Car Dealer Simulator Trainer", MB_YESNO | MB_ICONQUESTION) != IDYES)
+    if (MessageBoxW(
+            g_window.main,
+            T(L"Change the balance from {0} to {1}?", {g_trading.balance < 0 ? L"?" : Num(g_trading.balance), Num(v)})
+                .c_str(),
+            L"Car Dealer Simulator Trainer", MB_YESNO | MB_ICONQUESTION) != IDYES)
         return;
     std::string err;
     bool ok = false;
@@ -68,18 +70,18 @@ static std::wstring DealText(const game::TimedOffer& d) {
 }
 
 void ShowDeals() {
-    for (size_t k = 0; k < g_deals.size(); k++) {
-        std::wstring s = DealText(g_deals[k]);
+    for (size_t k = 0; k < g_trading.deals.size(); k++) {
+        std::wstring s = DealText(g_trading.deals[k]);
         wchar_t old[80] = L"";
-        GetWindowTextW(hDeal[k], old, 80);
+        GetWindowTextW(g_dealControls.times[k], old, 80);
         if (s != old)
-            SetWindowTextW(hDeal[k], s.c_str());
+            SetWindowTextW(g_dealControls.times[k], s.c_str());
     }
 }
 
 void ChangeDeal(int k, int what) {
-    if (!what && k < (int)g_deals.size() && g_deals[k].open && !g_deals[k].busy &&
-        MessageBoxW(g_wnd, T(L"{0}: replace the open offer with a new one now?", {T(DEAL_NAMES[k])}).c_str(),
+    if (!what && k < (int)g_trading.deals.size() && g_trading.deals[k].open && !g_trading.deals[k].busy &&
+        MessageBoxW(g_window.main, T(L"{0}: replace the open offer with a new one now?", {T(DEAL_NAMES[k])}).c_str(),
                     L"Car Dealer Simulator Trainer", MB_YESNO | MB_ICONQUESTION) != IDYES)
         return;
     std::string err;
@@ -96,23 +98,22 @@ void ChangeDeal(int k, int what) {
         return;
     }
     if (!d.empty()) {
-        g_deals = d;
+        g_trading.deals = d;
         ShowDeals();
     }
     if (!ok)
         Log("offer %d: %s", k, err.c_str());
     Status(T(DEAL_NAMES[k]) + L": " +
            (!ok ? T(game::W(err))
-                : (what ? L"" : T(L"new offer, ")) + (k < (int)g_deals.size() ? DealText(g_deals[k]) : L"")));
+                : (what ? L"" : T(L"new offer, ")) +
+                      (k < (int)g_trading.deals.size() ? DealText(g_trading.deals[k]) : L"")));
 }
-
-int g_sellMin = 90;
 
 int SellMinimum() {
     wchar_t t[8] = L"";
-    GetWindowTextW(hSellMin, t, 8);
+    GetWindowTextW(g_tradeControls.minimum, t, 8);
     int v = _wtoi(t);
-    return v < 1 ? g_sellMin : std::min(v, 300);
+    return v < 1 ? g_trading.sellMinimum : std::min(v, 300);
 }
 
 void ShowSales(const game::PollOut& r) {

@@ -45,20 +45,23 @@ inline constexpr size_t F_NEXT = 0x28, S_SUPER = 0x40, S_CHILDREN = 0x48, S_PROP
 // FField / FProperty
 inline constexpr size_t P_NEXT = 0x18, P_NAME = 0x20, P_SIZE = 0x34, P_FLAGS = 0x38, P_OFFSET = 0x44;
 
-extern uint8_t* g_objs;   // FChunkedFixedUObjectArray
-extern uint8_t* g_names;  // FNamePool
-
 typedef void (*ProcessEvent_t)(Obj, Obj, void*);
 
-extern ProcessEvent_t g_processEvent;
-extern size_t g_ext;  // start of the type-specific data behind FProperty (0x70 or 0x78)
+struct Engine {
+    uint8_t* objects = nullptr;  // FChunkedFixedUObjectArray
+    uint8_t* names = nullptr;    // FNamePool
+    ProcessEvent_t processEvent = nullptr;
+    size_t typeData = 0;  // start of the type-specific data behind FProperty (0x70 or 0x78)
+};
+
+extern Engine g_engine;
 
 inline int NumObjs() {
-    return *(int32_t*)(g_objs + 0x14);
+    return *(int32_t*)(g_engine.objects + 0x14);
 }
 
 inline uint8_t* ItemAt(int i) {
-    uint8_t* chunk = (*(uint8_t***)g_objs)[i >> 16];
+    uint8_t* chunk = (*(uint8_t***)g_engine.objects)[i >> 16];
     return chunk ? chunk + (size_t)(i & 0xFFFF) * 24 : nullptr;
 }
 
@@ -202,7 +205,7 @@ struct Call {
 
     bool run() {
         if (ok)
-            g_processEvent(obj, fn, mem());
+            g_engine.processEvent(obj, fn, mem());
         return ok;
     }
 
@@ -232,9 +235,9 @@ struct MapView {
     MapView(Obj mapProp, uint8_t* base) {
         if (!mapProp || PropSize(mapProp) != 0x50)
             return;
-        keyProp = at<Obj>(mapProp, g_ext);
-        valProp = at<Obj>(mapProp, g_ext + 8);
-        int32_t* lay = (int32_t*)(mapProp + g_ext + 0x10);  // ValueOffset, HashNextId, HashIndex, Size
+        keyProp = at<Obj>(mapProp, g_engine.typeData);
+        valProp = at<Obj>(mapProp, g_engine.typeData + 8);
+        int32_t* lay = (int32_t*)(mapProp + g_engine.typeData + 0x10);  // ValueOffset, HashNextId, HashIndex, Size
         if (!keyProp || !valProp)
             return;
         int vo = lay[0], stride = lay[3];

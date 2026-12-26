@@ -64,7 +64,7 @@ void Diagnose(FILE* f) {
     std::string err;
     bool ok = FindWorld(w, err);
     fprintf(f, "Module %p  objects %p  names %p  ProcessEvent %p  layout 0x%x\n", (void*)GetModuleHandleW(nullptr),
-            (void*)g_objs, (void*)g_names, (void*)g_processEvent, (unsigned)g_ext);
+            (void*)g_engine.objects, (void*)g_engine.names, (void*)g_engine.processEvent, (unsigned)g_engine.typeData);
     if (!ok) {
         fprintf(f, "ERROR: %s\n", err.c_str());
         fflush(f);

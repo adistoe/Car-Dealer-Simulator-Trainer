@@ -22,43 +22,43 @@
 
 void SaleStep() {
     const wchar_t* gone = L"Cancelled, the game is not responding";
-    auto next = [](int ms) { SetTimer(g_wnd, TM_STEP, ms, nullptr); };
+    auto next = [](int ms) { SetTimer(g_window.main, TM_STEP, ms, nullptr); };
     auto done = [&](bool ok, const std::wstring& text) {
-        (ok ? g_changed : g_failed)++;
-        if (g_saleAuto) {
-            g_autoText = ok ? T(L"Put up for sale from the queue: {0}.", {NameById(g_saleId)})
-                            : T(L"{0} stays in the sale queue: ", {NameById(g_saleId)}) + text;
+        (ok ? g_run.changed : g_run.failed)++;
+        if (g_sale.automatic) {
+            g_run.autoText = ok ? T(L"Put up for sale from the queue: {0}.", {NameById(g_sale.id)})
+                                : T(L"{0} stays in the sale queue: ", {NameById(g_sale.id)}) + text;
             if (ok)
-                Unqueue(g_saleId);
+                Unqueue(g_sale.id);
             else
-                Postpone(g_saleId, text);
+                Postpone(g_sale.id, text);
         } else if (!ok)
-            g_result[g_saleId] = T(g_saleMode == SALE_NEW ? L"not for sale: " : L"failed: ") + text;
+            g_run.results[g_sale.id] = T(g_sale.mode == SALE_NEW ? L"not for sale: " : L"failed: ") + text;
         else
-            g_result.erase(g_saleId);
-        ReleaseVehicle(g_saleId, ok && g_saleMode == SALE_NEW);
-        g_saleId.clear();
-        SendMessageW(hBar, PBM_SETPOS, g_changed + g_failed + g_queued, 0);
+            g_run.results.erase(g_sale.id);
+        ReleaseVehicle(g_sale.id, ok && g_sale.mode == SALE_NEW);
+        g_sale.id.clear();
+        SendMessageW(g_window.progress, PBM_SETPOS, g_run.changed + g_run.failed + g_sale.queued, 0);
         next(300);
     };
     auto park = [&](const game::Result& r) {  // could not be parked: without a free space, it waits in the queue
         std::wstring why = T(game::W(r.kind == game::Result::LOCKED ? game::LockText(r.lock) : r.err));
-        if (g_saleAuto || (r.err != "No free space in this area" && r.err != "The vehicle limit is reached")) {
+        if (g_sale.automatic || (r.err != "No free space in this area" && r.err != "The vehicle limit is reached")) {
             done(false, why);
             return;
         }
-        Enqueue(g_saleId, g_saleOpt, g_salePhotos);
-        g_queued++;
-        g_result.erase(g_saleId);
-        ReleaseVehicle(g_saleId, true);
-        g_saleId.clear();
-        SendMessageW(hBar, PBM_SETPOS, g_changed + g_failed + g_queued, 0);
+        Enqueue(g_sale.id, g_sale.options, g_sale.photos);
+        g_sale.queued++;
+        g_run.results.erase(g_sale.id);
+        ReleaseVehicle(g_sale.id, true);
+        g_sale.id.clear();
+        SendMessageW(g_window.progress, PBM_SETPOS, g_run.changed + g_run.failed + g_sale.queued, 0);
         next(50);
     };
-    if (g_shooting) {
+    if (g_photo.shooting) {
         game::PhotoState st = game::PHOTO_FAILED;
         std::string err;
-        int zone = g_saleFirst && !g_saleStop ? game::ZONE_FRONT : -1;
+        int zone = g_sale.photosFirst && !g_sale.stop ? game::ZONE_FRONT : -1;
         bool parked = false;  // from the studio straight to the sales space
         if (!RunOnMain([&] { st = game::PhotoStep(err, zone, &parked); })) {
             next(1000);
@@ -68,80 +68,82 @@ void SaleStep() {
             next(100);
             return;
         }
-        g_saleParked |= parked;
-        g_shooting = false;
-        g_saleSince = GetTickCount();
+        g_sale.parked |= parked;
+        g_photo.shooting = false;
+        g_sale.since = GetTickCount();
         if (st == game::PHOTO_FAILED) {
             done(false, T(game::W(err)));
             return;
         }
     }
-    if (g_saleStop) {
+    if (g_sale.stop) {
         Finish(L"Cancelled");
         return;
     }
-    if (g_saleId.empty()) {
-        if (g_queue.empty()) {
+    if (g_sale.id.empty()) {
+        if (g_run.queue.empty()) {
             Finish(L"Finished");
             return;
         }
-        g_saleId = g_queue.front();
-        g_queue.pop_front();
-        g_saleShot = g_saleFirst = g_saleParked = false;
-        g_saleSince = GetTickCount();
-        Log("%s [%s]", game::A(NameById(g_saleId)).c_str(), game::A(g_saleId).c_str());
-        Status(T(L"Working on {0} ({1} of {2}) \u2026",
-                 {NameById(g_saleId), std::to_wstring(g_total - g_queue.size()), std::to_wstring(g_total)}));
-        if (Waiting* w = g_saleMode == SALE_NEW
+        g_sale.id = g_run.queue.front();
+        g_run.queue.pop_front();
+        g_sale.shot = g_sale.photosFirst = g_sale.parked = false;
+        g_sale.since = GetTickCount();
+        Log("%s [%s]", game::A(NameById(g_sale.id)).c_str(), game::A(g_sale.id).c_str());
+        Status(
+            T(L"Working on {0} ({1} of {2}) \u2026",
+              {NameById(g_sale.id), std::to_wstring(g_run.total - g_run.queue.size()), std::to_wstring(g_run.total)}));
+        if (Waiting* w = g_sale.mode == SALE_NEW
                              ? nullptr
-                             : FindWaiting(g_saleId)) {  // has no ad yet: change or remove its place in the queue
-            if (g_saleMode == SALE_REMOVE)
-                Unqueue(g_saleId);
+                             : FindWaiting(g_sale.id)) {  // has no ad yet: change or remove its place in the queue
+            if (g_sale.mode == SALE_REMOVE)
+                Unqueue(g_sale.id);
             else {
-                game::SaleOptions o = g_saleOpt;
+                game::SaleOptions o = g_sale.options;
                 if (o.range == game::PRICE_KEEP) {
                     o.range = w->opt.range;
                     o.own = w->opt.own;
                 }
-                Enqueue(g_saleId, o, g_salePhotos);
+                Enqueue(g_sale.id, o, g_sale.photos);
                 w->retry = 0;
             }
             done(true, L"");
             return;
         }
     }
-    if (int wait = g_saleMode == SALE_NEW ? PaintWait(g_saleId) : 0) {
+    if (int wait = g_sale.mode == SALE_NEW ? PaintWait(g_sale.id) : 0) {
         next(wait);
         return;
     }  // repaired just before: the photos would show the old paint
-    std::wstring id = g_saleId;
+    std::wstring id = g_sale.id;
     game::Result r;
     game::SaleNeed need = game::SALE_OK;
     double price = 0;
     std::string err;
     if (!RunOnMain([&] {
-            r = g_saleMode == SALE_REMOVE ? game::TakeOffSale(id, need)
-                                          : game::PutUpForSale(id, g_saleOpt, g_saleMode == SALE_EDIT, need, price);
+            r = g_sale.mode == SALE_REMOVE
+                    ? game::TakeOffSale(id, need)
+                    : game::PutUpForSale(id, g_sale.options, g_sale.mode == SALE_EDIT, need, price);
         })) {
-        g_failed++;
+        g_run.failed++;
         Finish(gone);
         return;
     }
     if (r.kind == game::Result::DONE) {
-        if (g_saleMode == SALE_NEW)
+        if (g_sale.mode == SALE_NEW)
             ShowForSale(id, price);
         done(true, L"");
         return;
     }
     std::wstring why = T(game::W(r.kind == game::Result::LOCKED ? game::LockText(r.lock) : r.err));
     if (need == game::SALE_AREA) {  // far away: load the area around the office first
-        if (g_areaReady) {
+        if (g_run.areaReady) {
             done(false, why);
             return;
         }
         game::AreaState st = game::AREA_FAILED;
         if (!RunOnMain([&] { st = game::PrepareArea(game::ZONE_FRONT, err); })) {
-            g_failed++;
+            g_run.failed++;
             Finish(gone);
             return;
         }
@@ -150,28 +152,29 @@ void SaleStep() {
             return;
         }
         if (st == game::AREA_READY)
-            g_areaReady = true;
+            g_run.areaReady = true;
         else
             Status(T(L"Loading the destination \u2026"));
         next(250);
         return;
     }
     if (need == game::SALE_PARKING) {
-        if (g_saleParked || (g_saleShot && !g_saleFirst)) {  // just put there: the space needs a moment to notice it
-            if (GetTickCount() - g_saleSince < 12000)
+        if (g_sale.parked ||
+            (g_sale.shot && !g_sale.photosFirst)) {  // just put there: the space needs a moment to notice it
+            if (GetTickCount() - g_sale.since < 12000)
                 next(500);
             else
                 done(false, T(L"The game does not accept the parking position"));
             return;
         }
-        if (!g_salePark) {
+        if (!g_sale.park) {
             done(false, why);
             return;
         }
-        if (!g_areaReady) {
+        if (!g_run.areaReady) {
             game::AreaState st = game::AREA_FAILED;
             if (!RunOnMain([&] { st = game::PrepareArea(game::ZONE_FRONT, err); })) {
-                g_failed++;
+                g_run.failed++;
                 Finish(gone);
                 return;
             }
@@ -183,26 +186,26 @@ void SaleStep() {
                 done(false, T(game::W(err)));
                 return;
             }
-            g_areaReady = true;
+            g_run.areaReady = true;
         }
-        if (g_salePhotos && !g_saleShot) {  // if this is not possible from here, the photos are taken after parking
+        if (g_sale.photos && !g_sale.shot) {  // if this is not possible from here, the photos are taken after parking
             bool begun = false;
             if (!RunOnMain([&] {
                     begun = game::PhotosFirst(id, game::ZONE_FRONT) && game::PhotoBegin(id).kind == game::Result::DONE;
                 })) {
-                g_failed++;
+                g_run.failed++;
                 Finish(gone);
                 return;
             }
             if (begun) {
-                g_saleShot = g_saleFirst = g_shooting = true;
+                g_sale.shot = g_sale.photosFirst = g_photo.shooting = true;
                 Status(T(L"Photographing {0} \u2026", {NameById(id)}));
                 next(100);
                 return;
             }
         }
         if (!RunOnMain([&] { r = game::Teleport(id, game::ZONE_FRONT); })) {
-            g_failed++;
+            g_run.failed++;
             Finish(gone);
             return;
         }
@@ -210,16 +213,16 @@ void SaleStep() {
             park(r);
             return;
         }
-        g_saleParked = true;
-        g_saleSince = GetTickCount();
+        g_sale.parked = true;
+        g_sale.since = GetTickCount();
         next(1500);
         return;
     }
-    if (need == game::SALE_PHOTOS && g_salePhotos && !g_saleShot) {
-        g_saleShot = true;
+    if (need == game::SALE_PHOTOS && g_sale.photos && !g_sale.shot) {
+        g_sale.shot = true;
         Status(T(L"Photographing {0} \u2026", {NameById(id)}));
         if (!RunOnMain([&] { r = game::PhotoBegin(id); })) {
-            g_failed++;
+            g_run.failed++;
             Finish(gone);
             return;
         }
@@ -227,7 +230,7 @@ void SaleStep() {
             done(false, T(game::W(r.kind == game::Result::LOCKED ? game::LockText(r.lock) : r.err)));
             return;
         }
-        g_shooting = true;
+        g_photo.shooting = true;
         next(100);
         return;
     }

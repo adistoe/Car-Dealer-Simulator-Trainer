@@ -8,12 +8,10 @@
 
 #include "loader/loader_api.h"
 
-LoaderApi* g_api;
-HINSTANCE g_self;
-wchar_t g_logPath[MAX_PATH + 32], g_iniPath[MAX_PATH + 32];
+App g_app;
 
 void Log(const char* fmt, ...) {
-    FILE* f = _wfopen(g_logPath, L"a");
+    FILE* f = _wfopen(g_app.logPath, L"a");
     if (!f)
         return;
     SYSTEMTIME t;
@@ -32,5 +30,5 @@ static void Trampoline(void* c) {
 }
 
 bool RunOnMain(std::function<void()> fn, UINT ms) {
-    return g_api->RunOnMain(Trampoline, &fn, ms);
+    return g_app.loader->RunOnMain(Trampoline, &fn, ms);
 }

@@ -12,8 +12,7 @@
 #include "ui/table_info.h"
 #include "ui/vehicle_table.h"
 
-std::vector<int> g_newZones;
-std::vector<int> g_zones;
+ZoneLists g_zones;
 
 void FillZones() {
     ShowSpaces();
@@ -25,7 +24,7 @@ void FillZones() {
             keep = sel >= 0 && sel < (int)known.size() ? known[sel] : IniInt(key, 0), now = 0;
         std::vector<int> zones{game::ZONE_POSITION};
         std::vector<std::wstring> names{ZoneName(game::ZONE_POSITION)};
-        for (auto& a : g_snap.areas) {
+        for (auto& a : g_table.snapshot.areas) {
             if (a.type == game::PLACE_SHOWROOM || (parkingOnly && a.type > game::ZONE_TUNING))
                 continue;
             zones.push_back(a.type);
@@ -49,6 +48,6 @@ void FillZones() {
         SendMessageW(box, CB_SETCURSEL, now, 0);
     };
     static std::vector<std::wstring> a, b;
-    fill(hZone, g_zones, a, L"TeleportTarget", false);
-    fill(hNewZone, g_newZones, b, L"SpawnTarget", true);
+    fill(g_editControls.zone, g_zones.teleport, a, L"TeleportTarget", false);
+    fill(g_spawnControls.zone, g_zones.spawn, b, L"SpawnTarget", true);
 }

@@ -20,11 +20,11 @@ static HANDLE g_uiThread;
 extern "C" __declspec(dllexport) bool CoreStart(LoaderApi* api) {
     if (!api || api->version != CDSTRAINER_LOADER_API_VERSION)
         return false;
-    g_api = api;
+    g_app.loader = api;
     game::Log = Log;
-    swprintf(g_logPath, MAX_PATH + 32, L"%lsCDSTrainer.log", api->dir);
+    swprintf(g_app.logPath, MAX_PATH + 32, L"%lsCDSTrainer.log", api->dir);
     FindSettings(api->dir);
-    g_lastId = IniStr(L"LastVehicle");
+    g_current.id = IniStr(L"LastVehicle");
     LoadPending();
     LoadOwn();
     LoadQueue();
@@ -39,7 +39,7 @@ extern "C" __declspec(dllexport) bool CoreStart(LoaderApi* api) {
 extern "C" __declspec(dllexport) bool CoreStop() {
     if (!g_uiThread)
         return true;
-    PostMessageW(g_wnd, WM_TRAINER_STOP, 0, 0);
+    PostMessageW(g_window.main, WM_TRAINER_STOP, 0, 0);
     if (WaitForSingleObject(g_uiThread, 30000) != WAIT_OBJECT_0) {
         Log("Mod does not respond, the old version stays in memory");
         return false;
@@ -52,7 +52,7 @@ extern "C" __declspec(dllexport) bool CoreStop() {
 
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {
-        g_self = inst;
+        g_app.instance = inst;
         DisableThreadLibraryCalls(inst);
     }
     return TRUE;

@@ -33,7 +33,7 @@ bool GameNow(Obj eco, int64_t& now) {
 
 template <class T>
 static T* Member(Obj o, const char* prop, const char* name) {
-    Obj p = FindProp(ClassOf(o), prop), st = p ? at<Obj>(p, g_ext) : nullptr,
+    Obj p = FindProp(ClassOf(o), prop), st = p ? at<Obj>(p, g_engine.typeData) : nullptr,
         f = st ? FindProp(st, name, true) : nullptr;
     return f && PropSize(f) == (int)sizeof(T) ? (T*)(o + PropOff(p) + PropOff(f)) : nullptr;
 }

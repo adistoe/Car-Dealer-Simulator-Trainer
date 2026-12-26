@@ -60,7 +60,7 @@ static bool CachedWorld(World& w) {
 static Weak g_i18n;
 
 bool FindWorld(World& w, std::string& err) {
-    if (!g_processEvent && !Init(err))
+    if (!g_engine.processEvent && !Init(err))
         return false;
     if (CachedWorld(w)) {
         w.i18n = g_i18n.alive() ? g_i18n.o : nullptr;
@@ -96,7 +96,7 @@ bool FindWorld(World& w, std::string& err) {
         bool gm = f != isGameMode.end() ? f->second : (isGameMode[c] = IsAName(o, "BP_GameMode_C"));
         if (!gm)
             continue;
-        if (!g_ext) {
+        if (!g_engine.typeData) {
             Obj bp = FindProp(c, "IsActiveUpdateVehicleConditionSettings");
             if (!bp || !Calibrate(bp)) {
                 err = "Unknown field layout (game update?)";

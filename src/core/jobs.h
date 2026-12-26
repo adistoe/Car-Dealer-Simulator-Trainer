@@ -7,8 +7,6 @@
 
 enum Target { TICKED, ALL, CURRENT };
 
-extern std::wstring g_shot;  // vehicle being photographed
-
 void ReleaseVehicle(const std::wstring& id, bool untick = false);
 
 // Takes a vehicle out of all jobs, except for what is being done with it right now

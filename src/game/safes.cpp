@@ -16,6 +16,13 @@
 
 namespace game {
 
+struct Lockpick {
+    Weak handler;
+    std::vector<double> odds;  // the values of the game
+};
+
+static Lockpick g_lockpick;
+
 void SafeTick(const World& w, Obj pc, const std::set<std::wstring>& locked, SafeOut& out) {
     static Weak mode;
     static ULONGLONG since, next;
@@ -77,15 +84,12 @@ void SafeTick(const World& w, Obj pc, const std::set<std::wstring>& locked, Safe
 // happens, above that the lockpick breaks. With "Fail" at 1 it never breaks.
 static const char* const ODDS[] = {"CommonSuccessMap", "UncommonSuccessMap", "RareSuccessMap"};
 
-static Weak g_picker;
-static std::vector<double> g_odds;  // the values of the game
-
 template <class F>
 static void EachOdds(Obj picker, F f) {
     size_t n = 0;
     for (const char* m : ODDS) {
         MapView v(FindProp(ClassOf(picker), m), picker);
-        Obj st = v.ok ? at<Obj>(v.valProp, g_ext) : nullptr, p = st ? FindProp(st, "Fail", true) : nullptr;
+        Obj st = v.ok ? at<Obj>(v.valProp, g_engine.typeData) : nullptr, p = st ? FindProp(st, "Fail", true) : nullptr;
         if (p && PropSize(p) == 8)
             for (auto& kv : v.items)
                 f(n++, *(double*)(kv.second + PropOff(p)));
@@ -93,13 +97,13 @@ static void EachOdds(Obj picker, F f) {
 }
 
 static void OddsOff() {
-    if (g_picker.alive())
-        EachOdds(g_picker.o, [](size_t n, double& v) {
-            if (v == 1 && n < g_odds.size())
-                v = g_odds[n];
+    if (g_lockpick.handler.alive())
+        EachOdds(g_lockpick.handler.o, [](size_t n, double& v) {
+            if (v == 1 && n < g_lockpick.odds.size())
+                v = g_lockpick.odds[n];
         });
-    g_picker = Weak();
-    g_odds.clear();
+    g_lockpick.handler = Weak();
+    g_lockpick.odds.clear();
 }
 
 void LocksOff() {
@@ -119,10 +123,10 @@ void LockTick(Obj pc, bool keep, bool instant) {
         OddsOff();
         return;
     }
-    if (g_picker.o != h || !g_picker.alive()) {
-        g_picker.set(h);
-        g_odds.clear();
-        EachOdds(h, [](size_t, double& v) { g_odds.push_back(v); });
+    if (g_lockpick.handler.o != h || !g_lockpick.handler.alive()) {
+        g_lockpick.handler.set(h);
+        g_lockpick.odds.clear();
+        EachOdds(h, [](size_t, double& v) { g_lockpick.odds.push_back(v); });
     }
     EachOdds(h, [](size_t, double& v) { v = 1; });
 }

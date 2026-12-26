@@ -31,7 +31,7 @@ int wmain(int n, wchar_t** a) {  // folder, client width, client height, languag
     if (n < 5)
         return 1;
     SetEnvironmentVariableW(L"APPDATA", a[1]);
-    g_self = GetModuleHandleW(nullptr);
+    g_app.instance = GetModuleHandleW(nullptr);
     static LoaderApi api{};
     api.version = 1;
     api.RunOnMain = Direct;
@@ -49,29 +49,31 @@ int wmain(int n, wchar_t** a) {  // folder, client width, client height, languag
     WritePrivateProfileStringW(L"LockedVehicles", L"A10000", L"1", ini.c_str());
     if (!CoreStart(&api))
         return 2;
-    g_old = (WNDPROC)SetWindowLongPtrW(g_wnd, GWLP_WNDPROC, (LONG_PTR)Tall);
+    g_old = (WNDPROC)SetWindowLongPtrW(g_window.main, GWLP_WNDPROC, (LONG_PTR)Tall);
     RECT r{0, 0, _wtoi(a[2]), _wtoi(a[3])};
     AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
-    SetWindowPos(g_wnd, nullptr, -20000, -20000, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
+    SetWindowPos(g_window.main, nullptr, -20000, -20000, r.right - r.left, r.bottom - r.top,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
     Sleep(2500);
-    for (int i = 0; i < (int)g_rows.size(); i++) {
-        auto& c = g_snap.cars[g_rows[i]];
+    for (int i = 0; i < (int)g_table.rows.size(); i++) {
+        auto& c = g_table.snapshot.cars[g_table.rows[i]];
         if (c.id == L"A80000" || c.id == L"G10000")
-            ListView_SetCheckState(hList, i, TRUE);
+            ListView_SetCheckState(g_listControls.table, i, TRUE);
     }
-    SendMessageW(g_wnd, WM_TIMER, TM_AFTER, 0);
+    SendMessageW(g_window.main, WM_TIMER, TM_AFTER, 0);
     Sleep(1000);
-    RedrawWindow(g_wnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
+    RedrawWindow(g_window.main, nullptr, nullptr,
+                 RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
     Sleep(1000);  // until the redrawn content is on the screen
     RECT c;
-    GetClientRect(g_wnd, &c);
+    GetClientRect(g_window.main, &c);
     HDC s = GetDC(nullptr), m = CreateCompatibleDC(s);
     BITMAPINFO bi{};
     bi.bmiHeader = {sizeof(BITMAPINFOHEADER), c.right, -c.bottom, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
     void* bits;
     HBITMAP b = CreateDIBSection(s, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
     SelectObject(m, b);
-    BOOL ok = PrintWindow(g_wnd, m, 3);
+    BOOL ok = PrintWindow(g_window.main, m, 3);
     GdiFlush();
     BITMAPFILEHEADER h{0x4D42, (DWORD)(54 + c.right * c.bottom * 4), 0, 0, 54};
     FILE* f = _wfopen((std::wstring(a[1]) + L"\\shot.bmp").c_str(), L"wb");
@@ -79,7 +81,7 @@ int wmain(int n, wchar_t** a) {  // folder, client width, client height, languag
     fwrite(&bi.bmiHeader, 40, 1, f);
     fwrite(bits, 4, c.right * c.bottom, f);
     fclose(f);
-    wprintf(L"%ld x %ld, ok %d, dpi %d\n", c.right, c.bottom, ok, g_dpi);
+    wprintf(L"%ld x %ld, ok %d, dpi %d\n", c.right, c.bottom, ok, g_theme.dpi);
     fflush(stdout);
     TerminateProcess(GetCurrentProcess(), 0);
     return 0;

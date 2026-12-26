@@ -2,7 +2,12 @@
 #pragma once
 #include <vector>
 
-extern std::vector<int> g_newZones;
-extern std::vector<int> g_zones;  // areas in the order of the drop-down list
+// Areas in the order of the drop-down lists
+struct ZoneLists {
+    std::vector<int> teleport;
+    std::vector<int> spawn;
+};
+
+extern ZoneLists g_zones;
 
 void FillZones();

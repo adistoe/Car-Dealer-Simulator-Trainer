@@ -15,6 +15,13 @@
 
 namespace game {
 
+struct WashTool {
+    Weak tool;
+    std::vector<int32_t> original, written;  // strength per water jet
+};
+
+static WashTool g_wash;
+
 // Changed values are remembered so that they can be put back when an option is switched off or the mod is unloaded
 struct Tuned {
     Weak obj;
@@ -103,23 +110,20 @@ static void FuelOff() {
     g_fuelCar = Weak();
 }
 
-static Weak g_washTool;
-static std::vector<int32_t> g_washOld, g_washNew;  // strength per water jet
-
 FArray* WashStrength(Obj tool) {
     Obj p = FindProp(ClassOf(tool), "VectorsLenghts");
     return p && PropSize(p) == 16 ? (FArray*)(tool + PropOff(p)) : nullptr;
 }
 
 static void WashOff() {
-    if (g_washTool.alive()) {
-        FArray* a = WashStrength(g_washTool.o);
-        if (a && a->num == (int)g_washNew.size() && a->num && !memcmp(a->data, g_washNew.data(), a->num * 4))
-            memcpy(a->data, g_washOld.data(), a->num * 4);
+    if (g_wash.tool.alive()) {
+        FArray* a = WashStrength(g_wash.tool.o);
+        if (a && a->num == (int)g_wash.written.size() && a->num && !memcmp(a->data, g_wash.written.data(), a->num * 4))
+            memcpy(a->data, g_wash.original.data(), a->num * 4);
     }
-    g_washTool = Weak();
-    g_washOld.clear();
-    g_washNew.clear();
+    g_wash.tool = Weak();
+    g_wash.original.clear();
+    g_wash.written.clear();
 }
 
 Obj Economy(const World& w) {
@@ -312,18 +316,18 @@ void ExtrasTick(const World& w, Obj pawn, const Extras& x, double& money) {
     bool washing = x.wash && Alive(tool) &&
                    (IsAName(tool, "BP_WashToolWater_C") || IsAName(tool, "BP_WashToolWax_C") ||
                     IsAName(tool, "BP_WashToolPolish_C"));
-    if (g_washTool.o && (!washing || g_washTool.o != tool))
+    if (g_wash.tool.o && (!washing || g_wash.tool.o != tool))
         WashOff();
-    if (washing && !g_washTool.o) {
+    if (washing && !g_wash.tool.o) {
         FArray* a = WashStrength(tool);
         if (a && a->data && a->num > 0 && a->num < 10000) {
             int32_t* v = (int32_t*)a->data;
-            g_washOld.assign(v, v + a->num);
-            g_washNew = g_washOld;
-            for (auto& n : g_washNew)
+            g_wash.original.assign(v, v + a->num);
+            g_wash.written = g_wash.original;
+            for (auto& n : g_wash.written)
                 n = std::max(n, 64) * 10;
-            memcpy(v, g_washNew.data(), a->num * 4);
-            g_washTool.set(tool);
+            memcpy(v, g_wash.written.data(), a->num * 4);
+            g_wash.tool.set(tool);
         }
     }
 }

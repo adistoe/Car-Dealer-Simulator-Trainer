@@ -27,7 +27,7 @@ int Legend(HDC dc, int w, bool draw) {  // returns the height
                  {C_MUTED, L"Shift+click a title to sort by several columns"}};
 
     int x = 0, y = 0;
-    HGDIOBJ of = SelectObject(dc, g_font);
+    HGDIOBJ of = SelectObject(dc, g_theme.font);
     SetBkMode(dc, TRANSPARENT);
     for (auto& i : items) {
         std::wstring t = T(i.text);
@@ -64,7 +64,7 @@ int g_spacesH;
 
 int Spaces(HDC dc, int w, bool draw) {  // returns the height
     int x = 0, y = 0;
-    HGDIOBJ of = SelectObject(dc, g_font);
+    HGDIOBJ of = SelectObject(dc, g_theme.font);
     SetBkMode(dc, TRANSPARENT);
     auto width = [&](const std::wstring& t) {
         SIZE z{};
@@ -91,10 +91,10 @@ int Spaces(HDC dc, int w, bool draw) {  // returns the height
             name[0] = (wchar_t)towupper(name[0]);
         std::wstring rest =
             a.total ? L" / " + all : T(a.type == game::PLACE_TRANSPORTER ? L"without trailer" : L"too far away");
-        SelectObject(dc, g_fontBold);
+        SelectObject(dc, g_theme.fontBold);
         int fw = a.total ? width(free) : 0,
             most = a.total ? width(all) : 0;  // room for the highest number, so that the line does not jump
-        SelectObject(dc, g_font);
+        SelectObject(dc, g_theme.font);
         int nw = width(name) + S(6), rw = width(rest);
         if (x && x + nw + most + rw > w) {
             x = 0;
@@ -102,9 +102,9 @@ int Spaces(HDC dc, int w, bool draw) {  // returns the height
         }
         text(x, name, s.known ? C_TEXT : C_LOCKED);
         if (a.total) {
-            SelectObject(dc, g_fontBold);
+            SelectObject(dc, g_theme.fontBold);
             text(x + nw, free, !s.known ? C_LOCKED : a.free ? C_NEW : C_FULL);
-            SelectObject(dc, g_font);
+            SelectObject(dc, g_theme.font);
         }
         text(x + nw + fw, rest, s.known ? C_MUTED : C_LOCKED);
         x += nw + most + rw + S(24);
@@ -115,8 +115,8 @@ int Spaces(HDC dc, int w, bool draw) {  // returns the height
 
 void ShowSpaces() {
     std::vector<Space> now;
-    if (g_snap.err.empty())
-        for (auto& a : g_snap.areas) {
+    if (g_table.snapshot.err.empty())
+        for (auto& a : g_table.snapshot.areas) {
             if (a.type == game::PLACE_OFFICE || a.type == game::PLACE_WHOLESALER)
                 continue;
             Space s{a, a.total > 0 || a.type == game::PLACE_TRANSPORTER};
@@ -135,12 +135,12 @@ void ShowSpaces() {
         return;
     g_spaces = now;
     RECT r;
-    GetClientRect(hSpaces, &r);
-    HDC dc = GetDC(hSpaces);
+    GetClientRect(g_listControls.spaces, &r);
+    HDC dc = GetDC(g_listControls.spaces);
     int h = Spaces(dc, r.right, false);
-    ReleaseDC(hSpaces, dc);
+    ReleaseDC(g_listControls.spaces, dc);
     if (h != g_spacesH)
         Layout();
     else
-        InvalidateRect(hSpaces, nullptr, FALSE);
+        InvalidateRect(g_listControls.spaces, nullptr, FALSE);
 }

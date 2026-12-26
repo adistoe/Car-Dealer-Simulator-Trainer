@@ -88,12 +88,12 @@ void TalkTick(const World& w, double f, bool buying, bool selling, NegotiationOu
 
 Obj ArrayStruct(Obj prop, int& size) {
     for (int off : {0, 8}) {
-        Obj in = at<Obj>(prop, g_ext + off);
-        if ((uintptr_t)in < 0x10000 || ((uintptr_t)in & 7) || !Readable(in, g_ext + 8) ||
+        Obj in = at<Obj>(prop, g_engine.typeData + off);
+        if ((uintptr_t)in < 0x10000 || ((uintptr_t)in & 7) || !Readable(in, g_engine.typeData + 8) ||
             at<uint32_t>(in, P_NAME) != at<uint32_t>(prop, P_NAME))
             continue;
         size = PropSize(in);
-        return at<Obj>(in, g_ext);
+        return at<Obj>(in, g_engine.typeData);
     }
     return nullptr;
 }

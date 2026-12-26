@@ -36,22 +36,22 @@
 #include "ui/zone_lists.h"
 
 void ReleaseVehicle(const std::wstring& id, bool untick) {  // untick: for good
-    g_job.erase(id);
+    g_run.ids.erase(id);
     if (untick)
-        g_jobTicks.erase(id);
+        g_run.ticks.erase(id);
     Fill(Checked());
 }
 
 // End of the last job: the ticks come back, unless others have been set meanwhile
 static void ReleaseAll() {
-    g_job.clear();
+    g_run.ids.clear();
     std::set<std::wstring> keep = Checked();
-    if (!g_plans.empty()) {
+    if (!g_lineup.jobs.empty()) {
         Fill(keep);
         return;
     }
-    Fill(keep.empty() ? g_jobTicks : keep);
-    g_jobTicks.clear();
+    Fill(keep.empty() ? g_run.ticks : keep);
+    g_run.ticks.clear();
 }
 
 void DropFromJobs(const std::wstring& id) {
@@ -60,25 +60,26 @@ void DropFromJobs(const std::wstring& id) {
         ids.erase(std::remove(ids.begin(), ids.end(), id), ids.end());
         return n - ids.size();
     };
-    if (size_t n = drop(g_queue)) {
-        g_total -= (int)n;
-        g_job.erase(id);
+    if (size_t n = drop(g_run.queue)) {
+        g_run.total -= (int)n;
+        g_run.ids.erase(id);
     }
-    g_photos.erase(std::remove_if(g_photos.begin(), g_photos.end(), [&](auto& p) { return p.first == id; }),
-                   g_photos.end());
-    for (auto& p : g_plans)
+    g_photo.waiting.erase(
+        std::remove_if(g_photo.waiting.begin(), g_photo.waiting.end(), [&](auto& p) { return p.first == id; }),
+        g_photo.waiting.end());
+    for (auto& p : g_lineup.jobs)
         drop(p.ids);
-    g_plans.erase(
-        std::remove_if(g_plans.begin(), g_plans.end(), [](const Job& p) { return !p.spawn && p.ids.empty(); }),
-        g_plans.end());
-    g_jobTicks.erase(id);
+    g_lineup.jobs.erase(std::remove_if(g_lineup.jobs.begin(), g_lineup.jobs.end(),
+                                       [](const Job& p) { return !p.spawn && p.ids.empty(); }),
+                        g_lineup.jobs.end());
+    g_run.ticks.erase(id);
 }
 
 static void Busy(bool b) {
-    g_busy = b;
-    EnableWindow(GetDlgItem(g_content, ID_RELOAD), !b);
-    ShowWindow(hCancel, b ? SW_SHOW : SW_HIDE);
-    ShowWindow(hBar, b ? SW_SHOW : SW_HIDE);
+    g_run.busy = b;
+    EnableWindow(GetDlgItem(g_window.content, ID_RELOAD), !b);
+    ShowWindow(g_window.cancel, b ? SW_SHOW : SW_HIDE);
+    ShowWindow(g_window.progress, b ? SW_SHOW : SW_HIDE);
     BarLayout();
 }
 
@@ -109,14 +110,14 @@ static bool Collect(std::vector<std::wstring>& ids, std::function<std::wstring(s
     std::set<std::wstring> sel = Chosen();
     if (!Refresh(true))
         return false;
-    if (g_scope == CURRENT) {
-        if (g_lastId.empty()) {
+    if (g_layout.scope == CURRENT) {
+        if (g_current.id.empty()) {
             Status(T(L"No vehicle known yet. Get into the vehicle once while the trainer is running."));
             return false;
         }
         const game::Car* car = nullptr;
-        for (auto& c : g_snap.cars)
-            if (c.id == g_lastId)
+        for (auto& c : g_table.snapshot.cars)
+            if (c.id == g_current.id)
                 car = &c;
         if (!car) {
             Status(T(L"The last vehicle no longer exists in this save."));
@@ -130,25 +131,25 @@ static bool Collect(std::vector<std::wstring>& ids, std::function<std::wstring(s
             Status(T(L"This vehicle is not touched: ") + T(game::W(game::LockText(car->lock))));
             return false;
         }
-        ids.push_back(g_lastId);
+        ids.push_back(g_current.id);
     } else
-        for (auto& c : g_snap.cars)
-            if (fits(c) && (g_scope == ALL ? !c.service : sel.count(c.id) > 0))
+        for (auto& c : g_table.snapshot.cars)
+            if (fits(c) && (g_layout.scope == ALL ? !c.service : sel.count(c.id) > 0))
                 ids.push_back(c.id);
-    if (ids.empty() && (ads || (g_scope == TICKED && !sel.empty()))) {
+    if (ids.empty() && (ads || (g_layout.scope == TICKED && !sel.empty()))) {
         Status(T(
             ads ? L"None of the chosen vehicles is for sale."
                 : L"The ticked vehicles are for sale or waiting for it and are not touched. Change or remove their ads under \u00ABPut up for sale\u00BB."));
         return false;
     }
     if (ids.empty()) {
-        Status(T(g_scope == ALL ? L"No editable vehicle found." : L"Tick at least one vehicle on the left."));
+        Status(T(g_layout.scope == ALL ? L"No editable vehicle found." : L"Tick at least one vehicle on the left."));
         return false;
     }
-    if (g_scope == ALL) {  // a running job goes on meanwhile
-        int a =
-            MessageBoxW(g_wnd, question(ids.size()).c_str(), T(L"All vehicles").c_str(), MB_OKCANCEL | MB_ICONQUESTION);
-        RedrawWindow(g_content, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+    if (g_layout.scope == ALL) {  // a running job goes on meanwhile
+        int a = MessageBoxW(g_window.main, question(ids.size()).c_str(), T(L"All vehicles").c_str(),
+                            MB_OKCANCEL | MB_ICONQUESTION);
+        RedrawWindow(g_window.content, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
         if (a != IDOK)
             return false;
     }
@@ -156,34 +157,34 @@ static bool Collect(std::vector<std::wstring>& ids, std::function<std::wstring(s
 }
 
 static void Run(const Job& j, bool follows) {  // follows: comes right after another job
-    g_now = j;
-    g_queue.assign(j.ids.begin(), j.ids.end());
-    g_photos.clear();
-    g_autoText.clear();
-    g_saleId.clear();
-    g_spawnId.clear();
-    g_zone = j.zone;
-    g_color = j.color;
-    g_photo = j.photo;
-    g_repair = j.repair;
-    g_opt = j.opt;
-    g_sale = j.sale;
-    g_saleAuto = j.automatic;
-    g_saleMode = j.mode;
-    g_saleOpt = j.ad;
-    g_salePark = j.park;
-    g_salePhotos = j.photos;
-    g_spawn = j.spawn;
-    g_spawnModel = j.model;
-    g_spawnColor = j.newColor;
-    g_spawnZone = j.newZone;
-    g_shooting = g_saleStop = g_areaReady = false;
-    g_shots = g_noShots = 0;
+    g_run.job = j;
+    g_run.queue.assign(j.ids.begin(), j.ids.end());
+    g_photo.waiting.clear();
+    g_run.autoText.clear();
+    g_sale.id.clear();
+    g_spawn.id.clear();
+    g_run.zone = j.zone;
+    g_run.color = j.color;
+    g_photo.active = j.photo;
+    g_run.repair = j.repair;
+    g_run.options = j.opt;
+    g_sale.active = j.sale;
+    g_sale.automatic = j.automatic;
+    g_sale.mode = j.mode;
+    g_sale.options = j.ad;
+    g_sale.park = j.park;
+    g_sale.photos = j.photos;
+    g_spawn.phase = j.spawn;
+    g_spawn.model = j.model;
+    g_spawn.color = j.newColor;
+    g_spawn.zone = j.newZone;
+    g_photo.shooting = g_sale.stop = g_run.areaReady = false;
+    g_photo.done = g_photo.failed = 0;
     if (j.spawn)
         Log("Spawn: %ls %ls, color %d, area %d", game::MODELS[j.model].brand, game::MODELS[j.model].name, j.newColor,
             j.newZone);
     else if (j.automatic)
-        Log("Sale queue: %d waiting", (int)g_places.size());
+        Log("Sale queue: %d waiting", (int)g_saleQueue.places.size());
     else if (j.sale)
         Log("Sale: %d vehicles, mode %d, range %d", (int)j.ids.size(), j.mode, j.ad.range);
     else if (j.zone >= 0)
@@ -194,65 +195,65 @@ static void Run(const Job& j, bool follows) {  // follows: comes right after ano
         Log("Start: %d vehicles, photos %d, parts mode %d, wash %d body %d repair %d plates %d fuel %d mileage %d",
             (int)j.ids.size(), j.photo, j.opt.parts, j.opt.wash, j.opt.body, j.opt.repair, j.opt.plates, j.opt.fuel,
             j.opt.mileage);
-    g_total = (int)j.ids.size();
-    g_changed = g_skipped = g_failed = g_queued = 0;
-    g_valueChange = 0;
+    g_run.total = (int)j.ids.size();
+    g_run.changed = g_run.skipped = g_run.failed = g_sale.queued = 0;
+    g_run.valueChange = 0;
     if (follows)
         for (auto& id : j.ids)
-            g_result.erase(id);
+            g_run.results.erase(id);
     else if (!j.automatic)
-        g_result.clear();  // the sale queue leaves the results of the last job in the table
-    SendMessageW(hBar, PBM_SETRANGE32, 0, j.spawn ? 3 : g_total * (1 + (j.photo && !j.sale)));
-    SendMessageW(hBar, PBM_SETPOS, 0, 0);
-    g_job = std::set<std::wstring>(j.ids.begin(), j.ids.end());
+        g_run.results.clear();  // the sale queue leaves the results of the last job in the table
+    SendMessageW(g_window.progress, PBM_SETRANGE32, 0, j.spawn ? 3 : g_run.total * (1 + (j.photo && !j.sale)));
+    SendMessageW(g_window.progress, PBM_SETPOS, 0, 0);
+    g_run.ids = std::set<std::wstring>(j.ids.begin(), j.ids.end());
     if (j.automatic)
         Untick(j.ids);
     else
         Fill(Checked());
     Busy(true);
-    KillTimer(g_wnd, TM_AFTER);
-    SetTimer(g_wnd, TM_STEP, 50, nullptr);
+    KillTimer(g_window.main, TM_AFTER);
+    SetTimer(g_window.main, TM_STEP, 50, nullptr);
 }
 
 static void Submit(Job j) {  // starts the job, or lines it up behind the others
-    j.n = ++g_planNo;
+    j.n = ++g_lineup.lastNumber;
     if (!j.spawn)
         Untick(j.ids);
-    if (!g_busy && g_plans.empty()) {
+    if (!g_run.busy && g_lineup.jobs.empty()) {
         Run(j, false);
         return;
     }
-    g_plans.push_back(j);
+    g_lineup.jobs.push_back(j);
     Status(T(L"Lined up: {0}, {1}.", {JobName(j), JobCars(j)}));
     ShowActivity();
 }
 
 void NextJob() {
-    if (g_busy || g_plans.empty() || g_closing)
+    if (g_run.busy || g_lineup.jobs.empty() || g_photo.closeAfter)
         return;
-    Job j = g_plans.front();
-    g_plans.pop_front();
+    Job j = g_lineup.jobs.front();
+    g_lineup.jobs.pop_front();
     Run(j, true);
 }
 
 void StartRepair() {
     Job j;
     game::Options& o = j.opt;
-    int mode = (int)SendMessageW(hParts, CB_GETCURSEL, 0, 0);
+    int mode = (int)SendMessageW(g_editControls.parts, CB_GETCURSEL, 0, 0);
     o.parts = mode < 0 ? 0 : mode;
-    o.wash = IsOn(hWash);
-    o.body = IsOn(hBody);
-    o.repair = IsOn(hRepair);
-    o.plates = IsOn(hPlates);
-    o.fuel = IsOn(hFuel);
-    o.mileage = IsOn(hKm);
-    bool photo = IsOn(hPhoto),
+    o.wash = IsOn(g_editControls.wash);
+    o.body = IsOn(g_editControls.body);
+    o.repair = IsOn(g_editControls.repair);
+    o.plates = IsOn(g_editControls.plates);
+    o.fuel = IsOn(g_editControls.fuel);
+    o.mileage = IsOn(g_editControls.mileage);
+    bool photo = IsOn(g_editControls.photos),
          repair = o.wash || o.body || o.repair || o.plates || o.fuel || o.mileage || o.parts != game::PARTS_KEEP;
     if (!photo && !repair) {
         Status(T(L"Choose at least one thing to do."));
         return;
     }
-    if (o.parts >= game::PARTS_SPORT && !g_snap.dlc) {
+    if (o.parts >= game::PARTS_SPORT && !g_table.snapshot.dlc) {
         Status(T(L"Sport and race parts belong to the tuning DLC, which is not active here."));
         return;
     }
@@ -276,8 +277,8 @@ void StartRepair() {
 
 void StartTeleport() {
     Job j;
-    int i = (int)SendMessageW(hZone, CB_GETCURSEL, 0, 0);
-    j.zone = i >= 0 && i < (int)g_zones.size() ? g_zones[i] : 0;
+    int i = (int)SendMessageW(g_editControls.zone, CB_GETCURSEL, 0, 0);
+    j.zone = i >= 0 && i < (int)g_zones.teleport.size() ? g_zones.teleport[i] : 0;
     if (!Collect(j.ids, [&](size_t n) {
             return T(L"Teleport {0} vehicles to \u00AB{1}\u00BB?", {std::to_wstring(n), ZoneName(j.zone)});
         }))
@@ -291,7 +292,7 @@ void StartTeleport() {
 
 void StartPaint() {
     Job j;
-    j.color = (int)SendMessageW(hColor, CB_GETCURSEL, 0, 0);
+    j.color = (int)SendMessageW(g_editControls.color, CB_GETCURSEL, 0, 0);
     if (j.color < 0)
         return;
     if (Collect(j.ids, [&](size_t n) {
@@ -301,7 +302,7 @@ void StartPaint() {
 }
 
 void StartSale(int mode) {
-    int range = (int)SendMessageW(hRange, CB_GETCURSEL, 0, 0);
+    int range = (int)SendMessageW(g_adControls.range, CB_GETCURSEL, 0, 0);
     if (range < 0)
         return;
     Job j;
@@ -309,23 +310,23 @@ void StartSale(int mode) {
     j.mode = mode;
     j.ad.range = range;
     wchar_t own[16] = L"";
-    GetWindowTextW(hPrice, own, 16);
+    GetWindowTextW(g_adControls.price, own, 16);
     j.ad.own = _wtof(own);
     if (mode != SALE_REMOVE && range == game::PRICE_OWN && j.ad.own < 1) {
         Status(T(L"Enter a price first"));
-        SetFocus(hPrice);
+        SetFocus(g_adControls.price);
         return;
     }
     if (mode == SALE_NEW && range == game::PRICE_KEEP) {
         Status(T(L"A new ad needs a price"));
         return;
     }
-    j.ad.fixed = IsOn(hFixed);
-    j.ad.leasing = IsOn(hLeasing);
-    j.ad.online = IsOn(hOnline);
-    j.ad.warranty = IsOn(hWarranty);
-    j.park = IsOn(hSalePark);
-    j.photos = IsOn(hSalePhotos);
+    j.ad.fixed = IsOn(g_adControls.fixed);
+    j.ad.leasing = IsOn(g_adControls.leasing);
+    j.ad.online = IsOn(g_adControls.online);
+    j.ad.warranty = IsOn(g_adControls.warranty);
+    j.park = IsOn(g_adControls.park);
+    j.photos = IsOn(g_adControls.photos);
     if (Collect(
             j.ids,
             [&](size_t n) {
@@ -340,7 +341,7 @@ void StartSale(int mode) {
 
 void StartQueued(const std::wstring& id) {
     Waiting* w = FindWaiting(id);
-    if (g_busy || !g_plans.empty() || !w)
+    if (g_run.busy || !g_lineup.jobs.empty() || !w)
         return;
     Job j;
     j.sale = j.automatic = j.park = true;
@@ -354,20 +355,20 @@ void StartQueued(const std::wstring& id) {
 void StartSpawn() {
     Job j;
     j.model = SpawnModel();
-    int i = (int)SendMessageW(hNewZone, CB_GETCURSEL, 0, 0);
+    int i = (int)SendMessageW(g_spawnControls.zone, CB_GETCURSEL, 0, 0);
     if (j.model < 0)
         return;
     j.spawn = 1;
-    j.newColor = (int)SendMessageW(hNewColor, CB_GETCURSEL, 0, 0);
-    j.newZone = i >= 0 && i < (int)g_newZones.size() ? g_newZones[i] : 0;
+    j.newColor = (int)SendMessageW(g_spawnControls.color, CB_GETCURSEL, 0, 0);
+    j.newZone = i >= 0 && i < (int)g_zones.spawn.size() ? g_zones.spawn[i] : 0;
     Submit(j);
 }
 
 static std::wstring FirstProblem(const wchar_t* prefix) {
     std::wstring p = T(prefix);
-    for (auto& r : g_result)
-        if (size_t at = r.second.find(p);
-            at != r.second.npos && std::find(g_now.ids.begin(), g_now.ids.end(), r.first) != g_now.ids.end()) {
+    for (auto& r : g_run.results)
+        if (size_t at = r.second.find(p); at != r.second.npos && std::find(g_run.job.ids.begin(), g_run.job.ids.end(),
+                                                                           r.first) != g_run.job.ids.end()) {
             std::wstring s = L" " + NameById(r.first) + L": " + r.second.substr(at + p.size());
             return s.back() == L'.' ? s : s + L".";
         }
@@ -375,92 +376,93 @@ static std::wstring FirstProblem(const wchar_t* prefix) {
 }
 
 void Finish(const wchar_t* head) {
-    if (g_spawn == 2 && !g_spawnId.empty()) {
+    if (g_spawn.phase == 2 && !g_spawn.id.empty()) {
         Status(T(L"The vehicle is already there. It is only being finished \u2026"));
         return;
     }
-    if (g_shooting) {
-        g_saleStop = true;
-        g_queue.clear();
-        g_photos.clear();
+    if (g_photo.shooting) {
+        g_sale.stop = true;
+        g_run.queue.clear();
+        g_photo.waiting.clear();
         Status(T(L"Cancelled. The current pictures are finished first \u2026"));
         return;
     }
-    if (!g_saleAuto)
-        g_resultAt = GetTickCount() | 1;
-    g_queueAt = GetTickCount();  // time for everything else before the queue goes on
-    if (g_zone >= 0 || g_sale || g_spawn)
+    if (!g_sale.automatic)
+        g_poll.resultAt = GetTickCount() | 1;
+    g_saleQueue.checkedAt = GetTickCount();  // time for everything else before the queue goes on
+    if (g_run.zone >= 0 || g_sale.active || g_spawn.phase)
         RunOnMain([] { game::ReleaseAreaLater(); }, 2000);
-    KillTimer(g_wnd, TM_STEP);
-    g_queue.clear();
+    KillTimer(g_window.main, TM_STEP);
+    g_run.queue.clear();
     Busy(false);
-    if (!g_plans.empty())
-        SetTimer(g_wnd, TM_NEXT, 50, nullptr);
+    if (!g_lineup.jobs.empty())
+        SetTimer(g_window.main, TM_NEXT, 50, nullptr);
     ReleaseAll();
     Refresh(true);
-    std::wstring shots =
-        g_photo ? L" " + T(L"Photos: {0} vehicles, {1} not.", {std::to_wstring(g_shots), std::to_wstring(g_noShots)}) +
-                      (g_noShots ? FirstProblem(L"no photos: ") : L"")
-                : L"";
-    bool repaired = g_repair;
-    g_photo = false;
-    g_photos.clear();
-    if (g_spawn) {
-        g_spawn = 0;
+    std::wstring shots = g_photo.active ? L" " +
+                                              T(L"Photos: {0} vehicles, {1} not.",
+                                                {std::to_wstring(g_photo.done), std::to_wstring(g_photo.failed)}) +
+                                              (g_photo.failed ? FirstProblem(L"no photos: ") : L"")
+                                        : L"";
+    bool repaired = g_run.repair;
+    g_photo.active = false;
+    g_photo.waiting.clear();
+    if (g_spawn.phase) {
+        g_spawn.phase = 0;
         Status(T(head));
-        SetTimer(g_wnd, TM_AFTER, 7000, nullptr);
+        SetTimer(g_window.main, TM_AFTER, 7000, nullptr);
         return;
     }
-    if (g_saleAuto) {
-        if (!g_saleId.empty() && !g_paused) {
-            g_autoText = T(L"{0} stays in the sale queue: ", {NameById(g_saleId)}) + T(head);
-            Postpone(g_saleId, T(head));
+    if (g_sale.automatic) {
+        if (!g_sale.id.empty() && !g_saleQueue.paused) {
+            g_run.autoText = T(L"{0} stays in the sale queue: ", {NameById(g_sale.id)}) + T(head);
+            Postpone(g_sale.id, T(head));
         }
-        g_sale = g_saleAuto = false;
-        g_saleId.clear();
-        Report(g_paused ? T(L"The sale queue is paused.") : g_autoText);
-        SetTimer(g_wnd, TM_AFTER, 3000, nullptr);
+        g_sale.active = g_sale.automatic = false;
+        g_sale.id.clear();
+        Report(g_saleQueue.paused ? T(L"The sale queue is paused.") : g_run.autoText);
+        SetTimer(g_window.main, TM_AFTER, 3000, nullptr);
         return;
     }
-    if (g_sale) {
-        g_sale = false;
-        g_saleId.clear();
-        Report(T(g_saleMode == SALE_NEW    ? L"{0}: {1} vehicles put up for sale, {2} not."
-                 : g_saleMode == SALE_EDIT ? L"{0}: {1} ads changed, {2} not."
-                                           : L"{0}: {1} vehicles taken off sale, {2} not.",
-                 {T(head), std::to_wstring(g_changed), std::to_wstring(g_failed)}) +
-               (g_queued ? L" " + T(L"Waiting for a free space: {0}.", {std::to_wstring(g_queued)}) : L"") +
-               FirstProblem(g_saleMode == SALE_NEW ? L"not for sale: " : L"failed: "));
-        SetTimer(g_wnd, TM_AFTER, 3000, nullptr);
+    if (g_sale.active) {
+        g_sale.active = false;
+        g_sale.id.clear();
+        Report(T(g_sale.mode == SALE_NEW    ? L"{0}: {1} vehicles put up for sale, {2} not."
+                 : g_sale.mode == SALE_EDIT ? L"{0}: {1} ads changed, {2} not."
+                                            : L"{0}: {1} vehicles taken off sale, {2} not.",
+                 {T(head), std::to_wstring(g_run.changed), std::to_wstring(g_run.failed)}) +
+               (g_sale.queued ? L" " + T(L"Waiting for a free space: {0}.", {std::to_wstring(g_sale.queued)}) : L"") +
+               FirstProblem(g_sale.mode == SALE_NEW ? L"not for sale: " : L"failed: "));
+        SetTimer(g_window.main, TM_AFTER, 3000, nullptr);
         return;
     }
-    if (g_color >= 0) {
+    if (g_run.color >= 0) {
         Report(T(L"{0}: {1} vehicles painted {2}, {3} already had this color, {4} not possible.",
-                 {T(head), std::to_wstring(g_changed), T(game::COLORS[g_color].name), std::to_wstring(g_skipped),
-                  std::to_wstring(g_failed)}) +
+                 {T(head), std::to_wstring(g_run.changed), T(game::COLORS[g_run.color].name),
+                  std::to_wstring(g_run.skipped), std::to_wstring(g_run.failed)}) +
                FirstProblem(L"not painted: "));
-        g_color = -1;
-        SetTimer(g_wnd, TM_AFTER, 3000, nullptr);
+        g_run.color = -1;
+        SetTimer(g_window.main, TM_AFTER, 3000, nullptr);
         return;
     }
-    if (g_zone < 0 && !repaired) {
+    if (g_run.zone < 0 && !repaired) {
         Report(T(head) + L"." + shots);
-        SetTimer(g_wnd, TM_AFTER, 3000, nullptr);
+        SetTimer(g_window.main, TM_AFTER, 3000, nullptr);
         return;
     }
-    if (g_zone >= 0) {
+    if (g_run.zone >= 0) {
         Report(T(L"{0}: {1} vehicles teleported, {2} not moved.",
-                 {T(head), std::to_wstring(g_changed), std::to_wstring(g_failed + g_skipped)}) +
+                 {T(head), std::to_wstring(g_run.changed), std::to_wstring(g_run.failed + g_run.skipped)}) +
                FirstProblem(L"not moved: "));
-        g_zone = -1;
-        SetTimer(g_wnd, TM_AFTER, 3000, nullptr);
+        g_run.zone = -1;
+        SetTimer(g_window.main, TM_AFTER, 3000, nullptr);
         return;
     }
     Report(T(L"{0}: {1} edited, {2} unchanged or locked, {3} with errors. Value change: {4}.",
-             {T(head), std::to_wstring(g_changed), std::to_wstring(g_skipped), std::to_wstring(g_failed),
-              Signed(g_valueChange)}) +
+             {T(head), std::to_wstring(g_run.changed), std::to_wstring(g_run.skipped), std::to_wstring(g_run.failed),
+              Signed(g_run.valueChange)}) +
            (shots.empty() ? L" " + T(L"The game updates the paint after a few seconds.") : shots));
-    SetTimer(g_wnd, TM_AFTER, 7000, nullptr);
+    SetTimer(g_window.main, TM_AFTER, 7000, nullptr);
 }
 
 std::wstring ResultText(const game::Result& r) {
@@ -480,110 +482,108 @@ std::wstring ResultText(const game::Result& r) {
     return s;
 }
 
-std::wstring g_shot;
-
 void Step() {
-    KillTimer(g_wnd, TM_STEP);
-    if (g_spawn) {
+    KillTimer(g_window.main, TM_STEP);
+    if (g_spawn.phase) {
         SpawnStep();
         return;
     }
-    if (g_sale) {
+    if (g_sale.active) {
         SaleStep();
         return;
     }
-    std::wstring& shot = g_shot;
+    std::wstring& shot = g_photo.id;
     auto photoResult = [&](bool ok, const std::wstring& why) {
-        (ok ? g_shots : g_noShots)++;
-        g_shooting = false;
-        std::wstring& text = g_result[shot];
+        (ok ? g_photo.done : g_photo.failed)++;
+        g_photo.shooting = false;
+        std::wstring& text = g_run.results[shot];
         text += (text.empty() ? L"" : L", ") + (ok ? T(L"photographed") : T(L"no photos: ") + why);
         ReleaseVehicle(shot);
-        SendMessageW(hBar, PBM_SETPOS, g_total + g_shots + g_noShots, 0);
-        SetTimer(g_wnd, TM_STEP, 300, nullptr);
+        SendMessageW(g_window.progress, PBM_SETPOS, g_run.total + g_photo.done + g_photo.failed, 0);
+        SetTimer(g_window.main, TM_STEP, 300, nullptr);
     };
-    if (g_shooting) {
+    if (g_photo.shooting) {
         game::PhotoState st = game::PHOTO_FAILED;
         std::string err;
         if (!RunOnMain([&] { st = game::PhotoStep(err); })) {
-            SetTimer(g_wnd, TM_STEP, 1000, nullptr);
+            SetTimer(g_window.main, TM_STEP, 1000, nullptr);
             return;
         }
         if (st == game::PHOTO_BUSY)
-            SetTimer(g_wnd, TM_STEP, 100, nullptr);
+            SetTimer(g_window.main, TM_STEP, 100, nullptr);
         else
             photoResult(st == game::PHOTO_DONE, T(game::W(err)));
         return;
     }
-    if (g_queue.empty() && !g_photos.empty()) {
-        shot = g_photos.front().first;
-        int wait = (int)(g_photos.front().second - GetTickCount());
-        Status(
-            T(L"Photographing {0} ({1} of {2}) \u2026", {NameById(shot), std::to_wstring(g_shots + g_noShots + 1),
-                                                         std::to_wstring(g_shots + g_noShots + (int)g_photos.size())}));
+    if (g_run.queue.empty() && !g_photo.waiting.empty()) {
+        shot = g_photo.waiting.front().first;
+        int wait = (int)(g_photo.waiting.front().second - GetTickCount());
+        Status(T(L"Photographing {0} ({1} of {2}) \u2026",
+                 {NameById(shot), std::to_wstring(g_photo.done + g_photo.failed + 1),
+                  std::to_wstring(g_photo.done + g_photo.failed + (int)g_photo.waiting.size())}));
         if (wait > 0) {
-            SetTimer(g_wnd, TM_STEP, std::min(wait, 1000), nullptr);
+            SetTimer(g_window.main, TM_STEP, std::min(wait, 1000), nullptr);
             return;
         }
-        g_photos.pop_front();
+        g_photo.waiting.pop_front();
         Log("Photo %s [%s]", game::A(NameById(shot)).c_str(), game::A(shot).c_str());
         game::Result r;
         if (!RunOnMain([&] { r = game::PhotoBegin(shot); })) {
-            g_noShots++;
+            g_photo.failed++;
             Finish(L"Cancelled, the game is not responding");
             return;
         }
         if (r.kind == game::Result::DONE) {
-            g_shooting = true;
-            SetTimer(g_wnd, TM_STEP, 100, nullptr);
+            g_photo.shooting = true;
+            SetTimer(g_window.main, TM_STEP, 100, nullptr);
         } else
             photoResult(false, T(game::W(r.kind == game::Result::LOCKED ? game::LockText(r.lock) : r.err)));
         return;
     }
-    if (g_queue.empty()) {
+    if (g_run.queue.empty()) {
         Finish(L"Finished");
         return;
     }
-    if (!g_repair && g_photo) {
-        for (auto& q : g_queue)
-            g_photos.push_back({q, GetTickCount() + PaintWait(q)});
-        g_queue.clear();
-        SetTimer(g_wnd, TM_STEP, 10, nullptr);
+    if (!g_run.repair && g_photo.active) {
+        for (auto& q : g_run.queue)
+            g_photo.waiting.push_back({q, GetTickCount() + PaintWait(q)});
+        g_run.queue.clear();
+        SetTimer(g_window.main, TM_STEP, 10, nullptr);
         return;
     }
-    if (g_zone >= 0 && !g_areaReady) {  // the destination may have to be loaded first
+    if (g_run.zone >= 0 && !g_run.areaReady) {  // the destination may have to be loaded first
         game::AreaState st = game::AREA_FAILED;
         std::string err;
-        int zone = g_zone;
+        int zone = g_run.zone;
         if (!RunOnMain([&] { st = game::PrepareArea(zone, err); })) {
-            g_failed += (int)g_queue.size();
+            g_run.failed += (int)g_run.queue.size();
             Finish(L"Cancelled, the game is not responding");
             return;
         }
         if (st == game::AREA_WAIT) {
             Status(T(L"Loading the destination \u2026"));
-            SetTimer(g_wnd, TM_STEP, 250, nullptr);
+            SetTimer(g_window.main, TM_STEP, 250, nullptr);
             return;
         }
         if (st == game::AREA_FAILED) {
-            for (auto& q : g_queue)
-                g_result[q] = T(L"not moved: ") + T(game::W(err));
-            g_failed += (int)g_queue.size();
+            for (auto& q : g_run.queue)
+                g_run.results[q] = T(L"not moved: ") + T(game::W(err));
+            g_run.failed += (int)g_run.queue.size();
             Finish(L"Finished");
             return;
         }
-        g_areaReady = true;
+        g_run.areaReady = true;
     }
-    std::wstring id = g_queue.front(), name = NameById(id);
-    g_queue.pop_front();
+    std::wstring id = g_run.queue.front(), name = NameById(id);
+    g_run.queue.pop_front();
     Status(T(L"Working on {0} ({1} of {2}) \u2026",
-             {name, std::to_wstring(g_total - g_queue.size()), std::to_wstring(g_total)}));
+             {name, std::to_wstring(g_run.total - g_run.queue.size()), std::to_wstring(g_run.total)}));
     Log("%s [%s]", game::A(name).c_str(), game::A(id).c_str());
     game::Result r;
-    if (g_zone >= 0) {
-        int zone = g_zone;
+    if (g_run.zone >= 0) {
+        int zone = g_run.zone;
         if (!RunOnMain([&] { r = game::Teleport(id, zone); })) {
-            g_failed++;
+            g_run.failed++;
             Finish(L"Cancelled, the game is not responding");
             return;
         }
@@ -595,79 +595,82 @@ void Step() {
                 wet = id;
                 since = GetTickCount();
             }
-            g_queue.push_front(id);
+            g_run.queue.push_front(id);
             Status(T(L"{0}: waiting for the paint \u2026", {name}));
-            SetTimer(g_wnd, TM_STEP, 3000, nullptr);
+            SetTimer(g_window.main, TM_STEP, 3000, nullptr);
             return;
         }
         wet.clear();
         bool ok = r.kind == game::Result::DONE;
-        (ok ? g_changed : g_failed)++;
+        (ok ? g_run.changed : g_run.failed)++;
         if (r.kind == game::Result::UNCHANGED) {
-            g_failed--;
-            g_skipped++;
+            g_run.failed--;
+            g_run.skipped++;
         }
-        g_result[id] =
+        g_run.results[id] =
             r.kind == game::Result::UNCHANGED ? T(L"already there")
             : ok ? T(L"teleported")
                  : T(L"not moved: ") + T(game::W(r.kind == game::Result::LOCKED ? game::LockText(r.lock) : r.err));
         ReleaseVehicle(id);
-        SendMessageW(hBar, PBM_SETPOS, g_total - g_queue.size(), 0);
-        SetTimer(g_wnd, TM_STEP, 700, nullptr);
+        SendMessageW(g_window.progress, PBM_SETPOS, g_run.total - g_run.queue.size(), 0);
+        SetTimer(g_window.main, TM_STEP, 700, nullptr);
         return;
     }
-    if (g_color >= 0) {
-        int color = g_color;
+    if (g_run.color >= 0) {
+        int color = g_run.color;
         if (!RunOnMain([&] { r = game::Repaint(id, color); })) {
-            g_failed++;
+            g_run.failed++;
             Finish(L"Cancelled, the game is not responding");
             return;
         }
-        (r.kind == game::Result::DONE ? g_changed : r.kind == game::Result::UNCHANGED ? g_skipped : g_failed)++;
+        (r.kind == game::Result::DONE        ? g_run.changed
+         : r.kind == game::Result::UNCHANGED ? g_run.skipped
+                                             : g_run.failed)++;
         if (r.kind == game::Result::DONE)
             g_painted[id] = GetTickCount();
-        g_result[id] =
+        g_run.results[id] =
             r.kind == game::Result::DONE ? T(L"painted")
             : r.kind == game::Result::UNCHANGED
                 ? T(L"already has this color")
                 : T(L"not painted: ") + T(game::W(r.kind == game::Result::LOCKED ? game::LockText(r.lock) : r.err));
         ReleaseVehicle(id);
-        SendMessageW(hBar, PBM_SETPOS, g_total - g_queue.size(), 0);
-        SetTimer(g_wnd, TM_STEP, 200, nullptr);
+        SendMessageW(g_window.progress, PBM_SETPOS, g_run.total - g_run.queue.size(), 0);
+        SetTimer(g_window.main, TM_STEP, 200, nullptr);
         return;
     }
-    game::Options o = g_opt;
-    bool notify = g_total <= 3 && std::find(g_scoreIds.begin(), g_scoreIds.end(), id) == g_scoreIds.end();
+    game::Options o = g_run.options;
+    bool notify =
+        g_run.total <= 3 && std::find(g_poll.scoreIds.begin(), g_poll.scoreIds.end(), id) == g_poll.scoreIds.end();
     if (!RunOnMain([&] {
             if (notify)
                 game::ScoreCheck(id, true);
             r = game::Improve(id, o);
         })) {
-        g_failed++;
+        g_run.failed++;
         Finish(L"Cancelled, the game is not responding");
         return;
     }
-    g_result[id] = ResultText(r);
+    g_run.results[id] = ResultText(r);
     if (r.kind != game::Result::LOCKED && r.kind != game::Result::UNCHANGED)
         g_painted[id] = GetTickCount();
-    if (g_photo && r.kind != game::Result::LOCKED)
-        g_photos.push_back(
+    if (g_photo.active && r.kind != game::Result::LOCKED)
+        g_photo.waiting.push_back(
             {id, GetTickCount() + (r.kind == game::Result::UNCHANGED ? 0 : 3000)});  // released after the photos
     else
         ReleaseVehicle(id);
     if (r.kind == game::Result::PARTIAL || r.kind == game::Result::FAILED) {
-        g_failed++;
+        g_run.failed++;
         if (!r.err.empty())
             Log("  %s", r.err.c_str());
     } else if (r.kind == game::Result::DONE || r.washLater)
-        g_changed++;
+        g_run.changed++;
     else
-        g_skipped++;
-    g_valueChange += r.after - r.before;
+        g_run.skipped++;
+    g_run.valueChange += r.after - r.before;
     if (notify && r.kind == game::Result::DONE)
-        g_scoreIds.push_back(id);
+        g_poll.scoreIds.push_back(id);
     if (NameById(id).size() && r.kind != game::Result::LOCKED && InGarage(id))
         SetPending(id, (o.wash ? 1 : 0) | (o.body ? 2 : 0) | (o.repair ? 4 : 0));
-    SendMessageW(hBar, PBM_SETPOS, g_total - g_queue.size(), 0);
-    SetTimer(g_wnd, TM_STEP, 400, nullptr);  // give the game some air between two vehicles
+    SendMessageW(g_window.progress, PBM_SETPOS, g_run.total - g_run.queue.size(), 0);
+    SetTimer(g_window.main, TM_STEP, 400, nullptr);  // give the game some air between two vehicles
 }

@@ -27,45 +27,85 @@ struct Job {
 
 enum SaleMode { SALE_NEW, SALE_EDIT, SALE_REMOVE };
 
-// Vehicles the running job still has to do / ticks that come back after it
-extern std::set<std::wstring> g_job, g_jobTicks;
+// The running job, whatever its kind
+struct JobRun {
+    Job job;
+    bool busy = false;
+    std::set<std::wstring> ids;      // vehicles it still has to do; it holds them even while the game uses them
+    std::set<std::wstring> ticks;    // ticks that come back after it
+    std::deque<std::wstring> queue;  // vehicles not started yet
+    game::Options options;
+    bool repair = false;
+    int zone = -1;           // teleport job: target area, otherwise -1
+    int color = -1;          // paint job: color, otherwise -1
+    bool areaReady = false;  // the destination of a teleport is loaded
 
-extern Job g_now;                // the running job
-extern std::deque<Job> g_plans;  // the ones after it
-extern int g_planNo;
+    int total = 0;
+    int changed = 0;
+    int skipped = 0;
+    int failed = 0;
+    double valueChange = 0;
+    std::map<std::wstring, std::wstring> results;  // by vehicle, shown in the table
+    std::wstring autoText;                         // result of the job for one vehicle from the sale queue
+};
+
+extern JobRun g_run;
+
+// Jobs that start one after another once the running one is finished
+struct JobLineup {
+    std::deque<Job> jobs;
+    int lastNumber = 0;
+};
+
+extern JobLineup g_lineup;
+
+// The running sales job
+struct SaleRun {
+    bool active = false;
+    int mode = SALE_NEW;
+    bool automatic = false;  // it comes from the sale queue
+    bool park = false;
+    bool photos = false;
+    game::SaleOptions options;
+    int queued = 0;  // vehicles it added to the sale queue
+    bool stop = false;
+
+    // The current vehicle and what was already done for it
+    std::wstring id;
+    DWORD since = 0;
+    bool shot = false;
+    bool photosFirst = false;  // photos before parking
+    bool parked = false;
+};
+
+extern SaleRun g_sale;
+
+// The running spawn job
+struct SpawnRun {
+    int phase = 0;  // 1 looking for a place, 2 waiting for the paint
+    std::wstring id;
+    int model = 0;
+    int color = 0;
+    int zone = 0;
+};
+
+extern SpawnRun g_spawn;
+
+// The running photo job
+struct PhotoRun {
+    bool active = false;
+    bool shooting = false;  // a vehicle is in the studio right now
+    std::wstring id;        // that vehicle
+    // Vehicles to photograph and the earliest time, because the game updates the paint late
+    std::deque<std::pair<std::wstring, DWORD>> waiting;
+    int done = 0;
+    int failed = 0;
+    bool closeAfter = false;  // close the window as soon as the photo studio is done
+};
+
+extern PhotoRun g_photo;
+
 extern std::map<std::wstring, DWORD> g_painted;  // when a job changed the paint; the game shows it a little later
-extern std::deque<std::wstring> g_queue;
-extern game::Options g_opt;
-extern int g_total, g_changed, g_skipped, g_failed;
-extern double g_valueChange;
-extern std::wstring g_autoText;  // result of the job for one vehicle from the sale queue
-extern std::map<std::wstring, std::wstring> g_result;
-extern bool g_filling, g_busy, g_first;
-extern int g_zone;      // running teleport job: target area, otherwise -1
-extern int g_color;     // running paint job: color, otherwise -1
-extern bool g_closing;  // close the window as soon as the photo studio is done
-
-// Running sales job. g_saleAuto: it comes from the queue; g_queued: vehicles it added to the queue
-extern int g_saleMode;
-extern bool g_saleAuto, g_salePark, g_salePhotos;
-extern int g_queued;
-
-// What was already done for the current vehicle. g_saleFirst: photos before parking
-extern bool g_sale, g_saleShot, g_saleFirst, g_saleParked, g_saleStop;
-
-extern std::wstring g_saleId;
-extern game::SaleOptions g_saleOpt;
-extern DWORD g_saleSince;
-extern int g_spawn;  // running spawn job: 1 looking for a place, 2 waiting for the paint
-extern std::wstring g_spawnId;
-extern int g_spawnModel, g_spawnColor, g_spawnZone;
-extern bool g_areaReady;                    // the destination of a teleport is loaded
-extern bool g_photo, g_repair, g_shooting;  // running photo job; a vehicle is in the studio right now
-
-// Vehicles to photograph and the earliest time, because the game updates the paint late
-extern std::deque<std::pair<std::wstring, DWORD>> g_photos;
-
-extern int g_shots, g_noShots;
 
 // For sale or waiting for a space
 bool HasAd(const game::Car& c);

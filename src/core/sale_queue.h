@@ -20,10 +20,15 @@ struct Waiting {
     std::wstring why;
 };
 
-extern std::vector<Waiting> g_waiting;
-extern std::map<std::wstring, int> g_places;  // position in the queue, only vehicles of this save
-extern bool g_paused, g_frontLoaded;
-extern DWORD g_queueAt;
+struct SaleQueue {
+    std::vector<Waiting> waiting;
+    std::map<std::wstring, int> places;  // position in the queue, only vehicles of this save
+    bool paused = false;
+    bool frontLoaded = true;  // the area of the front parking
+    DWORD checkedAt = 0;      // time of the last check or finished job
+};
+
+extern SaleQueue g_saleQueue;
 
 Waiting* FindWaiting(const std::wstring& id);
 void MarkOwn(std::vector<game::Car>& cars);

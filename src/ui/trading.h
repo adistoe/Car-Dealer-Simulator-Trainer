@@ -13,10 +13,14 @@ inline const double FACTORS[] = {1, 1.5, 2, 3, 5, 10, 0};  // negotiation range,
 inline const wchar_t* const DEAL_NAMES[game::DEALS] = {L"Dealer contract", L"B2B contract", L"Car fleet",
                                                        L"Junkyard fleet", L"Pawn shop requests"};
 
-extern int g_times[5];  // reputation, walking speed, jump height, customers, tow transporter in use
-extern double g_balance;
-extern std::vector<game::TimedOffer> g_deals;
-extern int g_sellMin;
+struct Trading {
+    int times[5] = {1, 1, 1, 1, 1};  // reputation, walking speed, jump height, customers, tow transporter in use
+    double balance = -1;
+    std::vector<game::TimedOffer> deals;
+    int sellMinimum = 90;  // percent of the vehicle value
+};
+
+extern Trading g_trading;
 
 int Times(HWND h);
 void ShowBalance();

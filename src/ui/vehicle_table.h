@@ -33,9 +33,14 @@ inline const wchar_t* const TITLES[COLUMNS] = {L"Vehicle", L"Safe",        L"Typ
                                                L"Body",    L"Technical",   L"Parts",    L"Fuel",      L"km",
                                                L"Value",   L"Game rating", L"Photos",   L"Location",  L"Status"};
 
-extern game::Snapshot g_snap;
-extern std::vector<int> g_rows;  // vehicle of each table row; the search hides the others
-extern std::vector<SortKey> g_sort;
+struct VehicleTable {
+    game::Snapshot snapshot;
+    std::vector<int> rows;  // vehicle of each table row; the search hides the others
+    std::vector<SortKey> sort;
+    bool filling = false;  // the program changes the table right now, not the user
+};
+
+extern VehicleTable g_table;
 
 std::wstring NameById(const std::wstring& id);
 bool InGarage(const std::wstring& id);
@@ -50,7 +55,7 @@ std::wstring StateText(const game::Car& c);
 
 void ShowTicks();
 
-// Shows g_snap. Rows are reused and only changed cells are written, so nothing flickers.
+// Shows g_table.snapshot. Rows are reused and only changed cells are written, so nothing flickers.
 void Fill(const std::set<std::wstring>& keep);
 void SetHeaders();
 bool Refresh(bool quiet = false);

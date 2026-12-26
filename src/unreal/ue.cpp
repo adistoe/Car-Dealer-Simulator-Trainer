@@ -11,10 +11,7 @@
 
 namespace ue {
 
-uint8_t* g_objs;
-uint8_t* g_names;
-ProcessEvent_t g_processEvent;
-size_t g_ext;
+Engine g_engine;
 
 bool Alive(Obj o) {
     if (!o)
@@ -27,7 +24,7 @@ bool Alive(Obj o) {
 }
 
 static inline uint8_t* NameEntry(uint32_t id) {
-    uint8_t* block = *(uint8_t**)(g_names + 0x10 + 8 * (size_t)(id >> 16));
+    uint8_t* block = *(uint8_t**)(g_engine.names + 0x10 + 8 * (size_t)(id >> 16));
     return block ? block + 2 * (size_t)(id & 0xFFFF) : nullptr;
 }
 
@@ -97,12 +94,12 @@ Obj FindFunc(Obj cls, const char* name) {
 }
 
 bool BoolGet(Obj p, uint8_t* base) {
-    uint8_t* b = p + g_ext;  // FieldSize, ByteOffset, ByteMask, FieldMask
+    uint8_t* b = p + g_engine.typeData;  // FieldSize, ByteOffset, ByteMask, FieldMask
     return (base[PropOff(p) + b[1]] & b[3]) != 0;
 }
 
 void BoolSet(Obj p, uint8_t* base, bool v) {
-    uint8_t* b = p + g_ext;
+    uint8_t* b = p + g_engine.typeData;
     uint8_t& t = base[PropOff(p) + b[1]];
     t = (uint8_t)((t & ~b[3]) | (v ? b[2] : 0));
 }
@@ -194,21 +191,23 @@ bool Init(std::string& err) {
         err = "Code section not found";
         return false;
     }
-    g_objs = MostCommon(t, n, "48 8B 05 ? ? ? ? 48 8B 0C C8 48 8D 04 D1", 20);
-    if (!g_objs) {
+    g_engine.objects = MostCommon(t, n, "48 8B 05 ? ? ? ? 48 8B 0C C8 48 8D 04 D1", 20);
+    if (!g_engine.objects) {
         err = "Object list not found";
         return false;
     }
-    g_names = MostCommon(t, n, "48 8D 0D ? ? ? ? E8 ? ? ? ? C6 05 ? ? ? ? 01", 3);
-    if (!g_names) {
+    g_engine.names = MostCommon(t, n, "48 8D 0D ? ? ? ? E8 ? ? ? ? C6 05 ? ? ? ? 01", 3);
+    if (!g_engine.names) {
         err = "Name table not found";
         return false;
     }
-    if (!Readable(g_objs, 0x20) || NumObjs() < 1000 || NumObjs() > 20000000 || !Readable(*(void**)g_objs, 8)) {
+    if (!Readable(g_engine.objects, 0x20) || NumObjs() < 1000 || NumObjs() > 20000000 ||
+        !Readable(*(void**)g_engine.objects, 8)) {
         err = "Object list not plausible";
         return false;
     }
-    if (!Readable(g_names, 0x18) || !Readable(*(void**)(g_names + 0x10), 64) || NameStr(FName{0, 0}) != "None") {
+    if (!Readable(g_engine.names, 0x18) || !Readable(*(void**)(g_engine.names + 0x10), 64) ||
+        NameStr(FName{0, 0}) != "None") {
         err = "Name table not plausible";
         return false;
     }
@@ -232,13 +231,13 @@ bool Init(std::string& err) {
     Scan(t, n, "40 55 56 57 41 54 41 55 41 56 41 57 48 81 EC ? ? ? ? 48 8D 6C 24 ? 48 89 9D", [&](uint8_t* m) {
         for (int i = 0x40; i < 0x58; i++)
             if (vt[i] == m) {
-                g_processEvent = (ProcessEvent_t)(void*)m;
+                g_engine.processEvent = (ProcessEvent_t)(void*)m;
                 hits++;
                 break;
             }
     });
     if (hits != 1) {
-        g_processEvent = nullptr;
+        g_engine.processEvent = nullptr;
         err = "ProcessEvent is ambiguous (" + std::to_string(hits) + ")";
         return false;
     }
@@ -249,7 +248,7 @@ bool Calibrate(Obj boolProp) {
     static const uint8_t want[4] = {1, 0, 1, 0xFF};
     for (size_t o : {(size_t)0x70, (size_t)0x78})
         if (!memcmp(boolProp + o, want, 4)) {
-            g_ext = o;
+            g_engine.typeData = o;
             return true;
         }
     return false;
