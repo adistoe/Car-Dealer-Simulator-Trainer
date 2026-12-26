@@ -651,7 +651,7 @@ static void StartRepair() {
         std::wstring t = T(L"Edit {0} vehicles?\n\nVehicles that are for sale are not touched. Tow truck and tow transporter are left out.", {std::to_wstring(n)});
         if (o.parts != game::PARTS_KEEP) t += T(L"\nInstalled parts are replaced and not returned to storage.");
         if (o.mileage) t += T(L"\nThe mileage is set to 0.");
-        if (photo) t += T(L"\nPhotos take about 10 seconds per vehicle and replace the old ones.");
+        if (photo) t += T(L"\nPhotos take a few seconds per vehicle and replace the old ones.");
         return t; })) return;
     g_zone = g_color = -1; g_sale = false; g_photo = photo; g_repair = repair; g_shooting = false; g_shots = g_noShots = 0; g_opt = o;
     Log("Start: %d vehicles, photos %d, parts mode %d, wash %d body %d repair %d plates %d fuel %d mileage %d", (int)g_queue.size(), photo, o.parts, o.wash, o.body, o.repair, o.plates, o.fuel, o.mileage);
@@ -756,7 +756,7 @@ static void SaleStep() {
     if (g_shooting) {
         game::PhotoState st = game::PHOTO_FAILED; std::string err;
         if (!RunOnMain([&] { st = game::PhotoStep(err); })) { next(1000); return; }
-        if (st == game::PHOTO_BUSY) { next(250); return; }
+        if (st == game::PHOTO_BUSY) { next(100); return; }
         g_shooting = false; g_saleSince = GetTickCount(); if (st == game::PHOTO_FAILED) { done(false, T(game::W(err))); return; }
     }
     if (g_saleStop) { Finish(L"Cancelled"); return; }
@@ -840,7 +840,7 @@ static void Step() {
     if (g_shooting) {
         game::PhotoState st = game::PHOTO_FAILED; std::string err;
         if (!RunOnMain([&] { st = game::PhotoStep(err); })) { SetTimer(g_wnd, TM_STEP, 1000, nullptr); return; }
-        if (st == game::PHOTO_BUSY) SetTimer(g_wnd, TM_STEP, 250, nullptr); else photoResult(st == game::PHOTO_DONE, T(game::W(err)));
+        if (st == game::PHOTO_BUSY) SetTimer(g_wnd, TM_STEP, 100, nullptr); else photoResult(st == game::PHOTO_DONE, T(game::W(err)));
         return;
     }
     if (g_queue.empty() && !g_photos.empty()) {

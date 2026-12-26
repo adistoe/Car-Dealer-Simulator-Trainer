@@ -1082,7 +1082,7 @@ static Result FinishSpawn(const std::wstring& id) {
     Options o; o.mileage = true; return Improve(id, o);
 }
 
-struct Shoot { Weak veh, zone; std::wstring id; FVector pos; FRotator rot; int phase = 0, turn = 0, before = 0; bool moved = false; DWORD since = 0; };
+struct Shoot { Weak veh, zone; std::wstring id; FVector pos, last; FRotator rot, lastRot; int phase = 0, turn = 0, before = 0, still = 0; bool moved = false; DWORD since = 0; };
 static Shoot g_shoot;
 enum PhotoState { PHOTO_BUSY, PHOTO_DONE, PHOTO_FAILED };
 
@@ -1118,11 +1118,34 @@ static void PhotoReturn() {
 }
 static void PhotoAbort() { if (g_shoot.phase == 1) PhotoReturn(); }
 
-static bool StartStudio(std::string& err) {
+// Loads the full textures of a vehicle, no matter how far away the player is.
+static void LoadTextures(Obj info, Obj veh) {
+    Obj body = nullptr; Get(info, "WashableVehicle", body);
+    for (Obj o : {veh, body}) if (Alive(o)) Call(o, "PrestreamTextures").in("Seconds", 15.0f).in("bEnableStreaming", true).in("CinematicTextureGroups", (int32_t)0).run();
+}
+// Has the vehicle stopped moving since the last few checks?
+static bool Standing() {
+    Shoot& s = g_shoot; FVector p{}; FRotator q{}; if (!Location(s.veh.o, p) || !Rotation(s.veh.o, q)) return false;
+    auto turned = [](double a, double b) { return std::fabs(std::remainder(a - b, 360.0)); };
+    bool same = std::hypot(p.x - s.last.x, p.y - s.last.y) < 0.1 && std::fabs(p.z - s.last.z) < 0.1 && turned(q.pitch, s.lastRot.pitch) < 0.05 && turned(q.yaw, s.lastRot.yaw) < 0.05 && turned(q.roll, s.lastRot.roll) < 0.05;
+    s.still = same ? s.still + 1 : 0; s.last = p; s.lastRot = q; return s.still >= 3;
+}
+// Does the same as the studio's own start, but without the two seconds of flashes and sounds before the pictures.
+static bool SkipFlashes(const World& w, Obj zone, Obj veh) {
+    Obj info = nullptr; bool busy = false;
+    if (!Get(veh, "VehicleInfoObject", info) || !Alive(info) || !GetBool(zone, "isProgress", busy) || busy) return false;
+    Call reserve(info, "AddReservation"), energy(w.gameMode, "AddUsage_Energy"), start(zone, "StartPhotoProcess");
+    reserve.in("Owner", zone); energy.in("Value", 5.0);
+    if (!reserve.ok || !energy.ok || !start.ok || !Set(zone, "ProcessVehicle", veh)) return false;
+    reserve.run(); SetBool(zone, "isProgress", true); energy.run(); start.run(); return true;
+}
+static bool StartStudio(const World& w, std::string& err) {
     Obj zone = g_shoot.zone.o; bool busy = false;
     g_shoot.before = PhotoCount(g_shoot.id);
-    Call c(zone, "AutomationStartTask"); c.run(); GetBool(zone, "isProgress", busy);
-    if (!c.ok || !busy) { err = "The studio did not start"; return false; }
+    if (!SkipFlashes(w, zone, g_shoot.veh.o)) {
+        Call c(zone, "AutomationStartTask"); c.run(); GetBool(zone, "isProgress", busy);
+        if (!c.ok || !busy) { err = "The studio did not start"; return false; }
+    }
     g_shoot.phase = 2; g_shoot.since = GetTickCount(); Log("  studio started, %d pictures before", g_shoot.before); return true;
 }
 static Result PhotoBegin(const std::wstring& id) {
@@ -1159,7 +1182,7 @@ static Result PhotoBegin(const std::wstring& id) {
         if (!GroundBelow(w, g_shoot.pos, 100, 400, z)) return fail("The vehicle is too far away. Go closer to it");
         std::string e; if (!PlaceInStudio(w, e)) { PhotoReturn(); return fail(e.c_str()); }
     }
-    g_shoot.phase = 1; r.kind = Result::DONE; return r;
+    LoadTextures(inf.obj, veh); g_shoot.phase = 1; r.kind = Result::DONE; return r;
 }
 static PhotoState PhotoStep(std::string& err) {
     Shoot& s = g_shoot; World w; DWORD age = GetTickCount() - s.since;
@@ -1168,9 +1191,10 @@ static PhotoState PhotoStep(std::string& err) {
     bool busy = false; Obj in = nullptr; GetBool(s.zone.o, "isProgress", busy); Get(s.zone.o, "VehicleIn", in);
     if (s.phase == 1) {
         if (busy) return fail("The photo studio is occupied");
-        if (in == s.veh.o && age > 1500) {                                   // settled and accepted by the studio
+        bool still = Standing();
+        if (in == s.veh.o && ((still && age > 1000) || age > 2500)) {        // settled, textures loaded and accepted by the studio
             Obj pawn = PlayerPawn(w); if (s.veh.o == pawn) return fail("You are sitting in this vehicle");
-            if (std::string e; !StartStudio(e)) return fail(e.c_str());
+            if (std::string e; !StartStudio(w, e)) return fail(e.c_str());
         } else if (age > 3500) {
             if (!s.moved || ++s.turn > 2) return fail("The vehicle does not fit into the studio");
             if (!PlaceInStudio(w, err)) return fail(std::string(err).c_str());

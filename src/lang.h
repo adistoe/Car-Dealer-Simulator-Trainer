@@ -23,7 +23,7 @@ static const LangTable GERMAN = {
     {L"Parts:", L"Teile:"}, {L"Fill the tank", L"Volltanken"}, {L"Fuel", L"Tank"},
     {L"Repair ticked", L"Markierte reparieren"}, {L"Repair all", L"Alle reparieren"}, {L"Repair current/last vehicle", L"Aktuelles/letztes reparieren"},
     {L"Teleport", L"Teleportieren"}, {L"Take photos", L"Fotografieren"}, {L"Choose at least one thing to do.", L"W\u00E4hle mindestens eine Aufgabe aus."},
-    {L"\nPhotos take about 10 seconds per vehicle and replace the old ones.", L"\nDie Fotos dauern etwa 10 Sekunden pro Fahrzeug und ersetzen die bisherigen."},
+    {L"\nPhotos take a few seconds per vehicle and replace the old ones.", L"\nDie Fotos dauern einige Sekunden pro Fahrzeug und ersetzen die bisherigen."},
     {L"The game updates the paint after a few seconds.", L"Den Lack aktualisiert das Spiel nach einigen Sekunden."}, {L"Photographing {0} ({1} of {2}) \u2026", L"Fotografiere {0} ({1} von {2}) \u2026"}, {L"too far away", L"zu weit weg"}, {L"Reset all", L"Alles zur\u00FCcksetzen"},
     {L"Switch off all options, so that the game runs as without the mod?\n\nVehicles that were already repaired, painted or moved, the balance and changed contracts stay as they are.", L"Alle Optionen ausschalten, damit das Spiel wie ohne Mod l\u00E4uft?\n\nBereits reparierte, lackierte oder versetzte Fahrzeuge, der Kontostand und ge\u00E4nderte Auftr\u00E4ge bleiben, wie sie sind."},
     {L"All options are off. The game runs as without the mod.", L"Alle Optionen sind aus. Das Spiel l\u00E4uft wie ohne Mod."}, {L"All options are off. The game is not responding right now and takes this over later.", L"Alle Optionen sind aus. Das Spiel antwortet gerade nicht und \u00FCbernimmt das sp\u00E4ter."},
