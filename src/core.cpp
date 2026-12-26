@@ -95,7 +95,7 @@ static const int COLUMNS = 20;
 static void Log(const char* fmt, ...) {
     FILE* f = _wfopen(g_logPath, L"a"); if (!f) return;
     SYSTEMTIME t; GetLocalTime(&t);
-    fprintf(f, "%02d:%02d:%02d ", t.wHour, t.wMinute, t.wSecond);
+    fprintf(f, "%04d-%02d-%02d %02d:%02d:%02d ", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
     va_list a; va_start(a, fmt); vfprintf(f, fmt, a); va_end(a); fputc('\n', f); fclose(f);
 }
 static void Trampoline(void* c) { (*(std::function<void()>*)c)(); }
