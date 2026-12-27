@@ -52,6 +52,7 @@ impl Ui {
         self.show_current();
         self.trading.balance.set(None);
         self.show_balance();
+        self.set_shop_open(None);
         self.trading.offers.set(Default::default());
         self.show_deals();
         self.close_cell(false);
@@ -63,6 +64,9 @@ impl Ui {
         let is_ready = link == Link::Ready;
         if self.is_ready() && !is_ready {
             self.forget_save();
+        } else if is_ready && !self.is_ready() {
+            let open = run_on_main_within(Duration::from_millis(500), self.setup.is_shop_open);
+            self.set_shop_open(open.flatten());
         }
         self.connection.link.set(link);
         self.connection.loaded_since.set(None);

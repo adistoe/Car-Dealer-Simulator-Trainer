@@ -18,6 +18,7 @@ mod polling;
 mod rows;
 mod sale_options;
 mod sections;
+mod shop;
 pub(crate) mod state;
 mod status;
 mod table;
@@ -35,8 +36,8 @@ use std::time::Instant;
 use windows_sys::Win32::Foundation::HINSTANCE;
 
 use self::column_menu::ColumnMenu;
-use crate::game::snapshot;
 use crate::game::types::Snapshot;
+use crate::game::{shop as game_shop, snapshot};
 use crate::jobs::locks::PlayerLocks;
 use crate::jobs::pending::PendingRepairs;
 use crate::jobs::queue::SaleQueue;
@@ -79,6 +80,7 @@ pub mod timer {
 pub struct Setup {
     pub take_snapshot: fn() -> Snapshot,
     pub check_save: fn() -> ue::Result<()>,
+    pub is_shop_open: fn() -> Option<bool>,
     pub off_screen: bool,
 }
 
@@ -87,6 +89,7 @@ impl Default for Setup {
         Self {
             take_snapshot: snapshot::take_snapshot,
             check_save: snapshot::check_save,
+            is_shop_open: game_shop::read_open,
             off_screen: false,
         }
     }
@@ -126,6 +129,8 @@ pub struct Ui {
     pub connection: Connection,
     pub poll: PollState,
     pub current: State<CurrentVehicle>,
+    /// `None` without a save
+    pub shop_open: Cell<Option<bool>>,
 
     pub table: VehicleTable,
     pub spaces: State<Vec<Space>>,

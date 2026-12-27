@@ -116,6 +116,7 @@ impl Ui {
         language.fill(std::iter::once(t("As in game")).chain(names), selected);
         self.show_sell_hint();
         self.show_balance();
+        self.show_shop();
         self.results.update(BTreeMap::clear);
         self.arrange();
         self.redraw_heads();

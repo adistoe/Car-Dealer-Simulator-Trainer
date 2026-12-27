@@ -98,6 +98,14 @@ pub const TEXTS: &[(&str, &str)] = &[
     ),
     ("too far away", "zu weit weg"),
     ("Reset all", "Alles zurücksetzen"),
+    ("Shop", "Laden"),
+    ("Shop open", "Laden offen"),
+    ("Shop closed", "Laden geschlossen"),
+    ("The shop is open now.", "Der Laden ist jetzt offen."),
+    (
+        "The shop is closed now.",
+        "Der Laden ist jetzt geschlossen.",
+    ),
     (
         "Switch off all options, so that the game runs as without the mod?\n\nVehicles that were already repaired, painted or moved, the balance and changed contracts stay as they are.",
         "Alle Optionen ausschalten, damit das Spiel wie ohne Mod läuft?\n\nBereits reparierte, lackierte oder versetzte Fahrzeuge, der Kontostand und geänderte Aufträge bleiben, wie sie sind.",

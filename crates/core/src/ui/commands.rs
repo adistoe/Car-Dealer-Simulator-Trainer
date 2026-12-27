@@ -86,6 +86,7 @@ impl Ui {
     /// Title bar, status bar and keys.
     fn on_window_command(&self, id: u16, event: u32) -> bool {
         match id {
+            id::SHOP => self.toggle_shop(),
             id::RESET => self.reset_all(),
             id::DIAGNOSTICS => self.run_diagnostics(),
             id::RELOAD => {

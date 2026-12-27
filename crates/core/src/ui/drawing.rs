@@ -41,7 +41,7 @@ const MAIN_ACTIONS: [u16; 6] = [
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Look {
+pub(super) enum Look {
     Normal,
     Hot,
     Down,
@@ -99,7 +99,11 @@ impl Ui {
             Some(&section) => self.draw_section_head(canvas, item.rcItem, section, look, edge),
             None => {
                 canvas.fill(item.rcItem, self.surface(button).1);
-                self.draw_plain_button(canvas, item.rcItem, button, look, edge);
+                if id == id::SHOP {
+                    self.draw_shop_sign(canvas, item.rcItem, look, edge);
+                } else {
+                    self.draw_plain_button(canvas, item.rcItem, button, look, edge);
+                }
             }
         }
     }

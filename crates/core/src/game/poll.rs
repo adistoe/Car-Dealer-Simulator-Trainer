@@ -10,6 +10,7 @@ use super::items::{CatalogItem, ItemList, Store, read_catalog, read_items};
 use super::negotiation::{TalkReport, TalkRules, is_negotiating, online_tick, talk_tick};
 use super::safes::{SafeReport, SafeRules, lock_tick, safe_tick};
 use super::sale_ads::{QueueReport, Waiting, next_for_sale};
+use super::shop;
 use super::showroom::{ShowRules, showroom_tick};
 use super::tow_transporter::transport_tick;
 use super::tracker;
@@ -61,6 +62,8 @@ pub struct PollReport {
     pub talk: TalkReport,
     /// The balance of the player
     pub money: Option<f64>,
+    /// Whether the shop is open
+    pub shop_open: Option<bool>,
     pub offers: Offers,
     pub sale: Option<Sale>,
     pub trucks: TruckReport,
@@ -129,6 +132,7 @@ pub fn poll(request: &PollRequest) -> Option<PollReport> {
     release_area_tick();
     release_tick(&world);
     report.money = extras_tick(&world, pawn, &request.extras);
+    report.shop_open = shop::is_open(&world);
     report.offers = deal_tick(&world, request.hold);
     if let Some(pawn) = pawn {
         if pawn.is_a("BP_VehicleBase_C") {

@@ -348,6 +348,7 @@ impl Ui {
             connection: Connection::default(),
             poll: Default::default(),
             current: State::new(current),
+            shop_open: Cell::new(None),
             table: VehicleTable::load(&settings),
             spaces: State::default(),
             places: Default::default(),

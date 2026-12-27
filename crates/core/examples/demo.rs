@@ -277,6 +277,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let setup = Setup {
         take_snapshot,
         check_save: || Ok(()),
+        is_shop_open: || Some(env::var_os("SHOP_CLOSED").is_none()),
         off_screen: true,
     };
     // SAFETY: The interface is never freed.

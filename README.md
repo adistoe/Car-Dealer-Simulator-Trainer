@@ -35,6 +35,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Showroom | Fills free spaces of the showroom with your vehicles for sale, the ones you prefer first |
 | Change ads | Changes the price and options of ads, or takes vehicles off sale |
 | Negotiations | Makes customers accept a wider price range when buying, selling or both |
+| Shop sign | Shows at the top whether your shop is open and opens or closes it with a click |
 | Contracts and offers | Shows and changes the time left, or fetches the next one right away |
 | Automatic sale | Sells to customers on site or online on its own, at the best price they accept or above your limit |
 | Balance | Sets your money to any amount |
@@ -99,6 +100,12 @@ runs, but malware uses the same technique. The files are also not signed and har
 - If the file was blocked, allow only the trainer's folder. Do not switch your antivirus off.
 
 ## Manual
+
+### Shop sign
+
+The sign next to the title is green while your shop is open and red while it is closed. A click opens or
+closes the shop, like the sign at your office, which turns too. As in the game, closing sends waiting customers
+home, and new ones come only during the opening hours. It does not work while you are negotiating.
 
 ### Vehicle table
 

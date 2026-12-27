@@ -193,6 +193,7 @@ impl Ui {
             self.trading.balance.set(report.money);
             self.show_balance();
         }
+        self.set_shop_open(report.shop_open);
         self.trading.offers.set(report.offers);
         self.show_deals();
         if let Some(sale) = &report.sale {

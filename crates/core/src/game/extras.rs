@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use super::area_loading::release_area;
 use super::contracts::MINUTE;
 use super::safes::locks_off;
+use super::shop;
 use super::tracker::{self, Manager};
 use super::types::World;
 use crate::log;
@@ -263,7 +264,7 @@ fn customer_tick(world: &World, economy: Option<Obj>, factor: f64) {
     watch.on_site = (watch.on_site + passed / 15.0 * (factor - 1.0)).min(factor);
     watch.online = (watch.online + passed / 60.0 * (factor - 1.0)).min(factor);
     let hour = time / (60 * MINUTE) % 24;
-    let is_open = world.game_mode.get("IsOfficeOpen") == Some(true) && (7..=19).contains(&hour);
+    let is_open = shop::is_open(world) == Some(true) && (7..=19).contains(&hour);
     if watch.on_site >= 1.0 && is_open && send_customer(world, factor) {
         watch.on_site -= 1.0;
     }

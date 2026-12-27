@@ -290,9 +290,10 @@ impl<'a> Arrangement<'a> {
             bar.version,
             version,
             y + self.s(7),
-            self.s(60),
+            self.s(44),
             self.s(TEXT),
         );
+        self.button(bar.shop, version + self.s(45), y, self.s(130));
         let mut x = self.panel - margin;
         for (button, width) in [(bar.reload, 96), (bar.diagnostics, 100), (bar.reset, 140)] {
             x -= self.s(width);

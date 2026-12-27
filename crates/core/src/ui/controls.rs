@@ -91,6 +91,7 @@ pub mod id {
     pub const QUEUE_DROP: u16 = 140;
     pub const QUEUE_FIRST: u16 = 141;
     pub const QUEUE_PAUSE: u16 = 142;
+    pub const SHOP: u16 = 143;
 
     // The first of several controls of the same kind
     pub const TIMES: u16 = 200;
@@ -125,6 +126,8 @@ pub struct Groups {
 pub struct TitleBar {
     pub title: Window,
     pub version: Window,
+    /// Whether the shop is open
+    pub shop: Window,
     pub language_label: Window,
     pub language: Combo,
     pub reset: Window,
@@ -506,6 +509,8 @@ impl Builder<'_> {
         let version = self.text(VERSION, SS_LEFT);
         self.on_background(version);
         self.muted(version);
+        let shop = self.plain_button("", id::SHOP);
+        self.on_background(shop);
         let language_label = self.hint("Language:", SS_RIGHT);
         self.on_background(language_label);
         let language = self.combo(id::LANGUAGE);
@@ -516,6 +521,7 @@ impl Builder<'_> {
         TitleBar {
             title,
             version,
+            shop,
             language_label,
             language,
             reset: button("Reset all", id::RESET),
