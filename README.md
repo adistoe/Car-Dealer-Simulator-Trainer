@@ -77,6 +77,8 @@ In the main menu the trainer waits for a save again, and after you quit the game
 **Reload**, or start `CDSTrainer.exe` again. Only a new `CDSTrainerLoader.dll` needs a game restart. To replace
 `CDSTrainer.exe`, close the trainer window first, because the program keeps running in the background.
 
+**Update from version 1.1.0 or older:** replace all three files and restart the game once.
+
 **Update from version 0.26.0 or older:** the files were called `CDTrainer…` then. Replace all three, delete the old
 ones and restart the game once.
 
