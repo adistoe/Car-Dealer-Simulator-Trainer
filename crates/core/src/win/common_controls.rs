@@ -15,7 +15,10 @@ use trainer_common::wide::wide;
 use windows_sys::Win32::Foundation::{
     GetLastError, HINSTANCE, HWND, INVALID_HANDLE_VALUE, LPARAM, LRESULT, POINT, WPARAM,
 };
-use windows_sys::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
+use windows_sys::Win32::Graphics::Dwm::{
+    DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    DwmSetWindowAttribute,
+};
 use windows_sys::Win32::System::ApplicationInstallationAndServicing::{
     ACTCTXW, ActivateActCtx, CreateActCtxW, DeactivateActCtx, ReleaseActCtx,
 };
@@ -210,6 +213,20 @@ pub fn use_dark_look(window: Window, look: DarkLook) {
     };
     // SAFETY: The names are zero-terminated.
     unsafe { SetWindowTheme(window.0, name, ids) };
+}
+
+/// Rounds the corners of a window that has no frame. Windows 10 ignores it.
+pub fn round_corners(window: Window) {
+    let corners = DWMWCP_ROUND;
+    // SAFETY: The size matches the value.
+    unsafe {
+        DwmSetWindowAttribute(
+            window.0,
+            DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+            (&raw const corners).cast(),
+            size_of_val(&corners) as u32,
+        )
+    };
 }
 
 /// Makes the title bar of a window dark.

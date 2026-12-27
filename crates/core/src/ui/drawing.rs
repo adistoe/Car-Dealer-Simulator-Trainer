@@ -16,7 +16,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BM_GETCHECK, BN_CLICKED, UISF_HIDEFOCUS, WM_COMMAND, WM_ERASEBKGND, WM_LBUTTONDBLCLK,
     WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_NCCALCSIZE, WM_NCPAINT, WM_NOTIFY, WM_PAINT, WM_PRINTCLIENT,
-    WM_QUERYUISTATE, WM_SIZE,
+    WM_QUERYUISTATE, WM_RBUTTONUP, WM_SIZE,
 };
 
 use super::controls::id;
@@ -479,6 +479,10 @@ pub fn on_header(message: Message) -> Option<LRESULT> {
                         .send_number(WM_COMMAND, message.wparam, message.lparam)
                 });
             }
+            Some(0)
+        }
+        WM_RBUTTONUP => {
+            with_ui(|ui| ui.open_column_menu());
             Some(0)
         }
         WM_SIZE => {

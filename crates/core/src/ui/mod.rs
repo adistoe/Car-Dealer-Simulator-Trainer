@@ -1,6 +1,7 @@
 //! The window.
 
 mod activity;
+mod column_menu;
 mod commands;
 mod connection;
 pub(crate) mod controls;
@@ -32,6 +33,7 @@ use std::time::Instant;
 
 use windows_sys::Win32::Foundation::HINSTANCE;
 
+use self::column_menu::ColumnMenu;
 use crate::game::snapshot;
 use crate::game::types::Snapshot;
 use crate::jobs::locks::PlayerLocks;
@@ -113,6 +115,7 @@ pub struct Ui {
     pub hot: Cell<Option<Window>>,
     /// The title of a table under the mouse: the header and the column
     pub hot_title: Cell<Option<(Window, usize)>>,
+    pub column_menu: ColumnMenu,
     pub layout: Layout,
     /// The vehicles were not read yet
     pub is_new: Cell<bool>,

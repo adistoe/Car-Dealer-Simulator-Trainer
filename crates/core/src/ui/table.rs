@@ -8,10 +8,12 @@ use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{LRESULT, RECT};
 use windows_sys::Win32::Graphics::Gdi::PtInRect;
 use windows_sys::Win32::System::SystemServices::{MK_CONTROL, MK_SHIFT};
-use windows_sys::Win32::UI::Controls::{BST_CHECKED, BST_INDETERMINATE, BST_UNCHECKED};
+use windows_sys::Win32::UI::Controls::{
+    BST_CHECKED, BST_INDETERMINATE, BST_UNCHECKED, HDI_WIDTH, HDN_ITEMCHANGINGW, NMHDR, NMHEADERW,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, BM_GETCHECK, BM_SETCHECK, CreatePopupMenu, DestroyMenu, MF_STRING, TPM_RETURNCMD,
-    TPM_RIGHTBUTTON, TrackPopupMenu, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MOUSEMOVE,
+    TPM_RIGHTBUTTON, TrackPopupMenu, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_NOTIFY,
 };
 
 use trainer_common::wide::wide;
@@ -194,6 +196,8 @@ pub struct VehicleTable {
     sort: State<Vec<SortKey>>,
     /// The program changes the table right now, not the player
     pub filling: Cell<bool>,
+    /// The hidden columns and their widths
+    hidden: State<BTreeMap<usize, i32>>,
     /// Ticks of vehicles that the search or the filter hides. They come back with them, but nothing
     /// is done to them.
     hidden_ticks: State<BTreeSet<String>>,
@@ -222,6 +226,7 @@ impl VehicleTable {
         Self {
             snapshot: State::default(),
             rows: State::default(),
+            hidden: State::default(),
             sort: State::new(sort),
             filling: Cell::new(false),
             hidden_ticks: State::default(),
@@ -1103,11 +1108,78 @@ impl Ui {
 
     pub fn save_columns(&self) {
         let table = self.controls.list.table;
+        let hidden = self.table.hidden.get();
         let widths: Vec<String> = (0..Column::ALL.len())
-            .map(|index| table.column_width(index).to_string())
+            .map(|index| {
+                hidden
+                    .get(&index)
+                    .copied()
+                    .unwrap_or_else(|| table.column_width(index))
+            })
+            .map(|width| width.to_string())
             .collect();
         self.settings.set("ColumnWidths", widths.join(","));
         self.settings.set(GAUGE_SHOWN, 1);
+        let titles: Vec<&str> = hidden
+            .keys()
+            .map(|&index| Column::ALL[index].title())
+            .collect();
+        self.settings.set("HiddenColumns", titles.join("|"));
+    }
+
+    pub fn hide_saved_columns(&self) {
+        let titles = self.settings.text("HiddenColumns");
+        for column in Column::ALL {
+            if titles.split('|').any(|title| title == column.title()) {
+                self.show_column(column, false);
+            }
+        }
+    }
+
+    pub fn is_hidden(&self, column: Column) -> bool {
+        self.table
+            .hidden
+            .with(|hidden| hidden.contains_key(&(column as usize)))
+    }
+
+    /// Shows or hides a column. It keeps its width.
+    pub fn show_column(&self, column: Column, on: bool) {
+        if self.is_hidden(column) != on {
+            return;
+        }
+        let (table, index) = (self.controls.list.table, column as usize);
+        if on {
+            let width = self.table.hidden.update(|hidden| hidden.remove(&index));
+            table.set_column_width(index, width.unwrap_or_else(|| self.s(column.width())));
+        } else {
+            let width = table.column_width(index);
+            table.set_column_width(index, 0);
+            self.table
+                .hidden
+                .update(|hidden| hidden.insert(index, width));
+        }
+        table.invalidate();
+    }
+
+    /// Hidden columns cannot be dragged open.
+    fn keeps_hidden(&self, message: Message) -> bool {
+        // SAFETY: The header of the table sends these structures with the notification.
+        unsafe {
+            let header = &*(message.lparam as *const NMHDR);
+            if header.code != HDN_ITEMCHANGINGW {
+                return false;
+            }
+            let change = &*(message.lparam as *const NMHEADERW);
+            let Some(item) = change.pitem.as_ref() else {
+                return false;
+            };
+            item.mask & HDI_WIDTH != 0
+                && item.cxy > 0
+                && self
+                    .table
+                    .hidden
+                    .with(|hidden| hidden.contains_key(&(change.iItem as usize)))
+        }
     }
 }
 
@@ -1115,6 +1187,9 @@ impl Ui {
 pub fn on_vehicles(message: Message) -> Option<LRESULT> {
     if matches!(message.id, WM_LBUTTONDOWN | WM_LBUTTONDBLCLK) {
         return with_ui(|ui| ui.on_click(message)).flatten();
+    }
+    if message.id == WM_NOTIFY && with_ui(|ui| ui.keeps_hidden(message)) == Some(true) {
+        return Some(1);
     }
     if message.id == WM_MOUSEMOVE {
         with_ui(|ui| ui.show_state_tip(message));

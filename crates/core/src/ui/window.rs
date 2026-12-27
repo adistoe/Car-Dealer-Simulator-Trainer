@@ -39,6 +39,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 use windows_sys::core::{PCWSTR, w};
 
+use super::column_menu;
 use super::connection::{Connection, Link};
 use super::controls::Controls;
 use super::items::ItemTable;
@@ -71,6 +72,7 @@ const WM_TRAINER_STOP: u32 = WM_APP + 0x3B0;
 
 const MAIN_CLASS: PCWSTR = w!("CDSTrainerWnd");
 const PANEL_CLASS: PCWSTR = w!("CDSTrainerPanel");
+pub const MENU_CLASS: PCWSTR = w!("CDSTrainerMenu");
 
 /// The main window, for other threads
 static MAIN: AtomicPtr<std::ffi::c_void> = AtomicPtr::new(null_mut());
@@ -157,6 +159,7 @@ impl Classes {
         };
         class(MAIN_CLASS, Some(main_proc));
         class(PANEL_CLASS, Some(panel::panel_proc));
+        class(MENU_CLASS, Some(column_menu::menu_proc));
         Self(instance)
     }
 }
@@ -186,6 +189,7 @@ fn run(instance: HINSTANCE, settings: Settings, setup: Setup, ready: impl FnOnce
     UI.set(Some(ui.clone()));
     ui.fill_language_names();
     ui.fill_brands();
+    ui.hide_saved_columns();
     ui.arrange();
     main.start_timer(timer::AFTER, 100);
     main.start_timer(timer::POLL, 300);
@@ -219,7 +223,7 @@ fn run_messages(main: Window, search: Window) {
 }
 
 /// The work area of a monitor.
-fn work_area(monitor: HMONITOR) -> Option<RECT> {
+pub fn work_area(monitor: HMONITOR) -> Option<RECT> {
     let mut info = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
@@ -333,6 +337,7 @@ impl Ui {
             controls,
             hot: Cell::new(None),
             hot_title: Cell::new(None),
+            column_menu: Default::default(),
             layout: Layout::load(&settings),
             is_new: Cell::new(true),
             next_apps: Cell::new(None),

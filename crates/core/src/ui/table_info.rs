@@ -9,9 +9,10 @@ use crate::jobs::start::place_name;
 use crate::lang::t;
 use crate::win::gdi::{Canvas, WindowCanvas};
 
-const HINTS: [&str; 2] = [
+const HINTS: [&str; 3] = [
     "Right-click a vehicle to lock or unlock it",
     "Shift+click a title to sort by several columns",
+    "Right-click a title to choose the columns",
 ];
 
 /// The free spaces of an area.

@@ -841,6 +841,11 @@ pub const TEXTS: &[(&str, &str)] = &[
         "If another mod has the same option, switch it off there.",
         "Hat ein anderer Mod dieselbe Option, schalte sie dort aus.",
     ),
+    (
+        "Right-click a title to choose the columns",
+        "Rechtsklick auf Titel: Spalten auswählen",
+    ),
+    ("Show all columns", "Alle Spalten anzeigen"),
     ("{0} ticked", "{0} markiert"),
     ("time is held", "Laufzeit angehalten"),
     ("{0} active", "{0} aktiv"),
