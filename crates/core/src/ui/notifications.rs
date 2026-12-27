@@ -144,7 +144,7 @@ impl Ui {
             }
             (NM_RCLICK, Notice::Table(click)) => {
                 if let Ok(row) = usize::try_from(click.iItem) {
-                    self.lock_menu(row);
+                    self.vehicle_menu(row);
                 }
                 Some(0)
             }

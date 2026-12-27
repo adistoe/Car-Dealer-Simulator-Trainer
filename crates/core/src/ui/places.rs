@@ -21,6 +21,16 @@ impl PlaceList {
         self.try_selected(combo).unwrap_or(Place::POSITION)
     }
 
+    /// The areas with their texts.
+    pub fn entries(&self) -> Vec<(Place, String)> {
+        self.places
+            .get()
+            .iter()
+            .copied()
+            .zip(self.shown.get().iter().cloned())
+            .collect()
+    }
+
     fn try_selected(&self, combo: Combo) -> Option<Place> {
         self.places
             .with(|places| places.get(combo.selected()?).copied())

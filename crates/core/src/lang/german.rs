@@ -77,6 +77,8 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Aktuelles/letztes reparieren",
     ),
     ("Teleport", "Teleportieren"),
+    ("Teleport to", "Teleportieren nach"),
+    ("Install parts", "Teile einbauen"),
     ("Take photos", "Fotografieren"),
     (
         "Choose at least one thing to do.",
@@ -199,8 +201,8 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Umschalt+Klick auf Titel: nach mehreren Spalten sortieren",
     ),
     (
-        "Right-click a vehicle to lock or unlock it",
-        "Rechtsklick auf ein Fahrzeug: sperren oder entsperren",
+        "Right-click vehicles to repair, move or lock them",
+        "Rechtsklick auf Fahrzeuge: reparieren, versetzen oder sperren",
     ),
     (
         "Sell to customers on site automatically",

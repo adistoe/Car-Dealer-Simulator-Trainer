@@ -10,7 +10,7 @@ use crate::lang::t;
 use crate::win::gdi::{Canvas, WindowCanvas};
 
 const HINTS: [&str; 3] = [
-    "Right-click a vehicle to lock or unlock it",
+    "Right-click vehicles to repair, move or lock them",
     "Shift+click a title to sort by several columns",
     "Right-click a title to choose the columns",
 ];

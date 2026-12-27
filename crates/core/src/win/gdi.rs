@@ -7,11 +7,11 @@ use windows_sys::Win32::Foundation::{COLORREF, HANDLE, RECT, SIZE};
 use windows_sys::Win32::Graphics::Gdi::{
     AddFontMemResourceEx, BeginPaint, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC,
     CreateFontIndirectW, CreateSolidBrush, DCX_CACHE, DRAW_TEXT_FORMAT, DeleteDC, DeleteObject,
-    DrawTextW, EndPaint, FillRect, GetCurrentObject, GetDC, GetDCEx, GetTextExtentPoint32W, HBRUSH,
-    HDC, HFONT, HGDIOBJ, LOGFONTW, OBJ_FONT, PAINTSTRUCT, RDW_ALLCHILDREN, RDW_FRAME,
-    RDW_INVALIDATE, RDW_NOCHILDREN, RDW_UPDATENOW, RDW_VALIDATE, RedrawWindow, ReleaseDC,
-    RemoveFontMemResourceEx, SRCCOPY, SelectObject, SetBkMode, SetTextColor, SetViewportOrgEx,
-    TRANSPARENT, TextOutW,
+    DrawTextW, EndPaint, FillRect, FrameRect, GetCurrentObject, GetDC, GetDCEx,
+    GetTextExtentPoint32W, GetWindowDC, HBRUSH, HDC, HFONT, HGDIOBJ, LOGFONTW, OBJ_FONT,
+    PAINTSTRUCT, RDW_ALLCHILDREN, RDW_FRAME, RDW_INVALIDATE, RDW_NOCHILDREN, RDW_UPDATENOW,
+    RDW_VALIDATE, RedrawWindow, ReleaseDC, RemoveFontMemResourceEx, SRCCOPY, SelectObject,
+    SetBkMode, SetTextColor, SetViewportOrgEx, TRANSPARENT, TextOutW,
 };
 use windows_sys::Win32::Storage::Xps::{PW_CLIENTONLY, PrintWindow};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -192,6 +192,23 @@ impl Canvas {
             DeleteObject(bitmap);
             DeleteDC(memory);
         }
+    }
+}
+
+/// Draws over the outermost line of a window, which Windows makes bright.
+pub fn draw_edge(window: Window, color: COLORREF) {
+    let rect = window.rect();
+    let size = RECT {
+        left: 0,
+        top: 0,
+        right: rect.right - rect.left,
+        bottom: rect.bottom - rect.top,
+    };
+    // SAFETY: The canvas is released at the end.
+    unsafe {
+        let whole = GetWindowDC(window.0);
+        FrameRect(whole, &size, Object::brush(color).as_brush());
+        ReleaseDC(window.0, whole);
     }
 }
 

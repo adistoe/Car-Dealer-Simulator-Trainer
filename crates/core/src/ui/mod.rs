@@ -24,6 +24,7 @@ mod table;
 mod table_info;
 pub(crate) mod theme;
 mod trading;
+mod vehicle_menu;
 pub(crate) mod window;
 
 use std::cell::{Cell, RefCell};
@@ -55,6 +56,7 @@ use table::VehicleTable;
 use table_info::Space;
 use theme::Theme;
 use trading::Trading;
+use vehicle_menu::MenuRow;
 
 const TITLE: &str = "Car Dealer Simulator Trainer";
 const NOT_RESPONDING: &str =
@@ -140,6 +142,8 @@ pub struct Ui {
     /// Vehicles the running job still has to do. It holds them even while the game uses them.
     pub held: State<BTreeSet<String>>,
     /// Ticks that come back after the job
+    /// The entries of the open right-click menu
+    pub menu_rows: State<Vec<MenuRow>>,
     pub returning_ticks: State<BTreeSet<String>>,
     /// What the last job has done with each vehicle, shown in the table
     pub results: State<BTreeMap<String, String>>,

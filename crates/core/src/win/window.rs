@@ -8,19 +8,39 @@ use windows_sys::Win32::Graphics::Gdi::{HFONT, InvalidateRect, RDW_ALLCHILDREN, 
 use windows_sys::Win32::Graphics::Gdi::{
     RDW_INVALIDATE, RDW_UPDATENOW, REDRAW_WINDOW_FLAGS, RedrawWindow,
 };
+use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Controls::{BST_CHECKED, BST_UNCHECKED, EM_SETCUEBANNER};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     EnableWindow, GetFocus, IsWindowEnabled, SetFocus,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    BM_GETCHECK, BM_SETCHECK, DestroyWindow, GetClientRect, GetCursorPos, GetDlgCtrlID,
-    GetForegroundWindow, GetSystemMetrics, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
-    IDYES, IsIconic, IsZoomed, KillTimer, MB_ICONQUESTION, MB_YESNO, MESSAGEBOX_RESULT,
-    MESSAGEBOX_STYLE, MessageBoxW, MoveWindow, PostMessageW, SHOW_WINDOW_CMD, SM_CXVIRTUALSCREEN,
-    SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SW_ERASE, SW_HIDE, SW_INVALIDATE,
-    SW_SCROLLCHILDREN, SW_SHOW, ScrollWindowEx, SendMessageW, SetForegroundWindow, SetTimer,
-    SetWindowTextW, ShowWindow, WM_SETFONT, WM_SETREDRAW,
+    BM_GETCHECK, BM_SETCHECK, DestroyWindow, FindWindowExW, GetClientRect, GetCursorPos,
+    GetDlgCtrlID, GetForegroundWindow, GetSystemMetrics, GetWindowRect, GetWindowTextLengthW,
+    GetWindowTextW, GetWindowThreadProcessId, IDYES, IsIconic, IsWindowVisible, IsZoomed,
+    KillTimer, MB_ICONQUESTION, MB_YESNO, MESSAGEBOX_RESULT, MESSAGEBOX_STYLE, MessageBoxW,
+    MoveWindow, PostMessageW, SHOW_WINDOW_CMD, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
+    SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SW_ERASE, SW_HIDE, SW_INVALIDATE, SW_SCROLLCHILDREN,
+    SW_SHOW, ScrollWindowEx, SendMessageW, SetForegroundWindow, SetTimer, SetWindowTextW,
+    ShowWindow, WM_SETFONT, WM_SETREDRAW,
 };
+
+/// The menus of Windows that this thread has open, with their submenus.
+pub fn open_menus() -> impl Iterator<Item = Window> {
+    /// The number of the window class instead of a name
+    const MENU: usize = 32768;
+    let next = |after: HWND| {
+        // SAFETY: The class is known, and a missing window ends the search.
+        let menu = unsafe { FindWindowExW(null_mut(), after, MENU as *const u16, null()) };
+        (!menu.is_null()).then_some(menu)
+    };
+    std::iter::successors(next(null_mut()), move |&menu| next(menu))
+        .filter(|&menu| {
+            // SAFETY: Has no requirements.
+            unsafe { GetWindowThreadProcessId(menu, null_mut()) == GetCurrentThreadId() }
+        })
+        .map(Window)
+        .filter(|menu| menu.is_visible())
+}
 
 /// A handle of a window or control. The functions do nothing if the window is gone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -175,6 +195,11 @@ impl Window {
         let flags = flags | RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN;
         // SAFETY: No region means the whole window.
         unsafe { RedrawWindow(self.0, null(), null_mut(), flags) };
+    }
+
+    pub fn is_visible(self) -> bool {
+        // SAFETY: Has no requirements.
+        unsafe { IsWindowVisible(self.0) != 0 }
     }
 
     /// Whether no part is outside the screens.

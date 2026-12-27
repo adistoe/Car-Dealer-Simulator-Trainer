@@ -33,6 +33,18 @@ pub struct Options {
     pub parts: PartsMode,
 }
 
+impl Options {
+    pub const NOTHING: Self = Self {
+        wash: false,
+        body: false,
+        repair: false,
+        plates: false,
+        fuel: false,
+        mileage: false,
+        parts: PartsMode::Keep,
+    };
+}
+
 impl Default for Options {
     fn default() -> Self {
         Self {

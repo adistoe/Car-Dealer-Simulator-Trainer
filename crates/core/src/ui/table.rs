@@ -12,11 +12,8 @@ use windows_sys::Win32::UI::Controls::{
     BST_CHECKED, BST_INDETERMINATE, BST_UNCHECKED, HDI_WIDTH, HDN_ITEMCHANGINGW, NMHDR, NMHEADERW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, BM_GETCHECK, BM_SETCHECK, CreatePopupMenu, DestroyMenu, MF_STRING, TPM_RETURNCMD,
-    TPM_RIGHTBUTTON, TrackPopupMenu, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_NOTIFY,
+    BM_GETCHECK, BM_SETCHECK, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_NOTIFY,
 };
-
-use trainer_common::wide::wide;
 
 use super::connection::Link;
 use super::format::{compare, number, percent};
@@ -1023,114 +1020,6 @@ impl Ui {
     pub fn refuse_tick(&self, car: &Car) {
         let text = t("This vehicle is not touched: ").to_owned() + &self.state_text(car);
         self.status(&text);
-    }
-
-    /// Right-click on a vehicle: locks or unlocks it, or all ticked ones.
-    pub fn lock_menu(&self, row: usize) {
-        #[derive(Clone, Copy)]
-        enum Choice {
-            Toggle,
-            LockTicked,
-            UnlockAll,
-            Unqueue,
-        }
-        let Some(car) = self.table.car(row) else {
-            return;
-        };
-        let ticked = self.chosen();
-        let is_locked = self.locks.with(|locks| locks.contains(&car.id));
-        let mut entries = vec![(
-            Choice::Toggle,
-            tf(
-                if is_locked { "Unlock {0}" } else { "Lock {0}" },
-                &[&car.name],
-            ),
-        )];
-        if ticked.len() > 1 && ticked.contains(&car.id) {
-            let text = tf("Lock all {0} ticked vehicles", &[&ticked.len()]);
-            entries.push((Choice::LockTicked, text));
-        }
-        if is_locked && self.locks.with(|locks| locks.ids().len() > 1) {
-            entries.push((Choice::UnlockAll, t("Unlock all vehicles").to_owned()));
-        }
-        if self.queue.with(|queue| queue.places.contains_key(&car.id))
-            && !self.held.with(|held| held.contains(&car.id))
-        {
-            entries.push((
-                Choice::Unqueue,
-                tf("Remove {0} from the sale queue", &[&car.name]),
-            ));
-        }
-        let texts: Vec<&str> = entries.iter().map(|(_, text)| text.as_str()).collect();
-        let Some((choice, _)) = self.show_menu(&texts).and_then(|index| entries.get(index)) else {
-            return;
-        };
-        let text = match choice {
-            Choice::Unqueue => {
-                self.unqueue(&car.id);
-                self.fill(&self.ticked());
-                self.status(&tf("{0} is no longer in the sale queue.", &[&car.name]));
-                return;
-            }
-            Choice::Toggle if is_locked => {
-                self.lock(&car.id, false);
-                tf("{0} is unlocked.", &[&car.name])
-            }
-            Choice::Toggle => {
-                self.lock(&car.id, true);
-                tf(
-                    "{0} is locked. Nothing changes it until you unlock it.",
-                    &[&car.name],
-                )
-            }
-            Choice::LockTicked => {
-                ticked.iter().for_each(|id| self.lock(id, true));
-                tf(
-                    "{0} vehicles are locked. Nothing changes them until you unlock them.",
-                    &[&ticked.len()],
-                )
-            }
-            Choice::UnlockAll => {
-                // Only those of this save
-                for car in &self.table.snapshot.get().cars {
-                    if self.locks.with(|locks| locks.contains(&car.id)) {
-                        self.lock(&car.id, false);
-                    }
-                }
-                t("All vehicles are unlocked.").to_owned()
-            }
-        };
-        // The selection would hide the color.
-        self.controls.list.table.select_none();
-        self.refresh(true);
-        self.status(&text);
-    }
-
-    fn lock(&self, id: &str, on: bool) {
-        self.locks.update(|locks| locks.set(&self.settings, id, on));
-        if on {
-            self.unqueue(id);
-            self.drop_from_jobs(id);
-        }
-    }
-
-    /// Shows a menu at the mouse position and returns the number of the chosen entry.
-    fn show_menu(&self, entries: &[&str]) -> Option<usize> {
-        let at = cursor();
-        self.main.bring_to_front();
-        // SAFETY: The menu is valid until it is destroyed; the texts are zero-terminated and
-        // copied.
-        let chosen = unsafe {
-            let menu = CreatePopupMenu();
-            for (index, entry) in entries.iter().enumerate() {
-                AppendMenuW(menu, MF_STRING, index + 1, wide(entry).as_ptr());
-            }
-            let flags = TPM_RETURNCMD | TPM_RIGHTBUTTON;
-            let chosen = TrackPopupMenu(menu, flags, at.x, at.y, 0, self.main.0, std::ptr::null());
-            DestroyMenu(menu);
-            chosen
-        };
-        usize::try_from(chosen).ok()?.checked_sub(1)
     }
 
     pub fn save_columns(&self) {

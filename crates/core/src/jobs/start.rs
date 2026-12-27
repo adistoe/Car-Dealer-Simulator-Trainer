@@ -16,6 +16,8 @@ use crate::log;
 use crate::ui::layout::Scope;
 use crate::ui::{Ui, timer};
 
+const NO_ADS: &str = "None of the chosen vehicles is for sale.";
+
 /// The vehicle is for sale or waits for a space.
 pub fn has_ad(car: &Car) -> bool {
     matches!(car.lock, Lock::ForSale | Lock::Waiting)
@@ -75,7 +77,6 @@ impl Ui {
     /// The vehicles chosen under "Apply to". `ads` chooses only those with an ad. Asks first if it
     /// is for all vehicles; a running job goes on meanwhile.
     fn collect(&self, ads: bool, question: impl Fn(usize) -> String) -> Option<Vec<String>> {
-        const NO_ADS: &str = "None of the chosen vehicles is for sale.";
         let chosen = self.chosen();
         if !self.refresh(true) {
             return None;
@@ -245,17 +246,50 @@ impl Ui {
         }
     }
 
-    /// Starts the job, or lines it up behind the others.
+    /// Starts a job for those of the vehicles that it can change. Ticks and highlights stay, so
+    /// that the next one can follow.
+    pub fn start_for(&self, ids: &[String], task: Task) {
+        if !self.refresh(true) {
+            return;
+        }
+        let ads = matches!(&task, Task::Sale(sale) if sale.mode != SaleMode::New);
+        let snapshot = self.table.snapshot.get();
+        let cars = snapshot.cars.iter().filter(|car| {
+            ids.contains(&car.id)
+                && if ads {
+                    has_ad(car)
+                } else {
+                    self.is_editable(car)
+                }
+        });
+        let ids: Vec<String> = cars.map(|car| car.id.clone()).collect();
+        if ids.is_empty() {
+            self.status(t(if ads {
+                NO_ADS
+            } else {
+                "No editable vehicle found."
+            }));
+            return;
+        }
+        self.line_up(ids, task);
+    }
+
+    /// Like `line_up`, and the vehicles lose their ticks.
     fn submit(&self, ids: Vec<String>, task: Task) {
+        if !matches!(task, Task::Spawn { .. }) {
+            self.untick(&ids);
+        }
+        self.line_up(ids, task);
+    }
+
+    /// Starts the job, or lines it up behind the others.
+    fn line_up(&self, ids: Vec<String>, task: Task) {
         self.last_job.set(self.last_job.get() + 1);
         let job = Job {
             number: self.last_job.get(),
             ids,
             task,
         };
-        if !matches!(job.task, Task::Spawn { .. }) {
-            self.untick(&job.ids);
-        }
         if !self.is_busy() && self.lineup.with(|jobs| jobs.is_empty()) {
             self.run_job(job, false);
             return;
@@ -289,16 +323,8 @@ impl Ui {
             mileage: edit.mileage.is_checked(),
             parts: PartsMode::ALL[edit.parts.selected().unwrap_or(0)],
         };
-        let nothing = Options {
-            wash: false,
-            body: false,
-            repair: false,
-            plates: false,
-            fuel: false,
-            ..Options::default()
-        };
         let photos = edit.photos.is_checked();
-        let repairs = options != nothing;
+        let repairs = options != Options::NOTHING;
         if !photos && !repairs {
             self.status(t("Choose at least one thing to do."));
             return;
@@ -369,22 +395,21 @@ impl Ui {
         }
     }
 
-    pub fn start_sale(&self, mode: SaleMode) {
+    /// The sale with the price and options from the window. Says what is missing.
+    pub fn sale_task(&self, mode: SaleMode) -> Option<SaleTask> {
         let ads = &self.controls.ads;
-        let Some(range) = ads.range.selected().map(|index| PriceRange::ALL[index]) else {
-            return;
-        };
+        let range = PriceRange::ALL[ads.range.selected()?];
         let own = self.controls.sale.price.text().parse().unwrap_or(0.0);
         if mode != SaleMode::Remove && range == PriceRange::Own && own < 1.0 {
             self.status(t("Enter a price first"));
             self.controls.sale.price.focus();
-            return;
+            return None;
         }
         if mode == SaleMode::New && range == PriceRange::Keep {
             self.status(t("A new ad needs a price"));
-            return;
+            return None;
         }
-        let task = SaleTask {
+        Some(SaleTask {
             mode,
             options: SaleOptions {
                 range,
@@ -397,6 +422,12 @@ impl Ui {
             park: ads.park.is_checked(),
             photos: ads.photos.is_checked(),
             automatic: false,
+        })
+    }
+
+    pub fn start_sale(&self, mode: SaleMode) {
+        let Some(task) = self.sale_task(mode) else {
+            return;
         };
         let ids = self.collect(mode != SaleMode::New, |number| {
             let question = match mode {

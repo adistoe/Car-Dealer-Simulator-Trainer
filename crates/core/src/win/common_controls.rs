@@ -22,6 +22,7 @@ use windows_sys::Win32::Graphics::Dwm::{
 use windows_sys::Win32::System::ApplicationInstallationAndServicing::{
     ACTCTXW, ActivateActCtx, CreateActCtxW, DeactivateActCtx, ReleaseActCtx,
 };
+use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows_sys::Win32::UI::Controls::{
     HIMAGELIST, ICC_LISTVIEW_CLASSES, ICC_PROGRESS_CLASS, ICC_STANDARD_CLASSES, ILC_COLOR,
     INITCOMMONCONTROLSEX, LVM_SETIMAGELIST, LVSIL_SMALL, SetWindowTheme,
@@ -241,6 +242,37 @@ pub fn use_dark_title_bar(window: Window) {
             size_of::<BOOL>() as u32,
         )
     };
+}
+
+/// Gives the menus of this process a dark frame until it is dropped. The function has no name, only a
+/// number; without it, the frame stays bright.
+pub struct DarkMenus {
+    set_mode: SetAppMode,
+    before: i32,
+}
+
+type SetAppMode = unsafe extern "system" fn(i32) -> i32;
+
+impl DarkMenus {
+    pub fn activate() -> Option<Self> {
+        const SET_PREFERRED_APP_MODE: usize = 135;
+        const FORCE_DARK: i32 = 2;
+        // SAFETY: The window uses this DLL, so it stays loaded, and the type is the known one.
+        unsafe {
+            let module = GetModuleHandleW(w!("uxtheme.dll"));
+            let function = GetProcAddress(module, SET_PREFERRED_APP_MODE as *const u8)?;
+            let set_mode = transmute::<unsafe extern "system" fn() -> isize, SetAppMode>(function);
+            let before = set_mode(FORCE_DARK);
+            Some(Self { set_mode, before })
+        }
+    }
+}
+
+impl Drop for DarkMenus {
+    fn drop(&mut self) {
+        // SAFETY: Comes from `activate`.
+        unsafe { (self.set_mode)(self.before) };
+    }
 }
 
 /// Sets the height of the rows of a table, with an empty image that it deletes itself.

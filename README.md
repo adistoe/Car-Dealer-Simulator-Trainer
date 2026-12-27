@@ -116,6 +116,10 @@ runs, but malware uses the same technique. The files are also not signed and har
 - **Tick:** Ctrl+click ticks and highlights a row or undoes both, Shift+click does the same for all rows
   between the last click and this one. If they are all ticked already, Shift+click unticks them. The check
   box in the header ticks every vehicle found that can be edited, without the tow vehicles.
+- **Right-click** the highlighted vehicles to run a single action on them: teleport, change the color,
+  install parts, one of the repairs, take photos, or put them up for sale with the price and options from
+  the window. Vehicles that cannot be edited are left out. Ticks and highlights stay, so you can choose
+  the next action right away.
 - **Tick unrepaired:** ticks all vehicles in the list whose condition is below the percentage next to
   it; 100 means everything that is not perfect.
 - **While a job is running** everything stays usable, see [Activity and sale queue](#activity-and-sale-queue).

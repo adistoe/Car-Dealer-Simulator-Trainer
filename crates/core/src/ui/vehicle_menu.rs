@@ -1,0 +1,469 @@
+//! The right-click menu of the vehicle table: actions for the highlighted vehicles, and locks.
+
+use std::ptr::null;
+
+use windows_sys::Win32::Foundation::{COLORREF, RECT};
+use windows_sys::Win32::Graphics::Gdi::{
+    DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, ExcludeClipRect,
+};
+use windows_sys::Win32::UI::Controls::{DRAWITEMSTRUCT, MEASUREITEMSTRUCT, ODS_SELECTED};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    AppendMenuW, CreatePopupMenu, DestroyMenu, HMENU, MENUINFO, MF_GRAYED, MF_OWNERDRAW, MF_POPUP,
+    MF_SEPARATOR, MIM_APPLYTOSUBMENUS, MIM_BACKGROUND, SetMenuInfo, TPM_NOANIMATION, TPM_RETURNCMD,
+    TPM_RIGHTBUTTON, TrackPopupMenu,
+};
+
+use super::window::WM_SHAPE_MENUS;
+use super::{Ui, theme};
+use crate::game::types::{Car, Options, PartsMode, Place};
+use crate::game::vehicles::{COLOR_CHOICES, COLORS};
+use crate::jobs::start::has_ad;
+use crate::jobs::{SaleMode, Task};
+use crate::lang::{t, tf};
+use crate::win::common_controls::{DarkMenus, round_corners};
+use crate::win::gdi::{Canvas, Object, WindowCanvas, draw_edge, rgb, shrink};
+use crate::win::window::{cursor, open_menus};
+
+const ROW: i32 = 24;
+const LINE: i32 = 9;
+const EDGE: i32 = 4;
+const MARGIN: i32 = 14;
+/// Room for the arrow of a submenu
+const ARROW: i32 = 16;
+/// The square of a color with the space after it
+const SAMPLE: i32 = 22;
+
+#[derive(Clone, Copy)]
+enum Choice {
+    Teleport(Place),
+    /// An index of `COLORS`
+    Paint(usize),
+    Repair(Options),
+    Photos,
+    Sale(SaleMode),
+    Toggle,
+    LockTicked,
+    UnlockAll,
+    Unqueue,
+}
+
+enum Entry {
+    /// `None` is gray
+    Item(String, Option<Choice>),
+    Title(String),
+    Color(usize, bool),
+    Menu(String, Vec<Entry>),
+    Line,
+}
+
+impl Entry {
+    fn new(text: &str, choice: Choice, is_usable: bool) -> Self {
+        Self::Item(text.to_owned(), is_usable.then_some(choice))
+    }
+}
+
+/// The repairs that the menu can do one by one.
+fn repairs() -> [(&'static str, Options); 6] {
+    let nothing = Options::NOTHING;
+    [
+        (
+            "Fill the tank",
+            Options {
+                fuel: true,
+                ..nothing
+            },
+        ),
+        (
+            "Repair (parts, exhaust, fluids, tires)",
+            Options {
+                repair: true,
+                ..nothing
+            },
+        ),
+        (
+            "Bodywork and rust",
+            Options {
+                body: true,
+                ..nothing
+            },
+        ),
+        (
+            "Wash and polish",
+            Options {
+                wash: true,
+                ..nothing
+            },
+        ),
+        (
+            "Replace license plates",
+            Options {
+                plates: true,
+                ..nothing
+            },
+        ),
+        (
+            "Set mileage to 0",
+            Options {
+                mileage: true,
+                ..nothing
+            },
+        ),
+    ]
+}
+
+/// The game's values are linear, those of the screen are not.
+fn screen_color(color: [f32; 3]) -> COLORREF {
+    let [r, g, b] = color.map(|part| (part.powf(1.0 / 2.2) * 255.0).round() as u8);
+    rgb(r, g, b)
+}
+
+/// How an entry of the open menu is drawn.
+#[derive(Clone)]
+pub struct MenuRow {
+    text: String,
+    /// The square before the name of a color
+    sample: Option<COLORREF>,
+    kind: RowKind,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RowKind {
+    /// Empty space at the top and the bottom
+    Edge,
+    Title,
+    Item,
+    Off,
+    Menu,
+    Line,
+}
+
+/// Builds a menu. The number of an entry is its place in `choices`, counted from 1, and its data
+/// is the place in `rows`.
+fn build(entries: &[Entry], choices: &mut Vec<Choice>, rows: &mut Vec<MenuRow>) -> HMENU {
+    // SAFETY: The menus are new, and the data are only numbers.
+    unsafe {
+        let menu = CreatePopupMenu();
+        let add = |text: &str, kind, flags, id, sample, rows: &mut Vec<MenuRow>| {
+            AppendMenuW(menu, MF_OWNERDRAW | flags, id, rows.len() as *const u16);
+            let text = text.to_owned();
+            rows.push(MenuRow { text, sample, kind });
+        };
+        add("", RowKind::Edge, MF_SEPARATOR, 0, None, rows);
+        for entry in entries {
+            let mut sample = None;
+            let (text, kind, flags, id) = match entry {
+                Entry::Item(text, Some(choice)) => {
+                    choices.push(*choice);
+                    (text.as_str(), RowKind::Item, 0, choices.len())
+                }
+                &Entry::Color(color, is_usable) => {
+                    sample = Some(screen_color(COLORS[color].rgb));
+                    let text = t(COLORS[color].name);
+                    if is_usable {
+                        choices.push(Choice::Paint(color));
+                        (text, RowKind::Item, 0, choices.len())
+                    } else {
+                        (text, RowKind::Off, MF_GRAYED, 0)
+                    }
+                }
+                Entry::Title(text) => (text.as_str(), RowKind::Title, MF_GRAYED, 0),
+                Entry::Item(text, None) => (text.as_str(), RowKind::Off, MF_GRAYED, 0),
+                Entry::Menu(text, entries) => {
+                    let inner = build(entries, choices, rows);
+                    (text.as_str(), RowKind::Menu, MF_POPUP, inner as usize)
+                }
+                Entry::Line => ("", RowKind::Line, MF_SEPARATOR, 0),
+            };
+            add(text, kind, flags, id, sample, rows);
+        }
+        add("", RowKind::Edge, MF_SEPARATOR, 0, None, rows);
+        menu
+    }
+}
+
+impl Ui {
+    /// Right-click on a vehicle: does something with all highlighted ones, or locks and unlocks.
+    pub fn vehicle_menu(&self, row: usize) {
+        let Some(car) = self.table.car(row) else {
+            return;
+        };
+        let rows = self.controls.list.table.selected_rows();
+        let mut cars: Vec<Car> = rows
+            .into_iter()
+            .filter_map(|row| self.table.car(row))
+            .collect();
+        if !cars.iter().any(|other| other.id == car.id) {
+            cars = vec![car.clone()];
+        }
+        let mut entries = self.action_entries(&cars);
+        entries.push(Entry::Line);
+        entries.extend(self.lock_entries(&car));
+        let Some(choice) = self.show_menu(&entries) else {
+            return;
+        };
+        let ids: Vec<String> = cars.into_iter().map(|car| car.id).collect();
+        let task = match choice {
+            Choice::Teleport(place) => Some(Task::Teleport(place)),
+            Choice::Paint(color) => Some(Task::Paint(color)),
+            Choice::Repair(options) => Some(Task::Repair {
+                options: Some(options),
+                photos: false,
+            }),
+            Choice::Photos => Some(Task::Repair {
+                options: None,
+                photos: true,
+            }),
+            Choice::Sale(mode) => self.sale_task(mode).map(Task::Sale),
+            Choice::Toggle | Choice::LockTicked | Choice::UnlockAll | Choice::Unqueue => {
+                self.change_lock(&car, choice);
+                return;
+            }
+        };
+        if let Some(task) = task {
+            self.start_for(&ids, task);
+        }
+    }
+
+    fn action_entries(&self, cars: &[Car]) -> Vec<Entry> {
+        let editable = cars.iter().filter(|car| self.is_editable(car)).count();
+        let is_editable = editable > 0;
+        let is_for_sale = cars.iter().any(has_ad);
+        let title = match cars {
+            [car] => car.name.clone(),
+            _ => tf("{0} vehicles", &[&cars.len()]),
+        };
+        let places = self.places.teleport.entries().into_iter();
+        let places = places.map(|(place, name)| {
+            let fits = place != Place::POSITION || editable == 1;
+            Entry::new(&name, Choice::Teleport(place), is_editable && fits)
+        });
+        let colors = (0..COLOR_CHOICES).map(|color| Entry::Color(color, is_editable));
+        let has_dlc = self.table.snapshot.with(|snapshot| snapshot.dlc);
+        let parts = [
+            ("Stock parts", PartsMode::Stock),
+            ("Sport parts", PartsMode::Sport),
+            ("Race parts", PartsMode::Race),
+        ]
+        .map(|(text, parts)| {
+            let options = Options {
+                parts,
+                ..Options::NOTHING
+            };
+            let is_usable = is_editable && (has_dlc || !parts.needs_dlc());
+            Entry::new(t(text), Choice::Repair(options), is_usable)
+        });
+        let mut entries = vec![
+            Entry::Title(title),
+            Entry::Line,
+            Entry::Menu(t("Teleport to").to_owned(), places.collect()),
+            Entry::Menu(t("Change color").to_owned(), colors.collect()),
+            Entry::Menu(t("Install parts").to_owned(), parts.into()),
+            Entry::Line,
+        ];
+        entries.extend(
+            repairs()
+                .map(|(text, options)| Entry::new(t(text), Choice::Repair(options), is_editable)),
+        );
+        entries.push(Entry::new(t("Take photos"), Choice::Photos, is_editable));
+        entries.push(Entry::Line);
+        entries.extend(
+            [
+                ("Put up for sale", SaleMode::New, is_editable),
+                ("Change ad", SaleMode::Edit, is_for_sale),
+                ("Take off sale", SaleMode::Remove, is_for_sale),
+            ]
+            .map(|(text, mode, is_usable)| Entry::new(t(text), Choice::Sale(mode), is_usable)),
+        );
+        entries
+    }
+
+    fn lock_entries(&self, car: &Car) -> Vec<Entry> {
+        let ticked = self.chosen();
+        let is_locked = self.locks.with(|locks| locks.contains(&car.id));
+        let text = if is_locked { "Unlock {0}" } else { "Lock {0}" };
+        let mut entries = vec![Entry::new(&tf(text, &[&car.name]), Choice::Toggle, true)];
+        if ticked.len() > 1 && ticked.contains(&car.id) {
+            let text = tf("Lock all {0} ticked vehicles", &[&ticked.len()]);
+            entries.push(Entry::new(&text, Choice::LockTicked, true));
+        }
+        if is_locked && self.locks.with(|locks| locks.ids().len() > 1) {
+            let text = t("Unlock all vehicles");
+            entries.push(Entry::new(text, Choice::UnlockAll, true));
+        }
+        if self.queue.with(|queue| queue.places.contains_key(&car.id))
+            && !self.held.with(|held| held.contains(&car.id))
+        {
+            let text = tf("Remove {0} from the sale queue", &[&car.name]);
+            entries.push(Entry::new(&text, Choice::Unqueue, true));
+        }
+        entries
+    }
+
+    fn change_lock(&self, car: &Car, choice: Choice) {
+        let is_locked = self.locks.with(|locks| locks.contains(&car.id));
+        let text = match choice {
+            Choice::Unqueue => {
+                self.unqueue(&car.id);
+                self.fill(&self.ticked());
+                self.status(&tf("{0} is no longer in the sale queue.", &[&car.name]));
+                return;
+            }
+            Choice::Toggle if is_locked => {
+                self.lock(&car.id, false);
+                tf("{0} is unlocked.", &[&car.name])
+            }
+            Choice::Toggle => {
+                self.lock(&car.id, true);
+                tf(
+                    "{0} is locked. Nothing changes it until you unlock it.",
+                    &[&car.name],
+                )
+            }
+            Choice::LockTicked => {
+                let ticked = self.chosen();
+                ticked.iter().for_each(|id| self.lock(id, true));
+                tf(
+                    "{0} vehicles are locked. Nothing changes them until you unlock them.",
+                    &[&ticked.len()],
+                )
+            }
+            Choice::UnlockAll => {
+                // Only those of this save
+                for car in &self.table.snapshot.get().cars {
+                    if self.locks.with(|locks| locks.contains(&car.id)) {
+                        self.lock(&car.id, false);
+                    }
+                }
+                t("All vehicles are unlocked.").to_owned()
+            }
+            _ => return,
+        };
+        // The selection would hide the color.
+        self.controls.list.table.select_none();
+        self.refresh(true);
+        self.status(&text);
+    }
+
+    fn lock(&self, id: &str, on: bool) {
+        self.locks.update(|locks| locks.set(&self.settings, id, on));
+        if on {
+            self.unqueue(id);
+            self.drop_from_jobs(id);
+        }
+    }
+
+    /// Shows a menu at the mouse position and returns the choice.
+    fn show_menu(&self, entries: &[Entry]) -> Option<Choice> {
+        let at = cursor();
+        self.main.bring_to_front();
+        let (mut choices, mut rows) = (Vec::new(), Vec::new());
+        let menu = build(entries, &mut choices, &mut rows);
+        self.menu_rows.set(rows);
+        let _frame = DarkMenus::activate();
+        let look = MENUINFO {
+            cbSize: size_of::<MENUINFO>() as u32,
+            fMask: MIM_BACKGROUND | MIM_APPLYTOSUBMENUS,
+            hbrBack: self.theme.card.as_brush(),
+            ..Default::default()
+        };
+        // SAFETY: The menu is valid until it is destroyed together with the menus in it, and the
+        // brush lives longer.
+        let chosen = unsafe {
+            SetMenuInfo(menu, &look);
+            let flags = TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NOANIMATION;
+            let chosen = TrackPopupMenu(menu, flags, at.x, at.y, 0, self.main.0, null());
+            DestroyMenu(menu);
+            chosen
+        };
+        let index = usize::try_from(chosen).ok()?.checked_sub(1)?;
+        choices.get(index).copied()
+    }
+
+    /// Gives the open menus the frame of the other windows.
+    pub fn shape_menus(&self) {
+        for menu in open_menus() {
+            round_corners(menu);
+            draw_edge(menu, theme::CARD);
+        }
+    }
+
+    fn row_font(&self, kind: RowKind) -> &Object {
+        if kind == RowKind::Title {
+            &self.theme.bold
+        } else {
+            &self.theme.font
+        }
+    }
+
+    pub fn measure_menu_row(&self, item: &mut MEASUREITEMSTRUCT) {
+        let Some(row) = self.menu_rows.with(|rows| rows.get(item.itemData).cloned()) else {
+            return;
+        };
+        let screen = WindowCanvas::new(self.main);
+        let _font = screen.canvas.select(self.row_font(row.kind));
+        let room = 2 * MARGIN + ARROW + row.sample.map_or(0, |_| SAMPLE);
+        let width = screen.canvas.text_size(&row.text).cx + self.s(room);
+        let height = match row.kind {
+            RowKind::Edge => EDGE,
+            RowKind::Line => LINE,
+            _ => ROW,
+        };
+        (item.itemWidth, item.itemHeight) = (width as u32, self.s(height) as u32);
+    }
+
+    pub fn draw_menu_row(&self, item: &DRAWITEMSTRUCT) {
+        let Some(row) = self.menu_rows.with(|rows| rows.get(item.itemData).cloned()) else {
+            return;
+        };
+        let canvas = Canvas(item.hDC);
+        let rect = item.rcItem;
+        let middle = i32::midpoint(rect.top, rect.bottom);
+        canvas.fill(rect, &self.theme.card);
+        if row.kind == RowKind::Edge {
+            // Later, because the menu still draws its frame.
+            self.main.post(WM_SHAPE_MENUS, 0);
+            return;
+        }
+        if row.kind == RowKind::Line {
+            let line = RECT {
+                top: middle,
+                bottom: middle + 1,
+                ..shrink(rect, self.s(MARGIN), 0)
+            };
+            canvas.fill_color(line, theme::BUTTON);
+            return;
+        }
+        let is_usable = matches!(row.kind, RowKind::Item | RowKind::Menu);
+        if item.itemState & ODS_SELECTED != 0 && is_usable {
+            let mark = shrink(rect, self.s(4), self.s(1));
+            canvas.smooth_box(mark, self.s(4), theme::BUTTON, None);
+        }
+        let mut area = shrink(rect, self.s(MARGIN), 0);
+        if let Some(color) = row.sample {
+            let half = self.s(6);
+            let square = RECT {
+                left: area.left,
+                top: middle - half,
+                right: area.left + 2 * half,
+                bottom: middle + half,
+            };
+            canvas.smooth_box(square, self.s(3), color, Some((theme::BORDER, 1)));
+            area.left += self.s(SAMPLE);
+        }
+        let _font = canvas.select(self.row_font(row.kind));
+        canvas.set_transparent();
+        canvas.set_text_color(match row.kind {
+            RowKind::Off => theme::TEXT_OFF,
+            RowKind::Title => theme::MUTED,
+            _ => theme::TEXT,
+        });
+        let format = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
+        canvas.text_in(area, &row.text, format);
+        if row.kind == RowKind::Menu {
+            self.draw_chevron(canvas, (rect.right - self.s(MARGIN), middle), false);
+            // Windows would draw its own black arrow over it.
+            // SAFETY: Only changes what else is drawn for this row.
+            unsafe { ExcludeClipRect(item.hDC, rect.left, rect.top, rect.right, rect.bottom) };
+        }
+    }
+}

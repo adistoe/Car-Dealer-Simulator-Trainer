@@ -26,16 +26,18 @@ use windows_sys::Win32::System::SystemInformation::GetTickCount;
 use windows_sys::Win32::System::Threading::{
     EVENT_MODIFY_STATE, OpenEventW, SetEvent, WaitForSingleObject,
 };
-use windows_sys::Win32::UI::Controls::{DRAWITEMSTRUCT, EM_SETSEL, ODT_COMBOBOX};
+use windows_sys::Win32::UI::Controls::{
+    DRAWITEMSTRUCT, EM_SETSEL, MEASUREITEMSTRUCT, ODT_COMBOBOX, ODT_MENU,
+};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetForegroundWindow, GetMessageW, HWND_TOP,
     IDC_ARROW, IsDialogMessageW, LoadCursorW, MINMAXINFO, MSG, PostMessageW, PostQuitMessage,
     RegisterClassW, SW_SHOW, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE,
     SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowPos, TranslateMessage, UnregisterClassW, WM_APP, WM_CLOSE,
-    WM_COMMAND, WM_DESTROY, WM_DRAWITEM, WM_EXITSIZEMOVE, WM_GETMINMAXINFO, WM_KEYDOWN, WM_NOTIFY,
-    WM_SIZE, WM_TIMER, WNDCLASSW, WNDPROC, WS_CHILD, WS_CLIPCHILDREN, WS_EX_CONTROLPARENT,
-    WS_OVERLAPPEDWINDOW, WS_VISIBLE, WS_VSCROLL,
+    WM_COMMAND, WM_DESTROY, WM_DRAWITEM, WM_EXITSIZEMOVE, WM_GETMINMAXINFO, WM_KEYDOWN,
+    WM_MEASUREITEM, WM_NOTIFY, WM_SIZE, WM_TIMER, WNDCLASSW, WNDPROC, WS_CHILD, WS_CLIPCHILDREN,
+    WS_EX_CONTROLPARENT, WS_OVERLAPPEDWINDOW, WS_VISIBLE, WS_VSCROLL,
 };
 use windows_sys::core::{PCWSTR, w};
 
@@ -69,6 +71,8 @@ use crate::win::smooth::GdiPlus;
 
 /// Closes the window, because the mod is unloaded.
 const WM_TRAINER_STOP: u32 = WM_APP + 0x3B0;
+/// The right-click menu or one of its submenus was drawn.
+pub const WM_SHAPE_MENUS: u32 = WM_APP + 0x3B1;
 
 const MAIN_CLASS: PCWSTR = w!("CDSTrainerWnd");
 const PANEL_CLASS: PCWSTR = w!("CDSTrainerPanel");
@@ -355,6 +359,7 @@ impl Ui {
             lineup: State::default(),
             last_job: Cell::new(0),
             held: State::default(),
+            menu_rows: State::default(),
             returning_ticks: State::default(),
             results: State::default(),
             painted: State::default(),
@@ -604,7 +609,22 @@ impl Ui {
             WM_GETMINMAXINFO => self.limit_size(unsafe { &mut *(lparam as *mut MINMAXINFO) }),
             WM_DRAWITEM => {
                 // SAFETY: Windows sends this structure with the message.
-                self.draw_item(unsafe { &*(lparam as *const DRAWITEMSTRUCT) });
+                let item = unsafe { &*(lparam as *const DRAWITEMSTRUCT) };
+                if item.CtlType == ODT_MENU {
+                    self.draw_menu_row(item);
+                } else {
+                    self.draw_item(item);
+                }
+                return Some(1);
+            }
+            WM_SHAPE_MENUS => self.shape_menus(),
+            WM_MEASUREITEM => {
+                // SAFETY: Windows sends this structure with the message.
+                let item = unsafe { &mut *(lparam as *mut MEASUREITEMSTRUCT) };
+                if item.CtlType != ODT_MENU {
+                    return None;
+                }
+                self.measure_menu_row(item);
                 return Some(1);
             }
             WM_TIMER => self.on_timer(wparam),
