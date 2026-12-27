@@ -9,12 +9,19 @@ use windows_sys::Win32::UI::Controls::{
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_DELETE, VK_SHIFT};
 
 use super::activity::ActKind;
+use super::layout::Scope;
 use super::{Ui, theme};
 use crate::game::types::Lock;
 use crate::win::Window;
 
 /// The state image of a ticked check box
 const TICKED: u32 = 2;
+
+/// Whether a check box gets ticked.
+fn is_tick(change: &NMLISTVIEW) -> bool {
+    let tick = |state: u32| (state & LVIS_STATEIMAGEMASK) >> 12 == TICKED;
+    change.uChanged & LVIF_STATE != 0 && tick(change.uNewState) && !tick(change.uOldState)
+}
 
 /// A notification with the data that belongs to its code.
 enum Notice<'a> {
@@ -138,6 +145,9 @@ impl Ui {
                     if (change.uNewState ^ change.uOldState) & LVIS_SELECTED != 0 {
                         self.keep_highlights();
                     }
+                    if is_tick(change) {
+                        self.set_scope(Scope::Ticked);
+                    }
                     self.show_ticks();
                 }
                 None
@@ -160,9 +170,7 @@ impl Ui {
 
     /// Locked vehicles cannot be ticked.
     fn refuses_tick(&self, change: &NMLISTVIEW) -> bool {
-        let is_tick = change.uChanged & LVIF_STATE != 0
-            && (change.uNewState & LVIS_STATEIMAGEMASK) >> 12 == TICKED;
-        if self.table.filling.get() || !is_tick {
+        if self.table.filling.get() || !is_tick(change) {
             return false;
         }
         let car = usize::try_from(change.iItem)

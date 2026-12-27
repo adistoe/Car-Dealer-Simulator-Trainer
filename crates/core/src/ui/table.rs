@@ -17,6 +17,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use super::connection::Link;
 use super::format::{compare, number, percent};
+use super::layout::Scope;
 use super::rows::LABEL_SPACE;
 use super::state::State;
 use super::theme::Theme;
@@ -906,6 +907,7 @@ impl Ui {
             if keep.len() == hidden.len() {
                 keep = self.with_hidden(has_ad);
             }
+            self.set_scope(Scope::Ticked);
         }
         self.fill(&keep);
         if !self.is_busy() {
@@ -940,6 +942,7 @@ impl Ui {
         let least = f64::from(limit) / 100.0 - 1e-9;
         let keep =
             self.with_hidden(|car| car.lock == Lock::Free && !car.service && car.condition < least);
+        self.set_scope(Scope::Ticked);
         self.fill(&keep);
         if !self.is_busy() {
             let number = keep.len() - self.table.hidden_ticks.with(BTreeSet::len).min(keep.len());
@@ -996,6 +999,9 @@ impl Ui {
         rows.iter().for_each(|&row| table.tick(row, on));
         self.table.filling.set(false);
         self.show_ticks();
+        if on {
+            self.set_scope(Scope::Ticked);
+        }
         if !is_range {
             self.table.anchor.replace(Anchor { id: car.id, on });
         }

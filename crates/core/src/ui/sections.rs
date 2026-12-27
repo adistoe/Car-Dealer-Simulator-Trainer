@@ -152,6 +152,19 @@ impl Ui {
         parts.join(" · ")
     }
 
+    /// Chooses which vehicles the buttons use.
+    pub fn set_scope(&self, scope: Scope) {
+        if self.layout.scope.replace(scope) == scope {
+            return;
+        }
+        let index = Scope::ALL.iter().position(|&other| other == scope);
+        self.settings.set("Scope", index.unwrap_or(0));
+        for button in self.controls.edit.scope {
+            button.invalidate();
+        }
+        self.redraw_heads();
+    }
+
     pub fn scope_text(&self, scope: Scope) -> String {
         match scope {
             Scope::Ticked => tf("Ticked ({0})", &[&self.chosen().len()]),

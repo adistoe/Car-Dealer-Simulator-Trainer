@@ -68,8 +68,7 @@ impl Ui {
         if let Some(index) = index_in(id, id::SECTION, Section::COUNT) {
             self.toggle_section(Section::ALL[index]);
         } else if let Some(index) = index_in(id, id::SCOPE, Scope::ALL.len()) {
-            self.layout.scope.set(Scope::ALL[index]);
-            self.settings.set("Scope", index);
+            self.set_scope(Scope::ALL[index]);
         } else if let Some(index) = index_in(id, id::DEAL, usize::from(id::DEAL_END - id::DEAL)) {
             self.change_deal(index / 3, DEAL_CHANGES[index % 3]);
         } else if let Some(index) = index_in(id, id::FULFILL, 2) {

@@ -124,7 +124,7 @@ home, and new ones come only during the opening hours. It does not work while yo
   another check box does the same for all rows between them; if they are all ticked already, it unticks
   them. The check box in the header ticks every vehicle found that can be edited, without the tow vehicles.
 - **Highlight:** click a row next to its check box, with Ctrl or Shift for several rows. This is for quick
-  actions in between and leaves the ticks alone.
+  actions in between and leaves the ticks alone. The buttons below the table ignore it.
 - **Right-click** the highlighted vehicles to run a single action on them: teleport, change the color,
   install parts, one of the repairs, take photos, or put them up for sale with the price and options from
   the window. Vehicles that cannot be edited are left out. Ticks and highlights stay, so you can choose
@@ -198,8 +198,8 @@ added.
 ### Apply to
 
 Chooses which vehicles the buttons use: the ticked ones, all (without the tow vehicles, after a
-confirmation), or the current/last vehicle you used. **All** always means all vehicles, also those
-hidden by the search or the filter.
+confirmation), or the current/last vehicle you used. Ticking a vehicle switches back to **Ticked**.
+**All** always means all vehicles, also those hidden by the search or the filter.
 
 ### Repair
 
