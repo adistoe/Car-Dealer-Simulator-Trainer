@@ -301,7 +301,7 @@ vehicles cannot be spawned.
   - **I negotiate myself** leaves these customers to you. Online, only offers at the full price are
     accepted. On site, only ads with a fixed price are sold, because the game does not show the customer's
     offer before the talk has started.
-- **Sell from … % of the value:** customers who pay less are turned down; the vehicle stays for sale. The
+- **Sell from … % of the market value:** customers who pay less are turned down; the vehicle stays for sale. The
   value is the one in the vehicle table. For online offers, the fee of the website is deducted first.
 - **Set balance:** sets your money to the amount you enter, after a confirmation.
 

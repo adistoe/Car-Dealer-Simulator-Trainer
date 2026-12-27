@@ -231,7 +231,7 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Verkauft wird nur bei Inseraten mit festem Preis und online zum vollen Preis. Wer verhandeln will, bleibt bei dir.",
     ),
     ("Sell from", "Verkaufen ab"),
-    ("% of the value", "% des Fahrzeugwerts"),
+    ("% of the market value", "% des Marktwerts"),
     ("automatic sale", "automatischer Verkauf"),
     (
         "Customers who pay less are turned down. Locked vehicles are not sold; leasing requests are left to you.",

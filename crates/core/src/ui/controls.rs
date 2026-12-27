@@ -665,7 +665,7 @@ impl Builder<'_> {
             haggling_label: self.hint("Haggling:", SS_LEFT),
             haggling: self.combo(id::HAGGLING),
             minimum_label: self.label("Sell from"),
-            minimum_unit: self.label("% of the value"),
+            minimum_unit: self.label("% of the market value"),
             minimum: self.edit(&minimum.to_string(), ES_NUMBER | ES_CENTER, id::MINIMUM, 3),
             sell_hint: {
                 let hint = self.text("", SS_ENDELLIPSIS);
