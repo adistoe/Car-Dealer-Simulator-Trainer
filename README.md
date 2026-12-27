@@ -113,9 +113,11 @@ runs, but malware uses the same technique. The files are also not signed and har
 - **Filter:** the list next to the search shows only editable, new, for sale, locked or other vehicles, or
   those with a safe. It works together with the search, and hidden ticks are left alone in the same way. The
   × button clears both.
-- **Tick:** Ctrl+click ticks and highlights a row or undoes both, Shift+click does the same for all rows
-  between the last click and this one. If they are all ticked already, Shift+click unticks them. The check
-  box in the header ticks every vehicle found that can be edited, without the tow vehicles.
+- **Tick:** click the check box of a vehicle to select it for the buttons below the table. Shift+click on
+  another check box does the same for all rows between them; if they are all ticked already, it unticks
+  them. The check box in the header ticks every vehicle found that can be edited, without the tow vehicles.
+- **Highlight:** click a row next to its check box, with Ctrl or Shift for several rows. This is for quick
+  actions in between and leaves the ticks alone.
 - **Right-click** the highlighted vehicles to run a single action on them: teleport, change the color,
   install parts, one of the repairs, take photos, or put them up for sale with the price and options from
   the window. Vehicles that cannot be edited are left out. Ticks and highlights stay, so you can choose

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{LRESULT, RECT};
 use windows_sys::Win32::Graphics::Gdi::PtInRect;
-use windows_sys::Win32::System::SystemServices::{MK_CONTROL, MK_SHIFT};
+use windows_sys::Win32::System::SystemServices::MK_SHIFT;
 use windows_sys::Win32::UI::Controls::{
     BST_CHECKED, BST_INDETERMINATE, BST_UNCHECKED, HDI_WIDTH, HDN_ITEMCHANGINGW, NMHDR, NMHEADERW,
 };
@@ -179,7 +179,7 @@ pub struct SortKey {
     down: bool,
 }
 
-/// The row of the last click with the state that it got.
+/// The row of the last click on a check box with the state that it got.
 #[derive(Clone, Debug, Default)]
 struct Anchor {
     id: String,
@@ -906,8 +906,6 @@ impl Ui {
             if keep.len() == hidden.len() {
                 keep = self.with_hidden(has_ad);
             }
-        } else {
-            self.table.highlighted.set(BTreeSet::new());
         }
         self.fill(&keep);
         if !self.is_busy() {
@@ -920,9 +918,6 @@ impl Ui {
         let mut keep = self.ticked();
         self.returning_ticks
             .set(ids.iter().filter(|id| keep.remove(*id)).cloned().collect());
-        self.table
-            .highlighted
-            .update(|highlighted| highlighted.retain(|id| !ids.contains(id)));
         self.fill(&keep);
     }
 
@@ -962,29 +957,23 @@ impl Ui {
         self.table.highlighted.set(cars.map(|car| car.id).collect());
     }
 
-    /// Ctrl+click ticks and highlights a row or undoes that, Shift+click does the same for
-    /// everything between the last click and this row. If those rows are like that already,
-    /// Shift+click does the opposite.
+    /// A click on a check box only changes ticks: with Shift, those of all rows between the last
+    /// ticked one and this one. If they are like that already, it does the opposite. Everywhere
+    /// else, Windows highlights the rows.
     fn on_click(&self, message: Message) -> Option<LRESULT> {
         let table = self.controls.list.table;
-        let (row, _) = table.hit_test(message.point())?;
-        let car = self.table.car(row)?;
-        let keys = message.wparam as u32;
-        let (ctrl, shift) = (keys & MK_CONTROL != 0, keys & MK_SHIFT != 0);
-        if !ctrl && !shift {
-            let was_ticked = table.is_ticked(row);
-            let result = message.default();
-            let on = !(was_ticked && row < table.len() && !table.is_ticked(row));
-            self.table.anchor.replace(Anchor { id: car.id, on });
-            return Some(result);
+        let point = message.point();
+        let (row, column) = table.hit_test(point)?;
+        if column != 0 || point.x >= table.cell_rect(row, 0).left {
+            return None;
         }
+        let car = self.table.car(row)?;
         table.focus();
-        table.focus_row(row);
-        table.select(row, false);
         let anchor = self.table.anchor.borrow().clone();
+        let is_range = message.wparam as u32 & MK_SHIFT != 0;
         let mut from = row;
         let mut on = !table.is_ticked(row);
-        if shift {
+        if is_range {
             let rows = self.table.rows.with(Vec::len);
             let last =
                 (0..rows).find(|&row| self.table.car(row).is_some_and(|car| car.id == anchor.id));
@@ -999,19 +988,15 @@ impl Ui {
                 car.is_some_and(|car| self.is_tickable(&car))
             })
             .collect();
-        if shift {
+        if is_range {
             let is_done = rows.iter().all(|&row| table.is_ticked(row) == anchor.on);
             on = anchor.on != is_done;
         }
         self.table.filling.set(true);
-        for row in rows {
-            table.tick(row, on);
-            table.select(row, on);
-        }
+        rows.iter().for_each(|&row| table.tick(row, on));
         self.table.filling.set(false);
-        self.keep_highlights();
         self.show_ticks();
-        if !shift {
+        if !is_range {
             self.table.anchor.replace(Anchor { id: car.id, on });
         }
         Some(0)
