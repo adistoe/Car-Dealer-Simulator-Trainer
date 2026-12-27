@@ -375,7 +375,7 @@ The EXE and both DLLs are in `target/release`.
 An example draws the window with invented vehicles for the screenshot:
 
 ```powershell
-cargo run --example demo -- <existing folder> 1572 2000 en
+cargo run --example demo -- <existing folder> 1572 1310 en
 ```
 
 ### Tests and static analysis

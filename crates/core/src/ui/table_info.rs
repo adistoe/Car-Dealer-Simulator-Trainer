@@ -46,7 +46,7 @@ impl Ui {
     /// Draws the legend, or only measures it. What does not fit goes to the next line. Returns the
     /// height.
     pub fn legend(&self, canvas: Canvas, width: i32, draw: bool) -> i32 {
-        let line = self.s(20);
+        let line = self.s(18);
         let (mut x, mut y) = (0, 0);
         let _font = canvas.select(&self.theme.font);
         canvas.set_transparent();
@@ -60,7 +60,7 @@ impl Ui {
             }
             if draw {
                 if mark > 0 {
-                    let (top, bottom) = (y + self.s(5), y + self.s(15));
+                    let (top, bottom) = (y + self.s(4), y + self.s(14));
                     canvas.fill_color(
                         RECT {
                             left: x,
@@ -81,7 +81,7 @@ impl Ui {
 
     /// Draws the free spaces, or only measures them. Returns the height.
     pub fn draw_spaces(&self, canvas: Canvas, width: i32, draw: bool) -> i32 {
-        let line = self.s(20);
+        let line = self.s(18);
         let (mut x, mut y) = (0, 0);
         let _font = canvas.select(&self.theme.font);
         canvas.set_transparent();

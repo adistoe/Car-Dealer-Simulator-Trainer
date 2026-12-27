@@ -67,13 +67,13 @@ impl Ui {
                 right,
                 bottom,
             } = card.rect;
-            canvas.round_rect(card.rect, self.s(14));
+            canvas.round_rect(card.rect, self.s(10));
             if bottom - top <= card.head + 2 {
                 continue;
             }
             canvas.line((left + 1, top + card.head), (right - 1, top + card.head));
             for &x in &card.lines {
-                canvas.line((x, top + card.head + self.s(70)), (x, bottom - self.s(18)));
+                canvas.line((x, top + card.head + self.s(42)), (x, bottom - self.s(8)));
             }
         }
     }
@@ -107,7 +107,7 @@ impl Ui {
             None => self.draw_plain_button(canvas, item.rcItem, button, id, look),
         }
         if item.itemState & ODS_FOCUS != 0 && item.itemState & ODS_NOFOCUSRECT == 0 {
-            canvas.focus_rect(shrink(item.rcItem, self.s(4), self.s(4)));
+            canvas.focus_rect(shrink(item.rcItem, self.s(3), self.s(3)));
         }
     }
 
@@ -119,15 +119,15 @@ impl Ui {
                 theme::HOT
             });
             let (_brush, _pen) = (canvas.select(&fill), canvas.select_no_pen());
-            let mut area = shrink(rect, self.s(4), self.s(4));
+            let mut area = shrink(rect, self.s(2), self.s(2));
             area.right += 1;
             area.bottom += 1;
-            canvas.round_rect(area, self.s(10));
+            canvas.round_rect(area, self.s(8));
         }
         self.draw_arrow(canvas, rect, self.layout.is_open(section));
         let format = DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
         let mut area = rect;
-        area.left += self.s(44);
+        area.left += self.s(30);
         let title = t(section.title());
         {
             let _font = canvas.select(&self.theme.section);
@@ -135,7 +135,7 @@ impl Ui {
             canvas.text_in(area, title, format | DT_LEFT);
             area.left += canvas.text_size(title).cx + self.s(24);
         }
-        area.right -= self.s(20);
+        area.right -= self.s(12);
         let _font = canvas.select(&self.theme.font);
         canvas.set_text_color(theme::MUTED);
         canvas.text_in(
@@ -147,7 +147,7 @@ impl Ui {
 
     /// Points down when open and right when folded.
     fn draw_arrow(&self, canvas: Canvas, rect: RECT, is_open: bool) {
-        let (x, y) = (rect.left + self.s(26), i32::midpoint(rect.top, rect.bottom));
+        let (x, y) = (rect.left + self.s(16), i32::midpoint(rect.top, rect.bottom));
         let size = self.s(5);
         let half = size / 2;
         let points = if is_open {
@@ -193,7 +193,7 @@ impl Ui {
         {
             let (fill, line) = (Object::brush(fill), Object::pen(line));
             let (_brush, _pen) = (canvas.select(&fill), canvas.select(&line));
-            canvas.round_rect(rect, self.s(12));
+            canvas.round_rect(rect, self.s(8));
         }
         let _font = canvas.select(if is_blue {
             &self.theme.bold
