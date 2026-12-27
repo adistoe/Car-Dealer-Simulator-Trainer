@@ -128,6 +128,14 @@ fn write_offers(f: &mut dyn Write, world: &World) -> io::Result<()> {
     let state = if now.is_some() { "ok" } else { "not readable" };
     let now = now.unwrap_or(0);
     writeln!(f, "Game time {state}, day {:.3}", days(now))?;
+    let delivery = tracker::manager(Manager::WholesalerDelivery);
+    for function in [
+        "VerifyContractRequirements",
+        "CompleteContractAndGrantReward",
+        "CancelContractDelivery",
+    ] {
+        writeln!(f, "  function {function:<30} {}", check(delivery, function))?;
+    }
     for deal in Deal::ALL {
         let offer = read_deal(deal, economy, now);
         writeln!(

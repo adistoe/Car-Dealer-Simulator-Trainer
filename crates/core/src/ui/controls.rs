@@ -100,6 +100,7 @@ pub mod id {
     /// Less, more and new for each offer
     pub const DEAL: u16 = 220;
     pub const DEAL_END: u16 = DEAL + 3 * Deal::COUNT as u16;
+    pub const FULFILL: u16 = 236;
     pub const SCOPE: u16 = 240;
     pub const SECTION: u16 = 250;
     pub const STORE: u16 = 260;
@@ -209,6 +210,8 @@ pub struct DealControls {
     pub time: Window,
     /// Less, more and new
     pub buttons: [Window; 3],
+    /// Hands over vehicles, only for the contracts of the wholesaler
+    pub fulfill: Option<Window>,
 }
 
 /// The ad of a vehicle.
@@ -685,6 +688,9 @@ impl Builder<'_> {
                 self.button("+1 day", first + 1),
                 self.button("New", first + 2),
             ],
+            fulfill: Deal::ALL[index]
+                .is_contract()
+                .then(|| self.button("Fulfill", id::FULFILL + index as u16)),
         }
     }
 

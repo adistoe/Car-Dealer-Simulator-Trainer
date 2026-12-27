@@ -361,11 +361,16 @@ pub fn vehicle_value(info: Obj) -> f64 {
 }
 
 /// Reads a member of the vehicle's model data.
-fn preset<T: crate::ue::Value>(info: Obj, name: &str) -> Option<T> {
+pub(super) fn preset<T: crate::ue::Value>(info: Obj, name: &str) -> Option<T> {
     let data = info.prop("ModelPresetInfo")?;
     data.structure()?
         .find_prop_prefix(name)?
         .load(data.at(*info))
+}
+
+/// The name of a body type in English.
+pub fn body_type(kind: u8) -> &'static str {
+    BODY_TYPES.get(usize::from(kind)).unwrap_or(&"?")
 }
 
 pub fn preset_bool(info: Obj, name: &str) -> bool {
@@ -498,9 +503,7 @@ pub fn describe(world: &World, info: &Info, player: Option<FVector>) -> Car {
     let number = |name| obj.get::<f64>(name).unwrap_or(0.0);
     let mut car = Car {
         name: car_name(world, obj, &id),
-        kind: preset::<u8>(obj, "BodyType")
-            .and_then(|kind| BODY_TYPES.get(usize::from(kind)))
-            .unwrap_or(&"?"),
+        kind: preset(obj, "BodyType").map_or("?", body_type),
         color: color_of(obj).map_or("?", |color| COLORS[color].name),
         state: plate_state(obj),
         lock: info.lock(),

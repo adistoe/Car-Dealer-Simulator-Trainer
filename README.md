@@ -36,7 +36,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Change ads | Changes the price and options of ads, or takes vehicles off sale |
 | Negotiations | Makes customers accept a wider price range when buying, selling or both |
 | Shop sign | Shows at the top whether your shop is open and opens or closes it with a click |
-| Contracts and offers | Shows and changes the time left, or fetches the next one right away |
+| Contracts and offers | Shows and changes the time left, fetches the next one right away, or hands over the vehicles for a contract with a click |
 | Automatic sale | Sells to customers on site or online on its own, at the best price they accept or above your limit |
 | Balance | Sets your money to any amount |
 
@@ -312,6 +312,12 @@ still run, or when the next one arrives.
   others 7).
 - **New** fetches the next one right away. Not possible while a delivery or a reward is pending or a
   pawn shop request is accepted.
+- **Fulfill** completes a dealer or B2B contract without the trip to the wholesaler. The trainer looks for
+  vehicles that fit, lists them and asks before it hands them over. Vehicles on the transporter come
+  first, then the cheapest ones, those with a safe in the trunk last.
+  - The reward is the same as from the wholesaler: the value of the vehicles, plus fame for B2B contracts,
+    and it counts towards the wholesaler level.
+  - Vehicles for sale, in use, in the sale queue, in the underground garage or locked by you are not used.
 - **Hold the time:** open offers do not run out while this is on and the mod is running.
 
 ### Player and extras

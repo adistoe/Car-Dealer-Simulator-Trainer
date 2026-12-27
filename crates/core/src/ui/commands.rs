@@ -72,6 +72,8 @@ impl Ui {
             self.settings.set("Scope", index);
         } else if let Some(index) = index_in(id, id::DEAL, usize::from(id::DEAL_END - id::DEAL)) {
             self.change_deal(index / 3, DEAL_CHANGES[index % 3]);
+        } else if let Some(index) = index_in(id, id::FULFILL, 2) {
+            self.fulfill_contract(index);
         } else if let Some(index) = index_in(id, id::TIMES, TIMES.len()) {
             self.on_times_typed(index, event);
         } else if let Some(index) = index_in(id, id::TIMES_STEP, 2 * TIMES.len()) {

@@ -3,6 +3,7 @@
 pub mod area_loading;
 pub mod auto_sell;
 pub mod contracts;
+pub mod deliveries;
 pub mod device_apps;
 pub mod diagnostics;
 pub mod extras;

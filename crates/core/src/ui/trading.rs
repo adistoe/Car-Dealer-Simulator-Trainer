@@ -1,6 +1,7 @@
 //! Balance, contracts, sales and safes.
 
 use std::cell::Cell;
+use std::collections::BTreeSet;
 
 use super::dialog::Suggested;
 use super::format::number;
@@ -10,13 +11,15 @@ use crate::game::auto_sell::Sale;
 use crate::game::contracts::{
     Deal, DealChange, MINUTE, Offers, TimedOffer, change_deal, deal_tick,
 };
+use crate::game::deliveries::{Selection, fulfill, select_cars};
 use crate::game::extras::set_money;
 use crate::game::safes::SafeReport;
 use crate::game::trucks::TruckReport;
-use crate::game::types::World;
+use crate::game::types::{Lock, World};
 use crate::lang::{t, tf};
 use crate::log;
 use crate::settings::Settings;
+use crate::ue::Error;
 use crate::win::Window;
 
 /// The factors for the negotiation range, in the order of the list
@@ -86,6 +89,39 @@ fn offer_text(offer: &TimedOffer) -> String {
         "new in {0} d {1}"
     };
     tf(text, &[&(minutes / 1440), &time])
+}
+
+fn missing_text(name: &str, selection: &Selection) -> String {
+    let missing: Vec<String> = selection
+        .missing
+        .iter()
+        .map(|(kind, color)| format!("{} ({})", t(kind), t(color)))
+        .collect();
+    let found = selection.cars.len();
+    tf(
+        "{0}: only {1} of {2} vehicles found. Missing: {3}",
+        &[&name, &found, &(found + missing.len()), &missing.join(", ")],
+    )
+}
+
+fn handover_text(name: &str, selection: &Selection) -> String {
+    let cars: Vec<String> = selection
+        .cars
+        .iter()
+        .map(|car| {
+            format!(
+                "•  {} ({}), {} $",
+                car.name,
+                t(car.color),
+                number(car.value)
+            )
+        })
+        .collect();
+    let value: f64 = selection.cars.iter().map(|car| car.value).sum();
+    tf(
+        "{0}: hand over these {1} vehicles for {2} $?\n\n{3}\n\nThey are gone afterwards. To keep one of them, lock it in the vehicle table.",
+        &[&name, &cars.len(), &number(value), &cars.join("\n")],
+    )
 }
 
 impl Ui {
@@ -163,6 +199,69 @@ impl Ui {
             }
         };
         self.status(&format!("{name}: {text}"));
+    }
+
+    /// Hands over fitting vehicles for a dealer or B2B contract, after a confirmation.
+    pub fn fulfill_contract(&self, index: usize) {
+        let (deal, name) = (Deal::ALL[index], t(DEAL_NAMES[index]));
+        if self.is_busy() {
+            self.status(t("Wait until the running job is finished."));
+            return;
+        }
+        if !self.refresh(true) {
+            return;
+        }
+        let keep: BTreeSet<String> = self.table.snapshot.with(|snapshot| {
+            let kept = |lock| matches!(lock, Lock::ByUser | Lock::Waiting);
+            let cars = snapshot.cars.iter().filter(|car| kept(car.lock));
+            cars.map(|car| car.id.clone()).collect()
+        });
+        let selection = match run_on_main(move || select_cars(deal, &keep)) {
+            None => return self.status(t(NOT_RESPONDING)),
+            Some(Err(error)) => return self.refuse_contract(deal, &error),
+            Some(Ok(selection)) => selection,
+        };
+        if !selection.missing.is_empty() {
+            self.report(&missing_text(name, &selection));
+            return;
+        }
+        if !self.ask(TITLE, &handover_text(name, &selection), Suggested::Yes) {
+            return;
+        }
+        let ids: Vec<String> = selection.cars.into_iter().map(|car| car.id).collect();
+        let chosen = ids.clone();
+        let answer = run_on_main(move || {
+            let result = fulfill(deal, &chosen);
+            (
+                result,
+                World::find().ok().map(|world| deal_tick(&world, false)),
+            )
+        });
+        let Some((result, offers)) = answer else {
+            self.status(t(NOT_RESPONDING));
+            return;
+        };
+        if let Some(offers) = offers {
+            self.trading.offers.set(offers);
+            self.show_deals();
+        }
+        match result {
+            Err(error) => self.refuse_contract(deal, &error),
+            Ok(paid) => {
+                self.untick(&ids);
+                self.refresh(true);
+                self.report(&tf(
+                    "{0} fulfilled: {1} vehicles for {2} $.",
+                    &[&name, &ids.len(), &number(paid)],
+                ));
+            }
+        }
+    }
+
+    fn refuse_contract(&self, deal: Deal, error: &Error) {
+        log!("contract {deal:?}: {error}");
+        let name = t(DEAL_NAMES[deal as usize]);
+        self.status(&format!("{name}: {}", t(error.as_str())));
     }
 
     /// The lowest price for selling. An empty field keeps the last one.

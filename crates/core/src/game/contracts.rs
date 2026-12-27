@@ -20,8 +20,14 @@ pub const DAY: i64 = 24 * HOUR;
 /// The pawn shop opens at this hour
 const PAWN_SHOP_OPENS: i64 = 7 * HOUR;
 
-const NOT_READABLE: &str = "This offer cannot be read right now";
+pub(super) const NOT_READABLE: &str = "This offer cannot be read right now";
 const NOT_CHANGED: &str = "The game did not take over the change";
+pub(super) const STILL_PENDING: &str = "A delivery or reward is still pending. Finish it first";
+pub(super) const NOT_UNLOCKED: &str = "Not unlocked in the game yet";
+
+/// The `OrderStatus` of a contract
+pub(super) const NOT_COLLECTED: u8 = 1;
+pub(super) const COMPLETED: u8 = 3;
 
 /// The offers with a time limit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +48,11 @@ impl Deal {
         Self::Pawn,
     ];
     pub const COUNT: usize = Self::ALL.len();
+
+    /// Whether it is a contract that asks for own vehicles.
+    pub fn is_contract(self) -> bool {
+        matches!(self, Self::Wholesale | Self::B2b)
+    }
 
     /// The usual time for an offer.
     fn usual_time(self) -> i64 {
@@ -71,6 +82,20 @@ impl Deal {
 
     fn member<T: Plain>(self, object: Obj, name: &str) -> Option<Var<T>> {
         object.prop(self.field())?.member(*object, name)
+    }
+
+    /// The state of a dealer or B2B contract.
+    pub(super) fn status(self, object: Obj) -> Option<u8> {
+        self.member(object, "OrderStatus").map(Var::get)
+    }
+
+    /// An array of structures in the offer.
+    pub(super) fn rows(self, object: Obj, name: &str) -> Option<Rows> {
+        let offer = object.prop(self.field())?;
+        Rows::new(
+            offer.structure()?.find_prop_prefix(name)?,
+            offer.at(*object),
+        )
     }
 
     /// When the offer ends. The pawn shop counts in whole days.
@@ -184,15 +209,13 @@ fn try_read_deal(deal: Deal, economy: Option<Obj>, now: i64) -> Option<TimedOffe
     };
     match deal {
         Deal::Wholesale | Deal::B2b => {
-            const NOT_COLLECTED: u8 = 1;
-            const COMPLETED: u8 = 3;
             let (function, contract) = if deal == Deal::Wholesale {
                 ("HasEnoughLevel", 1)
             } else {
                 ("HasEnoughLevelForB2BContracts", 2)
             };
             offer.unlocked = ask(object, function, "Unlock");
-            let status = deal.member::<u8>(object, "OrderStatus").map(Var::get);
+            let status = deal.status(object);
             offer.open = has_cars("OrderArray") && status.is_some_and(|s| s != COMPLETED);
             let delivery = tracker::manager(Manager::WholesalerDelivery);
             let active = Call::new(delivery, "GetActiveContractType")
@@ -331,7 +354,7 @@ pub fn change_deal(deal: Deal, change: DealChange) -> Result<()> {
         return Err(NOT_READABLE.into());
     }
     if !offer.unlocked {
-        return Err("Not unlocked in the game yet".into());
+        return Err(NOT_UNLOCKED.into());
     }
     let before = offer.left + now;
     let number = deal as usize;
@@ -340,7 +363,7 @@ pub fn change_deal(deal: Deal, change: DealChange) -> Result<()> {
             return Err(if deal == Deal::Pawn {
                 "You have accepted a request. Finish it first".into()
             } else {
-                "A delivery or reward is still pending. Finish it first".into()
+                STILL_PENDING.into()
             });
         }
         replace_offer(deal, object, now)?;

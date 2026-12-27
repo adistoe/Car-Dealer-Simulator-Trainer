@@ -90,7 +90,10 @@ impl Ui {
             controls.list.worn,
             controls.list.tick_all,
         ];
-        let deals = controls.deals.iter().flat_map(|deal| deal.buttons);
+        let deals = controls
+            .deals
+            .iter()
+            .flat_map(|deal| deal.buttons.into_iter().chain(deal.fulfill));
         buttons
             .into_iter()
             .chain(deals)

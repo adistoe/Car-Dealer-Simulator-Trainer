@@ -769,6 +769,39 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("not unlocked", "nicht freigeschaltet"),
     ("about to change", "wechselt gleich"),
     ("new offer, ", "neu, "),
+    ("Fulfill", "Erfüllen"),
+    (
+        "{0}: only {1} of {2} vehicles found. Missing: {3}",
+        "{0}: Nur {1} von {2} Fahrzeugen gefunden. Es fehlen: {3}",
+    ),
+    (
+        "{0}: hand over these {1} vehicles for {2} $?\n\n{3}\n\nThey are gone afterwards. To keep one of them, lock it in the vehicle table.",
+        "{0}: Diese {1} Fahrzeuge für {2} $ abgeben?\n\n{3}\n\nSie sind danach weg. Willst du eines behalten, sperre es in der Fahrzeugtabelle.",
+    ),
+    (
+        "{0} fulfilled: {1} vehicles for {2} $.",
+        "{0} erfüllt: {1} Fahrzeuge für {2} $.",
+    ),
+    (
+        "Wait until the running job is finished.",
+        "Warte, bis der laufende Auftrag fertig ist.",
+    ),
+    (
+        "There is no open contract right now",
+        "Gerade ist kein Auftrag offen",
+    ),
+    (
+        "The contract or a vehicle has changed. Try again",
+        "Der Auftrag oder ein Fahrzeug hat sich geändert. Versuch es nochmals",
+    ),
+    (
+        "The game does not accept these vehicles",
+        "Das Spiel nimmt diese Fahrzeuge nicht an",
+    ),
+    (
+        "The game did not complete the contract",
+        "Das Spiel hat den Auftrag nicht abgeschlossen",
+    ),
     (
         "{0}: replace the open offer with a new one now?",
         "{0}: Das offene Angebot jetzt durch ein neues ersetzen?",

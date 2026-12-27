@@ -729,7 +729,7 @@ impl<'a> Arrangement<'a> {
 
     fn deals(&self, y: i32) -> i32 {
         let deals = &self.ui.controls.deals;
-        let columns = (self.width / self.s(450)).clamp(1, 3);
+        let columns = (self.width / self.s(500)).clamp(1, 3);
         let column = self.width / columns;
         let place = |index: i32| {
             (
@@ -739,11 +739,14 @@ impl<'a> Arrangement<'a> {
         };
         for (deal, index) in deals.iter().zip(0..) {
             let (x, line) = place(index);
-            self.text(deal.name, x, line, self.s(140));
-            self.text(deal.time, x + self.s(142), line, self.s(112));
+            self.text(deal.name, x, line, self.s(130));
+            self.text(deal.time, x + self.s(132), line, self.s(112));
             for (button, number) in deal.buttons.into_iter().zip(0..) {
-                let x = x + self.s(256 + number * 60);
+                let x = x + self.s(246 + number * 60);
                 self.button(button, x, line, self.s(56));
+            }
+            if let Some(button) = deal.fulfill {
+                self.button(button, x + self.s(426), line, self.s(68));
             }
         }
         let number = deals.len() as i32;
