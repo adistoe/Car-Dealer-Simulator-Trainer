@@ -113,9 +113,9 @@ runs, but malware uses the same technique. The files are also not signed and har
 - **Filter:** the list next to the search shows only editable, new, for sale, locked or other vehicles, or
   those with a safe. It works together with the search, and hidden ticks are left alone in the same way. The
   × button clears both.
-- **Tick:** Ctrl+click ticks or unticks a row, Shift+click does the same for all rows between the last
-  click and this one. The check box in the header ticks every vehicle found that can be edited, without
-  the tow vehicles.
+- **Tick:** Ctrl+click ticks or unticks a row, Shift+click does the same for all rows
+  between the last click and this one. If they are all ticked already, Shift+click unticks them. The check
+  box in the header ticks every vehicle found that can be edited, without the tow vehicles.
 - **Tick unrepaired:** ticks all vehicles in the list whose condition is below the percentage next to
   it; 100 means everything that is not perfect.
 - **While a job is running** everything stays usable, see [Activity and sale queue](#activity-and-sale-queue).

@@ -945,8 +945,9 @@ impl Ui {
         }
     }
 
-    /// Ctrl+click ticks or unticks a row, Shift+click does the same for everything between the last
-    /// click and this row.
+    /// Ctrl+click ticks or unticks a row, Shift+click does the same for
+    /// everything between the last click and this row. If those rows are like that already,
+    /// Shift+click does the opposite.
     fn on_click(&self, message: Message) -> Option<LRESULT> {
         let table = self.controls.list.table;
         let (row, _) = table.hit_test(message.point())?;
@@ -970,20 +971,23 @@ impl Ui {
             let last =
                 (0..rows).find(|&row| self.table.car(row).is_some_and(|car| car.id == anchor.id));
             from = last.unwrap_or(row);
-            on = anchor.on;
         } else if !self.is_tickable(&car) {
             self.refuse_tick(&car);
             return Some(0);
         }
+        let rows: Vec<usize> = (from.min(row)..=from.max(row))
+            .filter(|&row| {
+                let car = self.table.car(row);
+                car.is_some_and(|car| self.is_tickable(&car))
+            })
+            .collect();
+        if shift {
+            let is_done = rows.iter().all(|&row| table.is_ticked(row) == anchor.on);
+            on = anchor.on != is_done;
+        }
         self.table.filling.set(true);
-        for row in from.min(row)..=from.max(row) {
-            if self
-                .table
-                .car(row)
-                .is_some_and(|car| self.is_tickable(&car))
-            {
-                table.tick(row, on);
-            }
+        for row in rows {
+            table.tick(row, on);
         }
         self.table.filling.set(false);
         self.show_ticks();
