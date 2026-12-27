@@ -7,7 +7,8 @@ use super::types::{Area, Info, Place, World};
 use super::vehicles::{Entry, find_info, find_infos, texts};
 use super::world::{component_location, location, rotation};
 use crate::log;
-use crate::ue::{Call, FRotator, FString, FVector, MapView, Obj, Result};
+use crate::sync::Shared;
+use crate::ue::{Call, FRotator, FString, FVector, MapView, Obj, Result, Weak};
 
 pub const NOT_LOADED: &str = "This parking area is not loaded right now. Go closer to it.";
 pub const NO_FREE_SPACE: &str = "No free space in this area";
@@ -54,8 +55,62 @@ pub struct Truck {
 }
 
 /// The vehicle that the game has assigned to a space.
+///
+/// A sold vehicle is deleted at once, but the space refers to it until the engine cleans up.
 fn slot_vehicle(slot: Obj) -> Option<Obj> {
-    slot.get("ParkingSlotVehicle")
+    slot.get_obj("ParkingSlotVehicle")
+}
+
+/// What is known about a space whose vehicle may be deleted, for example when it is sold.
+#[derive(Clone, Copy, Default)]
+struct Watch {
+    /// The last vehicle, until it is deleted
+    vehicle: Option<Weak>,
+    /// Had the space reserved when the vehicle was deleted, such as the customer
+    left_over: Weak,
+}
+
+/// Whether the reservation of a space only remains from a deleted vehicle. The game keeps it until
+/// the customer has left.
+fn is_left_over(slot: Obj, vehicle: Option<Obj>, owner: Option<Obj>) -> bool {
+    static WATCHED: Shared<Option<HashMap<Obj, Watch>>> = Shared::new(None);
+
+    let mut watched = WATCHED.lock();
+    let watch = watched.get_or_insert_default().entry(slot).or_default();
+    if let Some(vehicle) = vehicle {
+        *watch = Watch {
+            vehicle: Some(Weak::new(vehicle)),
+            ..Watch::default()
+        };
+        return false;
+    }
+    let is_deleted = watch.vehicle.is_some_and(|vehicle| vehicle.get().is_none());
+    if is_deleted {
+        *watch = Watch {
+            vehicle: None,
+            left_over: owner.into(),
+        };
+    }
+    let is_left_over = owner.is_some_and(|owner| watch.left_over.is(owner));
+    drop(watched);
+    if is_deleted {
+        let id = slot.get::<FString>("ParkingID").map(|id| id.text());
+        let owner = owner.and_then(Obj::class).map(|class| class.name().text());
+        log!(
+            "parking space {}: vehicle is gone, reserved by {}",
+            id.unwrap_or_default(),
+            owner.as_deref().unwrap_or("nobody")
+        );
+    }
+    is_left_over
+}
+
+/// Removes what a deleted vehicle has left on a free space.
+fn clear_slot(slot: Obj) {
+    if slot_vehicle(slot).is_none() {
+        slot.set("ParkingSlotVehicle", None::<Obj>);
+    }
+    slot.set("ReservedBy", None::<Obj>);
 }
 
 fn is_slot_locked(slot: Obj) -> bool {
@@ -133,7 +188,8 @@ fn read_slot(obj: Obj, ignore: Option<Obj>, cars: &[(Obj, FVector)]) -> Option<S
         .iter()
         .find(|(_, at)| stands_here(at))
         .map(|&(vehicle, _)| vehicle);
-    let is_reserved = obj.get::<Obj>("ReservedBy").is_some();
+    let owner = obj.get_obj("ReservedBy");
+    let is_reserved = !is_left_over(obj, assigned, owner) && owner.is_some();
     Some(Slot {
         obj,
         place,
@@ -638,6 +694,7 @@ pub fn find_space(world: &World, place: Place, vehicle: Option<Obj>, heavy: bool
             NO_FREE_SPACE
         },
     )?;
+    clear_slot(slot.obj);
     log!("  parking space {}", slot.id);
     // The same orientation that the game uses
     Ok(Spot {
