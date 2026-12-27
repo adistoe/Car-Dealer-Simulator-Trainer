@@ -149,6 +149,8 @@ struct Classes(HINSTANCE);
 
 impl Classes {
     fn register(instance: HINSTANCE, theme: &Theme) -> Self {
+        // A build that was unloaded without removing its classes may have had the same address.
+        Self::unregister(instance);
         let class = |name: PCWSTR, procedure: WNDPROC| {
             let class = WNDCLASSW {
                 lpfnWndProc: procedure,
@@ -168,16 +170,18 @@ impl Classes {
         class(DIALOG_CLASS, Some(dialog::dialog_proc));
         Self(instance)
     }
+
+    fn unregister(instance: HINSTANCE) {
+        for name in [MAIN_CLASS, PANEL_CLASS, MENU_CLASS, DIALOG_CLASS] {
+            // SAFETY: The name is zero-terminated. Windows keeps classes that still have windows.
+            unsafe { UnregisterClassW(name, instance) };
+        }
+    }
 }
 
 impl Drop for Classes {
     fn drop(&mut self) {
-        // SAFETY: The windows of these classes are gone.
-        unsafe {
-            for name in [MAIN_CLASS, PANEL_CLASS, MENU_CLASS, DIALOG_CLASS] {
-                UnregisterClassW(name, self.0);
-            }
-        }
+        Self::unregister(self.0);
     }
 }
 
