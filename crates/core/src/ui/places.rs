@@ -1,6 +1,7 @@
 //! The drop-down lists with the parking areas.
 
 use super::Ui;
+use super::format::compare;
 use super::state::State;
 use crate::game::types::{Area, Place};
 use crate::jobs::start::place_name;
@@ -32,6 +33,21 @@ pub struct PlaceLists {
     pub spawn: PlaceList,
 }
 
+/// First next to the player, then the own places by name, then the transporter and the places for
+/// it.
+fn sort_places(areas: &mut [Area]) {
+    let group = |place: Place| match place {
+        Place::POSITION => 0,
+        Place::TRANSPORTER => 2,
+        _ if place.is_truck_zone() => 3,
+        _ => 1,
+    };
+    areas.sort_by(|a, b| {
+        let order = group(a.place).cmp(&group(b.place));
+        order.then_with(|| compare(place_name(a.place), place_name(b.place)))
+    });
+}
+
 fn space_text(area: &Area) -> String {
     if area.place.is_truck_zone() {
         t(if area.free > 0 { "free" } else { "occupied" }).to_owned()
@@ -59,7 +75,9 @@ impl Ui {
             .unwrap_or_else(|| Place(self.settings.int(key, 0)));
         let mut places = vec![Place::POSITION];
         let mut names = vec![place_name(Place::POSITION).to_owned()];
-        for area in &self.table.snapshot.get().areas {
+        let mut areas = self.table.snapshot.get().areas.clone();
+        sort_places(&mut areas);
+        for area in &areas {
             let is_parking = area.place <= Place::TUNING_AREA;
             if area.place != Place::SHOWROOM && (is_parking || !only_parking) {
                 places.push(area.place);
@@ -87,5 +105,38 @@ impl Ui {
         if let Some(place) = list.try_selected(combo) {
             self.settings.set(key, place.0);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn order_of_the_places() {
+        let mut areas = [
+            Place::WHOLESALER,
+            Place::TRANSPORTER,
+            Place::WAREHOUSE,
+            Place::OFFICE,
+            Place::GARAGE,
+            Place::SIDE,
+            Place::FRONT,
+            Place::TUNING_AREA,
+        ]
+        .map(|place| Area::new(place, 1, 1));
+        sort_places(&mut areas);
+        let places = areas.map(|area| area.place);
+        let expected = [
+            Place::FRONT,
+            Place::SIDE,
+            Place::TUNING_AREA,
+            Place::GARAGE,
+            Place::WAREHOUSE,
+            Place::TRANSPORTER,
+            Place::WHOLESALER,
+            Place::OFFICE,
+        ];
+        assert_eq!(places, expected);
     }
 }
