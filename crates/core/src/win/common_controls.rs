@@ -16,7 +16,7 @@ use windows_sys::Win32::Foundation::{
     GetLastError, HINSTANCE, HWND, INVALID_HANDLE_VALUE, LPARAM, LRESULT, POINT, WPARAM,
 };
 use windows_sys::Win32::Graphics::Dwm::{
-    DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    DWMWA_CLOAK, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
     DwmSetWindowAttribute,
 };
 use windows_sys::Win32::System::ApplicationInstallationAndServicing::{
@@ -226,6 +226,20 @@ pub fn round_corners(window: Window) {
             DWMWA_WINDOW_CORNER_PREFERENCE as u32,
             (&raw const corners).cast(),
             size_of_val(&corners) as u32,
+        )
+    };
+}
+
+/// Keeps a window off the screen although it is shown, for example until it is painted.
+pub fn cloak(window: Window, on: bool) {
+    let on = BOOL::from(on);
+    // SAFETY: The size matches the value.
+    unsafe {
+        DwmSetWindowAttribute(
+            window.0,
+            DWMWA_CLOAK as u32,
+            (&raw const on).cast(),
+            size_of::<BOOL>() as u32,
         )
     };
 }

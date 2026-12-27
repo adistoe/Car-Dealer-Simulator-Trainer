@@ -14,14 +14,14 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     EnableWindow, GetFocus, IsWindowEnabled, SetFocus,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    BM_GETCHECK, BM_SETCHECK, DestroyWindow, FindWindowExW, GetClientRect, GetCursorPos,
-    GetDlgCtrlID, GetForegroundWindow, GetSystemMetrics, GetWindowRect, GetWindowTextLengthW,
-    GetWindowTextW, GetWindowThreadProcessId, IDYES, IsIconic, IsWindowVisible, IsZoomed,
-    KillTimer, MB_ICONQUESTION, MB_YESNO, MESSAGEBOX_RESULT, MESSAGEBOX_STYLE, MessageBoxW,
-    MoveWindow, PostMessageW, SHOW_WINDOW_CMD, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
-    SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SW_ERASE, SW_HIDE, SW_INVALIDATE, SW_SCROLLCHILDREN,
-    SW_SHOW, ScrollWindowEx, SendMessageW, SetForegroundWindow, SetTimer, SetWindowTextW,
-    ShowWindow, WM_SETFONT, WM_SETREDRAW,
+    BM_GETCHECK, BM_SETCHECK, DestroyWindow, FindWindowExW, GWLP_USERDATA, GetClientRect,
+    GetCursorPos, GetDlgCtrlID, GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW,
+    GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IDYES, IsIconic,
+    IsWindowVisible, IsZoomed, KillTimer, MB_ICONQUESTION, MB_YESNO, MESSAGEBOX_RESULT,
+    MESSAGEBOX_STYLE, MessageBoxW, MoveWindow, PostMessageW, SHOW_WINDOW_CMD, SM_CXVIRTUALSCREEN,
+    SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SW_ERASE, SW_HIDE, SW_INVALIDATE,
+    SW_SCROLLCHILDREN, SW_SHOW, ScrollWindowEx, SendMessageW, SetForegroundWindow, SetTimer,
+    SetWindowLongPtrW, SetWindowTextW, ShowWindow, WM_SETFONT, WM_SETREDRAW,
 };
 
 /// The menus of Windows that this thread has open, with their submenus.
@@ -195,6 +195,17 @@ impl Window {
         let flags = flags | RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN;
         // SAFETY: No region means the whole window.
         unsafe { RedrawWindow(self.0, null(), null_mut(), flags) };
+    }
+
+    /// Remembers another window that belongs to this one.
+    pub fn set_partner(self, partner: Self) {
+        // SAFETY: Only stores a number that the controls of Windows do not use.
+        unsafe { SetWindowLongPtrW(self.0, GWLP_USERDATA, partner.0 as isize) };
+    }
+
+    pub fn partner(self) -> Self {
+        // SAFETY: Has no requirements.
+        Self(unsafe { GetWindowLongPtrW(self.0, GWLP_USERDATA) } as HWND)
     }
 
     pub fn is_visible(self) -> bool {

@@ -2,6 +2,7 @@
 
 use trainer_common::wide::{from_wide, wide};
 use windows_sys::Win32::Foundation::LPARAM;
+use windows_sys::Win32::UI::Controls::{COMBOBOXINFO, GetComboBoxInfo};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CB_ADDSTRING, CB_GETCURSEL, CB_GETDROPPEDSTATE, CB_GETITEMDATA, CB_GETLBTEXT, CB_GETLBTEXTLEN,
     CB_RESETCONTENT, CB_SETCURSEL, CB_SETITEMDATA,
@@ -65,6 +66,17 @@ impl Combo {
                 .send(CB_GETLBTEXT, index, buffer.as_mut_ptr() as LPARAM)
         };
         Some(from_wide(&buffer))
+    }
+
+    /// The window that opens below.
+    pub fn open_part(self) -> Option<Window> {
+        let mut info = COMBOBOXINFO {
+            cbSize: size_of::<COMBOBOXINFO>() as u32,
+            ..Default::default()
+        };
+        // SAFETY: The size matches the structure.
+        let is_known = unsafe { GetComboBoxInfo(self.0.0, &mut info) } != 0;
+        (is_known && !info.hwndList.is_null()).then_some(Window(info.hwndList))
     }
 
     /// Whether the list is open.

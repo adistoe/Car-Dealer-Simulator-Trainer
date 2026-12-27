@@ -3,20 +3,21 @@
 use trainer_common::wide::from_wide;
 use windows_sys::Win32::Foundation::{LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
-    DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, HDC,
+    DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, HDC, RDW_FRAME, RDW_UPDATENOW,
 };
 use windows_sys::Win32::UI::Controls::{
     DRAWITEMSTRUCT, EM_GETCUEBANNER, EM_GETRECT, ODS_COMBOBOXEDIT, ODS_SELECTED,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CB_SETITEMHEIGHT, WM_CTLCOLORLISTBOX, WM_ENABLE, WM_ERASEBKGND, WM_KILLFOCUS, WM_PAINT,
-    WM_PRINTCLIENT, WM_SETFOCUS,
+    CB_SETITEMHEIGHT, SWP_HIDEWINDOW, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, WINDOWPOS,
+    WM_CTLCOLORLISTBOX, WM_ENABLE, WM_ERASEBKGND, WM_KILLFOCUS, WM_NCPAINT, WM_PAINT,
+    WM_PRINTCLIENT, WM_SETFOCUS, WM_WINDOWPOSCHANGED, WM_WINDOWPOSCHANGING,
 };
 
 use super::theme::{self, Theme};
 use super::{Ui, with_ui};
-use crate::win::common_controls::Message;
-use crate::win::gdi::{Canvas, WindowCanvas, paint_window, shrink};
+use crate::win::common_controls::{Message, cloak};
+use crate::win::gdi::{Canvas, WindowCanvas, draw_edge, paint_window, shrink};
 use crate::win::{Combo, Window};
 
 const TEXT_FORMAT: u32 = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS;
@@ -176,6 +177,44 @@ pub fn on_field(message: Message) -> Option<LRESULT> {
         }
         _ => None,
     }
+}
+
+/// The messages of the open part of a drop-down list. Windows would let it slide down with a white
+/// line at the end. It does not do that with a visible window, so the list is shown a bit earlier,
+/// and only appears on the screen when it is painted.
+pub fn on_open_list(message: Message) -> Option<LRESULT> {
+    let list = message.window;
+    // SAFETY: Windows sends this structure with both messages about the position.
+    let position = || unsafe { &mut *(message.lparam as *mut WINDOWPOS) };
+    let result = match message.id {
+        WM_WINDOWPOSCHANGING => {
+            let result = message.default();
+            let position = position();
+            let stays = SWP_NOMOVE | SWP_NOSIZE | SWP_HIDEWINDOW;
+            let is_placed = position.flags & stays == 0;
+            if is_placed && !list.is_visible() && Combo(list.partner()).is_open() {
+                cloak(list, true);
+                position.flags |= SWP_SHOWWINDOW;
+            }
+            result
+        }
+        WM_WINDOWPOSCHANGED => {
+            let is_shown = position().flags & SWP_SHOWWINDOW != 0;
+            let result = message.default();
+            if is_shown {
+                list.redraw_all(RDW_UPDATENOW | RDW_FRAME);
+                cloak(list, false);
+            }
+            result
+        }
+        WM_NCPAINT => {
+            let result = message.default();
+            draw_edge(list, theme::BUTTON);
+            result
+        }
+        _ => return None,
+    };
+    Some(result)
 }
 
 /// The messages of a drop-down list.

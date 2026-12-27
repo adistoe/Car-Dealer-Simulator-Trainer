@@ -23,7 +23,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use windows_sys::core::{PCWSTR, w};
 
 use super::drawing::{on_button, on_header, on_progress};
-use super::fields::{on_combo, on_field, set_combo_height};
+use super::fields::{on_combo, on_field, on_open_list, set_combo_height};
 use super::items::{ItemColumn, on_items};
 use super::rows::on_table_head;
 use super::sections::Section;
@@ -469,6 +469,10 @@ impl Builder<'_> {
         use_dark_look(combo, DarkLook::Field);
         set_combo_height(combo, self.theme);
         subclass(combo, on_combo);
+        if let Some(list) = Combo(combo).open_part() {
+            list.set_partner(combo);
+            subclass(list, on_open_list);
+        }
         Combo(combo)
     }
 
