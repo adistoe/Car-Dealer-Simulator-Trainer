@@ -201,6 +201,8 @@ pub struct VehicleTable {
     /// Ticks of vehicles that the search or the filter hides. They come back with them, but nothing
     /// is done to them.
     hidden_ticks: State<BTreeSet<String>>,
+    /// The vehicles of the highlighted rows, because the rows are reused for others
+    highlighted: State<BTreeSet<String>>,
     anchor: RefCell<Anchor>,
     /// What the third choice of "Apply to" shows
     shown_current: RefCell<(bool, String)>,
@@ -230,6 +232,7 @@ impl VehicleTable {
             sort: State::new(sort),
             filling: Cell::new(false),
             hidden_ticks: State::default(),
+            highlighted: State::default(),
             anchor: RefCell::new(Anchor {
                 on: true,
                 ..Default::default()
@@ -633,6 +636,7 @@ impl Ui {
         self.search(keep);
         let snapshot = self.table.snapshot.get();
         let rows = self.table.rows.get();
+        let highlighted = self.table.highlighted.get();
         table.resize(rows.len());
         let mut has_new_colors = false;
         for (row, &index) in rows.iter().enumerate() {
@@ -643,6 +647,10 @@ impl Ui {
             let is_ticked = self.is_tickable(car) && keep.contains(&car.id);
             if table.is_ticked(row) != is_ticked {
                 table.tick(row, is_ticked);
+            }
+            let is_highlighted = highlighted.contains(&car.id);
+            if table.is_selected(row) != is_highlighted {
+                table.select(row, is_highlighted);
             }
             let is_held = self.held.with(|held| held.contains(&car.id));
             let look =
@@ -901,6 +909,8 @@ impl Ui {
             if keep.len() == hidden.len() {
                 keep = self.with_hidden(has_ad);
             }
+        } else {
+            self.table.highlighted.set(BTreeSet::new());
         }
         self.fill(&keep);
         if !self.is_busy() {
@@ -913,6 +923,9 @@ impl Ui {
         let mut keep = self.ticked();
         self.returning_ticks
             .set(ids.iter().filter(|id| keep.remove(*id)).cloned().collect());
+        self.table
+            .highlighted
+            .update(|highlighted| highlighted.retain(|id| !ids.contains(id)));
         self.fill(&keep);
     }
 
@@ -945,7 +958,14 @@ impl Ui {
         }
     }
 
-    /// Ctrl+click ticks or unticks a row, Shift+click does the same for
+    /// Remembers which vehicles are highlighted.
+    pub fn keep_highlights(&self) {
+        let rows = self.controls.list.table.selected_rows();
+        let cars = rows.into_iter().filter_map(|row| self.table.car(row));
+        self.table.highlighted.set(cars.map(|car| car.id).collect());
+    }
+
+    /// Ctrl+click ticks and highlights a row or undoes that, Shift+click does the same for
     /// everything between the last click and this row. If those rows are like that already,
     /// Shift+click does the opposite.
     fn on_click(&self, message: Message) -> Option<LRESULT> {
@@ -963,6 +983,7 @@ impl Ui {
         }
         table.focus();
         table.focus_row(row);
+        table.select(row, false);
         let anchor = self.table.anchor.borrow().clone();
         let mut from = row;
         let mut on = !table.is_ticked(row);
@@ -988,8 +1009,10 @@ impl Ui {
         self.table.filling.set(true);
         for row in rows {
             table.tick(row, on);
+            table.select(row, on);
         }
         self.table.filling.set(false);
+        self.keep_highlights();
         self.show_ticks();
         if !shift {
             self.table.anchor.replace(Anchor { id: car.id, on });

@@ -2,9 +2,9 @@
 
 use windows_sys::Win32::Foundation::{COLORREF, LPARAM, LRESULT};
 use windows_sys::Win32::UI::Controls::{
-    LVIF_STATE, LVIS_STATEIMAGEMASK, LVN_COLUMNCLICK, LVN_ITEMCHANGED, LVN_ITEMCHANGING,
-    LVN_KEYDOWN, NM_CUSTOMDRAW, NM_RCLICK, NMCUSTOMDRAW, NMHDR, NMLISTVIEW, NMLVCUSTOMDRAW,
-    NMLVKEYDOWN,
+    LVIF_STATE, LVIS_SELECTED, LVIS_STATEIMAGEMASK, LVN_COLUMNCLICK, LVN_ITEMCHANGED,
+    LVN_ITEMCHANGING, LVN_KEYDOWN, NM_CUSTOMDRAW, NM_RCLICK, NMCUSTOMDRAW, NMHDR, NMLISTVIEW,
+    NMLVCUSTOMDRAW, NMLVKEYDOWN,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_DELETE, VK_SHIFT};
 
@@ -135,6 +135,9 @@ impl Ui {
             (LVN_ITEMCHANGING, Notice::Table(change)) if self.refuses_tick(change) => Some(1),
             (LVN_ITEMCHANGED, Notice::Table(change)) => {
                 if !self.table.filling.get() && change.uChanged & LVIF_STATE != 0 {
+                    if (change.uNewState ^ change.uOldState) & LVIS_SELECTED != 0 {
+                        self.keep_highlights();
+                    }
                     self.show_ticks();
                 }
                 None

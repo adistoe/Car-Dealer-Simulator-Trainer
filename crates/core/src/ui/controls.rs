@@ -537,9 +537,8 @@ impl Builder<'_> {
             .clamp(1, 100)
             .to_string();
         let limit = self.edit(&limit, ES_NUMBER | ES_CENTER, id::LIMIT, 3);
-        let style = LVS_SHOWSELALWAYS | LVS_SINGLESEL;
         let ex_style = LVS_EX_CHECKBOXES | LVS_EX_HEADERDRAGDROP;
-        let table = self.table(style, ex_style, id::VEHICLES);
+        let table = self.table(LVS_SHOWSELALWAYS, ex_style, id::VEHICLES);
         subclass(*table, on_vehicles);
         let widths = saved_widths(self.settings, self.theme);
         for (index, (column, width)) in Column::ALL.iter().zip(widths).enumerate() {
