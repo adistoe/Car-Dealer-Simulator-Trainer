@@ -21,6 +21,8 @@ features = [
     "Win32_Globalization",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
+    "Win32_Graphics_GdiPlus",
+    "Win32_Storage_Xps",
     "Win32_Security",
     "Win32_System_ApplicationInstallationAndServicing",
     "Win32_System_Diagnostics_Debug",
@@ -38,7 +40,7 @@ features = [
 
 [dev-dependencies.windows-sys]
 workspace = true
-features = ["Win32_Graphics_GdiPlus", "Win32_Storage_Xps", "Win32_System_Com_StructuredStorage"]
+features = ["Win32_Storage_Xps", "Win32_System_Com_StructuredStorage"]
 
 [lints]
 workspace = true

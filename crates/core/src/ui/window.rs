@@ -26,7 +26,7 @@ use windows_sys::Win32::System::SystemInformation::GetTickCount;
 use windows_sys::Win32::System::Threading::{
     EVENT_MODIFY_STATE, OpenEventW, SetEvent, WaitForSingleObject,
 };
-use windows_sys::Win32::UI::Controls::{DRAWITEMSTRUCT, EM_SETSEL};
+use windows_sys::Win32::UI::Controls::{DRAWITEMSTRUCT, EM_SETSEL, ODT_COMBOBOX};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetForegroundWindow, GetMessageW, HWND_TOP,
@@ -62,8 +62,9 @@ use crate::lang::{LANGUAGES, t};
 use crate::log;
 use crate::settings::Settings;
 use crate::win::Window;
-use crate::win::common_controls::{self, ModernLook};
+use crate::win::common_controls::{self, DarkLook, ModernLook, use_dark_look, use_dark_title_bar};
 use crate::win::gdi::Canvas;
+use crate::win::smooth::GdiPlus;
 
 /// Closes the window, because the mod is unloaded.
 const WM_TRAINER_STOP: u32 = WM_APP + 0x3B0;
@@ -176,6 +177,7 @@ fn run(instance: HINSTANCE, settings: Settings, setup: Setup, ready: impl FnOnce
         log!("The common controls are not available");
         return;
     }
+    let _smooth = GdiPlus::start();
     let theme = Theme::new();
     let _classes = Classes::register(instance, &theme);
     let ui = Rc::new(Ui::create(instance, settings, theme, setup));
@@ -311,7 +313,9 @@ impl Ui {
                 null(),
             )
         });
+        use_dark_title_bar(main);
         let content = create_panel(main, WS_VSCROLL, instance);
+        use_dark_look(content, DarkLook::Explorer);
         let bar = create_panel(main, 0, instance);
         let trading = Trading::load(&settings);
         let minimum = trading.minimum.get();
@@ -328,6 +332,7 @@ impl Ui {
             bar,
             controls,
             hot: Cell::new(None),
+            hot_title: Cell::new(None),
             layout: Layout::load(&settings),
             is_new: Cell::new(true),
             next_apps: Cell::new(None),
@@ -440,7 +445,19 @@ impl Ui {
         }
     }
 
+    /// Draws an item without flicker.
     fn draw_item(&self, item: &DRAWITEMSTRUCT) {
+        Canvas(item.hDC).buffered_part(item.rcItem, |canvas| {
+            let hDC = canvas.0;
+            self.draw_item_on(&DRAWITEMSTRUCT { hDC, ..*item });
+        });
+    }
+
+    fn draw_item_on(&self, item: &DRAWITEMSTRUCT) {
+        if item.CtlType == ODT_COMBOBOX {
+            self.draw_entry(item);
+            return;
+        }
         let list = &self.controls.list;
         let control = Window(item.hwndItem);
         let canvas = Canvas(item.hDC);

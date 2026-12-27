@@ -5,20 +5,18 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
-use windows_sys::Win32::Foundation::{COLORREF, LRESULT, RECT};
+use windows_sys::Win32::Foundation::{LRESULT, RECT};
 use windows_sys::Win32::Graphics::Gdi::{
     DT_CENTER, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, HDC, ScreenToClient,
 };
 use windows_sys::Win32::System::SystemServices::{MK_CONTROL, MK_SHIFT};
-use windows_sys::Win32::UI::Controls::{
-    CDRF_DODEFAULT, CDRF_SKIPDEFAULT, EM_SETLIMITTEXT, EM_SETSEL,
-};
+use windows_sys::Win32::UI::Controls::{EM_SETLIMITTEXT, EM_SETSEL};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_RETURN, VK_TAB};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     DLGC_WANTALLKEYS, ES_AUTOHSCROLL, ES_CENTER, ES_NUMBER, GetSystemMetrics, HTCLIENT, IDC_HAND,
     IDC_IBEAM, IDYES, LoadCursorW, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO, SM_CXVSCROLL,
-    SetCursor, WM_APP, WM_CHAR, WM_GETDLGCODE, WM_HSCROLL, WM_KEYDOWN, WM_KILLFOCUS,
-    WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MOUSEWHEEL, WM_SETCURSOR, WM_VSCROLL,
+    SetCursor, WM_APP, WM_CHAR, WM_CTLCOLOREDIT, WM_GETDLGCODE, WM_HSCROLL, WM_KEYDOWN,
+    WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MOUSEWHEEL, WM_SETCURSOR, WM_VSCROLL,
 };
 use windows_sys::core::w;
 
@@ -37,7 +35,7 @@ use crate::log;
 use crate::settings::Settings;
 use crate::win::Window;
 use crate::win::common_controls::{Message, subclass};
-use crate::win::gdi::{Canvas, Object, shrink};
+use crate::win::gdi::{Canvas, shrink};
 use crate::win::window::cursor;
 
 /// Ends the editing of a cell; the first parameter tells whether to use the number
@@ -440,8 +438,8 @@ impl Ui {
             item.count.to_string()
         };
         let rect = shrink(self.cell_rect(row, column), self.s(4), 0);
-        let top = i32::midpoint(rect.top, rect.bottom) - self.s(9);
-        let place = (rect.left, top, rect.right - rect.left, self.s(18));
+        let top = i32::midpoint(rect.top, rect.bottom) - self.s(8);
+        let place = (rect.left, top, rect.right - rect.left, self.s(16));
         let style = (ES_NUMBER | ES_CENTER | ES_AUTOHSCROLL) as u32;
         let table = self.controls.items.table;
         let field = create_child(
@@ -486,40 +484,17 @@ impl Ui {
         }
     }
 
-    pub fn item_row_color(&self, row: usize) -> COLORREF {
-        if self.controls.items.table.is_selected(row) {
-            theme::DOWN
-        } else if row % 2 == 1 {
-            theme::ROW
-        } else {
-            theme::CARD
-        }
-    }
-
-    pub fn draw_item_cell(&self, canvas: HDC, row: usize, column: ItemColumn) -> LRESULT {
-        let canvas = Canvas(canvas);
+    pub fn draw_item_cell(&self, canvas: Canvas, row: usize, column: ItemColumn) {
         let Some(item) = self.items.shown.with(|shown| shown.get(row).cloned()) else {
-            return CDRF_DODEFAULT as LRESULT;
+            return;
         };
-        let table = self.controls.items.table;
-        canvas.fill_color(
-            table.full_cell_rect(row, column as usize),
-            self.item_row_color(row),
-        );
         let rect = self.cell_rect(row, column);
         let is_edited = self.items.cell.with(|cell| {
             cell.as_ref()
                 .is_some_and(|cell| (cell.row, cell.column) == (row, column))
         });
-        {
-            let pen = Object::pen(if is_edited {
-                theme::ACCENT
-            } else {
-                theme::BORDER
-            });
-            let (_pen, _brush) = (canvas.select(&pen), canvas.select(&self.theme.card));
-            canvas.round_rect(rect, self.s(6));
-        }
+        let edge = is_edited.then(|| (theme::FOCUS, self.s(2)));
+        canvas.smooth_box(rect, self.s(5), theme::FIELD, edge);
         let (text, color) = match column {
             ItemColumn::Delete => (t("Delete").to_owned(), theme::DELETE),
             ItemColumn::Condition => (format!("{} %", item.percent), theme::TEXT),
@@ -533,7 +508,6 @@ impl Ui {
             &text,
             DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
         );
-        CDRF_SKIPDEFAULT as LRESULT
     }
 
     /// The name gets the remaining width.
@@ -627,6 +601,7 @@ pub fn on_items(message: Message) -> Option<LRESULT> {
             ui.close_cell(true);
             None
         }
+        WM_CTLCOLOREDIT => Some(ui.color_field(Canvas(message.wparam as HDC))),
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => ui.on_item_click(message),
         WM_SETCURSOR
             if u32::from(message.lparam as u16) == HTCLIENT

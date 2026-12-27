@@ -5,16 +5,20 @@ use std::ptr::{null, null_mut};
 use trainer_common::wide::{from_wide, wide};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{HFONT, InvalidateRect, RDW_ALLCHILDREN, RDW_ERASE};
-use windows_sys::Win32::Graphics::Gdi::{RDW_INVALIDATE, REDRAW_WINDOW_FLAGS, RedrawWindow};
+use windows_sys::Win32::Graphics::Gdi::{
+    RDW_INVALIDATE, RDW_UPDATENOW, REDRAW_WINDOW_FLAGS, RedrawWindow,
+};
 use windows_sys::Win32::UI::Controls::{BST_CHECKED, BST_UNCHECKED, EM_SETCUEBANNER};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     EnableWindow, GetFocus, IsWindowEnabled, SetFocus,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    BM_GETCHECK, BM_SETCHECK, DestroyWindow, GetClientRect, GetCursorPos, GetForegroundWindow,
-    GetWindowRect, GetWindowTextLengthW, GetWindowTextW, IDYES, IsIconic, IsZoomed, KillTimer,
-    MB_ICONQUESTION, MB_YESNO, MESSAGEBOX_RESULT, MESSAGEBOX_STYLE, MessageBoxW, MoveWindow,
-    PostMessageW, SHOW_WINDOW_CMD, SW_HIDE, SW_SHOW, SendMessageW, SetForegroundWindow, SetTimer,
+    BM_GETCHECK, BM_SETCHECK, DestroyWindow, GetClientRect, GetCursorPos, GetDlgCtrlID,
+    GetForegroundWindow, GetSystemMetrics, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
+    IDYES, IsIconic, IsZoomed, KillTimer, MB_ICONQUESTION, MB_YESNO, MESSAGEBOX_RESULT,
+    MESSAGEBOX_STYLE, MessageBoxW, MoveWindow, PostMessageW, SHOW_WINDOW_CMD, SM_CXVIRTUALSCREEN,
+    SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SW_ERASE, SW_HIDE, SW_INVALIDATE,
+    SW_SCROLLCHILDREN, SW_SHOW, ScrollWindowEx, SendMessageW, SetForegroundWindow, SetTimer,
     SetWindowTextW, ShowWindow, WM_SETFONT, WM_SETREDRAW,
 };
 
@@ -45,6 +49,12 @@ impl Window {
         unsafe { PostMessageW(self.0, message, wparam, 0) };
     }
 
+    /// The number of a control.
+    pub fn id(self) -> u16 {
+        // SAFETY: Works with any handle.
+        unsafe { GetDlgCtrlID(self.0) as u16 }
+    }
+
     pub fn text(self) -> String {
         // SAFETY: The size matches the buffer.
         unsafe {
@@ -69,11 +79,11 @@ impl Window {
         changed
     }
 
-    /// The gray text of an empty field.
+    /// The gray text of an empty field without the focus.
     pub fn set_hint(self, text: &str) {
         let text = wide(text);
         // SAFETY: The text is zero-terminated and copied.
-        unsafe { self.send(EM_SETCUEBANNER, 1, text.as_ptr() as LPARAM) };
+        unsafe { self.send(EM_SETCUEBANNER, 0, text.as_ptr() as LPARAM) };
     }
 
     pub fn set_font(self, font: HFONT) {
@@ -154,11 +164,52 @@ impl Window {
         unsafe { InvalidateRect(self.0, null(), 0) };
     }
 
+    /// Draws a part of the window again soon.
+    pub fn invalidate_rect(self, rect: RECT) {
+        // SAFETY: The rectangle is valid.
+        unsafe { InvalidateRect(self.0, &rect, 0) };
+    }
+
     /// Draws the window with all children again.
     pub fn redraw_all(self, flags: REDRAW_WINDOW_FLAGS) {
         let flags = flags | RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN;
         // SAFETY: No region means the whole window.
         unsafe { RedrawWindow(self.0, null(), null_mut(), flags) };
+    }
+
+    /// Whether no part is outside the screens.
+    pub fn is_on_screen(self) -> bool {
+        let mut rect = RECT::default();
+        // SAFETY: Changes the given structure.
+        unsafe { GetWindowRect(self.0, &mut rect) };
+        // SAFETY: Has no requirements.
+        let [x, y, width, height] = [
+            SM_XVIRTUALSCREEN,
+            SM_YVIRTUALSCREEN,
+            SM_CXVIRTUALSCREEN,
+            SM_CYVIRTUALSCREEN,
+        ]
+        .map(|index| unsafe { GetSystemMetrics(index) });
+        rect.left >= x && rect.top >= y && rect.right <= x + width && rect.bottom <= y + height
+    }
+
+    /// Moves the content with all children and draws what comes into view.
+    pub fn scroll_content(self, distance: i32) {
+        let flags = SW_SCROLLCHILDREN | SW_INVALIDATE | SW_ERASE;
+        // SAFETY: Without rectangles and regions, the whole window is meant.
+        unsafe {
+            ScrollWindowEx(
+                self.0,
+                0,
+                distance,
+                null(),
+                null(),
+                null_mut(),
+                null_mut(),
+                flags,
+            );
+            RedrawWindow(self.0, null(), null_mut(), RDW_ALLCHILDREN | RDW_UPDATENOW);
+        }
     }
 
     pub fn has_focus(self) -> bool {

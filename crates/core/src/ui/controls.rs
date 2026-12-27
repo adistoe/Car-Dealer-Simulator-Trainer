@@ -15,23 +15,26 @@ use windows_sys::Win32::UI::Controls::{
     PROGRESS_CLASSW, WC_COMBOBOXW, WC_LISTVIEWW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    BS_3STATE, BS_AUTOCHECKBOX, BS_OWNERDRAW, CBS_DROPDOWNLIST, CreateWindowExW, ES_AUTOHSCROLL,
-    ES_CENTER, ES_NUMBER, ES_RIGHT, GWL_STYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_BORDER,
-    WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_CLIENTEDGE, WS_TABSTOP, WS_VISIBLE,
+    BS_3STATE, BS_AUTOCHECKBOX, BS_OWNERDRAW, CBS_DROPDOWNLIST, CBS_HASSTRINGS, CBS_OWNERDRAWFIXED,
+    CreateWindowExW, ES_AUTOHSCROLL, ES_CENTER, ES_NUMBER, ES_RIGHT, GWL_STYLE, GetWindowLongPtrW,
+    SetWindowLongPtrW, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_TABSTOP, WS_VISIBLE,
     WS_VSCROLL,
 };
 use windows_sys::core::{PCWSTR, w};
 
-use super::drawing::{on_button, on_header};
+use super::drawing::{on_button, on_header, on_progress};
+use super::fields::{on_combo, on_field, set_combo_height};
 use super::items::{ItemColumn, on_items};
+use super::rows::on_table_head;
 use super::sections::Section;
 use super::table::{Column, on_vehicles, saved_widths};
-use super::theme::Theme;
+use super::theme::{self, Theme};
 use super::trading::{DEAL_NAMES, TIMES};
 use crate::app::VERSION;
 use crate::game::contracts::Deal;
 use crate::settings::Settings;
-use crate::win::common_controls::{set_row_height, subclass, use_explorer_theme};
+use crate::win::common_controls::{DarkLook, set_row_height, subclass, use_dark_look};
+use crate::win::tooltip::Tooltip;
 use crate::win::{Combo, List, Window};
 
 /// The numbers of the controls that send commands.
@@ -108,6 +111,11 @@ pub struct Groups {
     pub sections: [Vec<Window>; Section::COUNT],
     /// Texts and buttons on the window background
     pub on_background: BTreeSet<Window>,
+    pub fields: BTreeSet<Window>,
+    /// Tables inside a card with their headers, and the buttons of a choice
+    pub wells: BTreeSet<Window>,
+    /// The options, drawn as switches
+    pub checks: BTreeSet<Window>,
     /// Texts in gray
     pub muted: BTreeSet<Window>,
     /// Their texts follow the selected language
@@ -137,7 +145,9 @@ pub struct ListControls {
     /// The condition for "Tick unrepaired"
     pub limit: Window,
     pub table: List,
-    /// Colors of the table and how to lock a vehicle
+    /// The whole status of a vehicle
+    pub state_tip: Tooltip,
+    /// How to lock a vehicle and to sort
     pub legend: Window,
     /// Free spaces; an area that is not loaded keeps its last known numbers in gray
     pub spaces: Window,
@@ -414,6 +424,7 @@ impl Builder<'_> {
         self.translated(label, text)
     }
 
+    /// A gray text
     fn hint(&mut self, text: &'static str, style: u32) -> Window {
         let label = self.styled_label(text, style);
         self.muted(label)
@@ -428,6 +439,7 @@ impl Builder<'_> {
     fn check(&mut self, text: &'static str) -> Window {
         let style = BS_AUTOCHECKBOX as u32 | WS_TABSTOP;
         let check = self.control(w!("BUTTON"), "", style, 0, id::OPTION);
+        self.groups.checks.insert(check);
         self.translated(check, text)
     }
 
@@ -443,22 +455,43 @@ impl Builder<'_> {
         self.translated(button, text)
     }
 
+    /// A button of a choice lies on a darker area.
+    fn choice(&mut self, button: Window) -> Window {
+        self.groups.wells.insert(button);
+        button
+    }
+
     fn combo(&mut self, id: u16) -> Combo {
-        let style = CBS_DROPDOWNLIST as u32 | WS_VSCROLL | WS_TABSTOP;
-        Combo(self.control(WC_COMBOBOXW, "", style, 0, id))
+        let style = (CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS) as u32
+            | WS_VSCROLL
+            | WS_TABSTOP;
+        let combo = self.control(WC_COMBOBOXW, "", style, 0, id);
+        use_dark_look(combo, DarkLook::Field);
+        set_combo_height(combo, self.theme);
+        subclass(combo, on_combo);
+        Combo(combo)
     }
 
     fn edit(&mut self, text: &str, style: i32, id: u16, longest: usize) -> Window {
         let style = style as u32 | WS_TABSTOP;
-        let edit = self.control(w!("EDIT"), text, style, WS_EX_CLIENTEDGE, id);
+        let edit = self.control(w!("EDIT"), text, style, 0, id);
+        self.groups.fields.insert(edit);
+        subclass(edit, on_field);
         edit.send_number(EM_SETLIMITTEXT, longest, 0);
         edit
     }
 
     fn table(&mut self, style: u32, ex_style: u32, id: u16) -> List {
         let table = List(self.control(WC_LISTVIEWW, "", LVS_REPORT | WS_TABSTOP | style, 0, id));
-        use_explorer_theme(table);
+        use_dark_look(*table, DarkLook::Explorer);
+        let is_well = id != id::VEHICLES;
+        table.set_colors(theme::TEXT, if is_well { theme::WELL } else { theme::CARD });
+        if is_well {
+            self.groups.wells.extend([*table, table.header()]);
+        }
+        set_row_height(table, self.theme.scale(23));
         table.set_extended_style(ex_style | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
+        subclass(table.header(), on_table_head);
         table
     }
 
@@ -469,7 +502,7 @@ impl Builder<'_> {
         let version = self.text(VERSION, SS_LEFT);
         self.on_background(version);
         self.muted(version);
-        let language_label = self.styled_label("Language:", SS_RIGHT);
+        let language_label = self.hint("Language:", SS_RIGHT);
         self.on_background(language_label);
         let language = self.combo(id::LANGUAGE);
         let mut button = |text, id| {
@@ -516,7 +549,12 @@ impl Builder<'_> {
             } else {
                 self.theme.scale(column.width())
             };
-            table.insert_column(index, width, LVCFMT_LEFT);
+            let format = if column.is_number() {
+                LVCFMT_RIGHT
+            } else {
+                LVCFMT_LEFT
+            };
+            table.insert_column(index, width, format);
         }
         ListControls {
             title,
@@ -529,6 +567,7 @@ impl Builder<'_> {
             limit_unit,
             limit,
             table,
+            state_tip: Tooltip::new(*table, self.instance),
             legend: self.text("", SS_OWNERDRAW),
             spaces: self.text("", SS_OWNERDRAW),
             tick_all: self.tick_all(table),
@@ -544,7 +583,7 @@ impl Builder<'_> {
             let style = GetWindowLongPtrW(header.0, GWL_STYLE) | WS_CLIPCHILDREN as isize;
             SetWindowLongPtrW(header.0, GWL_STYLE, style);
         }
-        let size = self.theme.scale(13);
+        let size = self.theme.scale(14);
         let top = ((header.client_rect().bottom - size) / 2).max(0);
         let place = (self.theme.scale(6), top, size, size);
         let style = BS_3STATE as u32;
@@ -566,8 +605,11 @@ impl Builder<'_> {
     fn edit_controls(&mut self) -> EditControls {
         self.section = Some(Section::Edit);
         EditControls {
-            scope_label: self.label("Apply to:"),
-            scope: [0, 1, 2].map(|index| self.plain_button("", id::SCOPE + index)),
+            scope_label: self.hint("Apply to:", SS_LEFT),
+            scope: [0, 1, 2].map(|index| {
+                let button = self.plain_button("", id::SCOPE + index);
+                self.choice(button)
+            }),
             repair_title: self.heading("Care and repair"),
             teleport_title: self.heading("Teleport"),
             paint_title: self.heading("Change color"),
@@ -577,7 +619,7 @@ impl Builder<'_> {
             fuel: self.check("Fill the tank"),
             plates: self.check("Replace license plates"),
             mileage: self.check("Set mileage to 0"),
-            parts_label: self.label("Parts:"),
+            parts_label: self.hint("Parts:", SS_LEFT),
             parts: self.combo(id::PARTS),
             photos: self.check("Take photos"),
             repair_now: self.button("Repair now", id::REPAIR),
@@ -598,7 +640,7 @@ impl Builder<'_> {
         self.section = Some(Section::Trade);
         let amount = self.settings.text("Amount");
         TradeControls {
-            talk_label: self.label("Negotiations:"),
+            talk_label: self.hint("Negotiations:", SS_LEFT),
             talk: self.combo(id::TALK),
             buying: self.check("Buying"),
             selling: self.check("Selling"),
@@ -608,7 +650,7 @@ impl Builder<'_> {
             ),
             sell_on_site: self.check("Sell to customers on site automatically"),
             sell_online: self.check("Sell to online customers automatically"),
-            haggling_label: self.label("Haggling:"),
+            haggling_label: self.hint("Haggling:", SS_LEFT),
             haggling: self.combo(id::HAGGLING),
             minimum_label: self.label("Sell from"),
             minimum_unit: self.label("% of the value"),
@@ -644,7 +686,7 @@ impl Builder<'_> {
                 "For the vehicles chosen under «Apply to», like the ad on the office computer. The price is the highest one within the color range.",
                 SS_LEFT,
             ),
-            range_label: self.label("Price:"),
+            range_label: self.hint("Price:", SS_LEFT),
             range: self.combo(id::RANGE),
             fixed: self.check("Non-negotiable"),
             leasing: self.check("Allow leasing (from level 12)"),
@@ -659,9 +701,9 @@ impl Builder<'_> {
         self.section = Some(Section::Sale);
         ShowroomControls {
             keep_full: self.check("Keep the showroom full"),
-            order_label: self.label("Prefer:"),
-            model_label: self.label("Model:"),
-            color_label: self.label("Color:"),
+            order_label: self.hint("Prefer:", SS_LEFT),
+            model_label: self.hint("Model:", SS_LEFT),
+            color_label: self.hint("Color:", SS_LEFT),
             order: self.combo(id::SHOW_ORDER),
             model: self.combo(id::SHOW_MODEL),
             color: self.combo(id::SHOW_COLOR),
@@ -673,10 +715,10 @@ impl Builder<'_> {
         let price = self.settings.text("SalePrice");
         SaleButtons {
             price: self.edit(&price, ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL, id::PRICE, 9),
-            sell: self.button("Put up for sale", id::SELL),
-            edit: self.button("Change ad", id::EDIT_AD),
-            remove: self.button("Take off sale", id::OFF_SALE),
             load: self.button("Load ad", id::LOAD_AD),
+            remove: self.button("Take off sale", id::OFF_SALE),
+            edit: self.button("Change ad", id::EDIT_AD),
+            sell: self.button("Put up for sale", id::SELL),
         }
     }
 
@@ -687,10 +729,10 @@ impl Builder<'_> {
                 "The new vehicle belongs to you: condition 100 %, full tank, 0 km. Free of charge; it counts towards the vehicle limit.",
                 SS_ENDELLIPSIS,
             ),
-            brand_label: self.label("Brand:"),
-            model_label: self.label("Model:"),
-            color_label: self.label("Color:"),
-            place_label: self.label("Destination:"),
+            brand_label: self.hint("Brand:", SS_LEFT),
+            model_label: self.hint("Model:", SS_LEFT),
+            color_label: self.hint("Color:", SS_LEFT),
+            place_label: self.hint("Destination:", SS_LEFT),
             brand: self.combo(id::BRAND),
             model: self.combo(id::MODEL),
             color: self.combo(id::NEW_COLOR),
@@ -703,7 +745,7 @@ impl Builder<'_> {
         let (label, key) = TIMES[index];
         let number = self.settings.int(key, 1).clamp(1, 99).to_string();
         let index = index as u16;
-        let label = self.label(label);
+        let label = self.hint(label, SS_LEFT);
         let sign = self.text("×", SS_LEFT);
         TimesControls {
             label,
@@ -739,7 +781,8 @@ impl Builder<'_> {
         let stores = [
             self.button("Inventory", id::STORE),
             self.button("Storage", id::STORE + 1),
-        ];
+        ]
+        .map(|button| self.choice(button));
         let search = self.edit("", ES_AUTOHSCROLL, id::ITEM_SEARCH, 60);
         let count = self.text("", SS_ENDELLIPSIS);
         self.muted(count);
@@ -747,11 +790,7 @@ impl Builder<'_> {
             "Click a condition or a number in the table to change it. Several rows: select them with Ctrl or Shift, then change one of them.",
             SS_ENDELLIPSIS,
         );
-        let table = self.table(
-            LVS_SHOWSELALWAYS | WS_BORDER | WS_CLIPCHILDREN,
-            0,
-            id::ITEMS,
-        );
+        let table = self.table(LVS_SHOWSELALWAYS | WS_CLIPCHILDREN, 0, id::ITEMS);
         subclass(*table, on_items);
         set_row_height(table, self.theme.scale(28));
         for (index, column) in ItemColumn::ALL.iter().enumerate() {
@@ -769,9 +808,9 @@ impl Builder<'_> {
             count,
             hint,
             table,
-            item_label: self.label("New item:"),
-            number_label: self.label("Number:"),
-            condition_label: self.label("Condition:"),
+            item_label: self.hint("New item:", SS_LEFT),
+            number_label: self.hint("Number:", SS_LEFT),
+            condition_label: self.hint("Condition:", SS_LEFT),
             condition_unit: self.text("%", SS_LEFT),
             kind: self.combo(id::NEW_KIND),
             item: self.combo(id::NEW_ITEM),
@@ -784,12 +823,8 @@ impl Builder<'_> {
     fn activity_controls(&mut self) -> ActivityControls {
         self.section = Some(Section::Activity);
         let tips = LVS_EX_INFOTIP | LVS_EX_LABELTIP;
-        let table = self.table(
-            LVS_SHOWSELALWAYS | LVS_NOSORTHEADER | WS_BORDER,
-            tips,
-            id::ACTIVITY,
-        );
-        let log = self.table(LVS_SINGLESEL | LVS_NOSORTHEADER | WS_BORDER, tips, id::LOG);
+        let table = self.table(LVS_SHOWSELALWAYS | LVS_NOSORTHEADER, tips, id::ACTIVITY);
+        let log = self.table(LVS_SINGLESEL | LVS_NOSORTHEADER, tips, id::LOG);
         for (list, columns) in [(table, 3), (log, 2)] {
             for index in 0..columns {
                 list.insert_column(index, self.theme.scale(58), LVCFMT_LEFT);
@@ -809,6 +844,8 @@ impl Builder<'_> {
         self.parent = bar;
         let status = self.text("", SS_ENDELLIPSIS);
         let progress = self.control(PROGRESS_CLASSW, "", 0, 0, id::NONE);
+        use_dark_look(progress, DarkLook::Plain);
+        subclass(progress, on_progress);
         progress.set_visible(false);
         let cancel = self.button("Cancel", id::CANCEL_JOB);
         cancel.set_visible(false);

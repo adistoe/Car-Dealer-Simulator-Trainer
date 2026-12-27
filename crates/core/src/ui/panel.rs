@@ -1,18 +1,19 @@
 //! The two panels of the window.
 
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows_sys::Win32::Graphics::Gdi::{BeginPaint, EndPaint, HDC, PAINTSTRUCT, SetBkColor};
+use windows_sys::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::Graphics::Gdi::{HDC, SetBkColor};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     DefWindowProcW, GetScrollInfo, SB_BOTTOM, SB_LINEDOWN, SB_LINEUP, SB_PAGEDOWN, SB_PAGEUP,
     SB_THUMBPOSITION, SB_THUMBTRACK, SB_TOP, SB_VERT, SCROLLINFO, SIF_ALL, WHEEL_DELTA, WM_COMMAND,
-    WM_CTLCOLORBTN, WM_CTLCOLORSTATIC, WM_DRAWITEM, WM_ERASEBKGND, WM_MOUSEWHEEL, WM_NOTIFY,
-    WM_PAINT, WM_PRINTCLIENT, WM_VSCROLL,
+    WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DRAWITEM, WM_ERASEBKGND, WM_LBUTTONDOWN,
+    WM_MOUSEWHEEL, WM_NOTIFY, WM_PAINT, WM_PRINTCLIENT, WM_VSCROLL,
 };
 
 use super::window::guard;
 use super::{Ui, theme};
 use crate::win::Window;
-use crate::win::gdi::Canvas;
+use crate::win::common_controls::Message;
+use crate::win::gdi::{Canvas, Object, paint_window};
 
 pub unsafe extern "system" fn panel_proc(
     window: HWND,
@@ -43,21 +44,23 @@ impl Ui {
             WM_CTLCOLORSTATIC | WM_CTLCOLORBTN => {
                 Some(self.color_control(Canvas(wparam as HDC), Window(lparam as HWND)))
             }
+            WM_CTLCOLOREDIT => Some(self.color_field(Canvas(wparam as HDC))),
+            WM_LBUTTONDOWN if panel == self.content => {
+                self.focus_field(Message {
+                    window: panel,
+                    id,
+                    wparam,
+                    lparam,
+                });
+                Some(0)
+            }
             WM_ERASEBKGND => Some(1),
             WM_PRINTCLIENT => {
                 self.paint_panel(panel, Canvas(wparam as HDC));
                 Some(0)
             }
             WM_PAINT => {
-                let mut paint = PAINTSTRUCT::default();
-                // SAFETY: Begin and end belong together.
-                let canvas = Canvas(unsafe { BeginPaint(panel.0, &mut paint) });
-                let rect = panel.client_rect();
-                canvas.buffered(rect.right, rect.bottom, |canvas| {
-                    self.paint_panel(panel, canvas)
-                });
-                // SAFETY: See above.
-                unsafe { EndPaint(panel.0, &paint) };
+                paint_window(panel, |canvas| self.paint_panel(panel, canvas));
                 Some(0)
             }
             WM_VSCROLL => {
@@ -78,14 +81,32 @@ impl Ui {
         let groups = &self.controls.groups;
         let is_muted = groups.muted.contains(&control);
         canvas.set_text_color(if is_muted { theme::MUTED } else { theme::TEXT });
-        let (color, brush) = if groups.on_background.contains(&control) {
-            (theme::BACKGROUND, &self.theme.background)
-        } else {
-            (theme::CARD, &self.theme.card)
-        };
+        let (color, brush) = self.surface(control);
         // SAFETY: The canvas belongs to the message.
         unsafe { SetBkColor(canvas.0, color) };
         brush.as_brush() as LRESULT
+    }
+
+    /// The colors of input fields and open lists.
+    pub fn color_field(&self, canvas: Canvas) -> LRESULT {
+        canvas.set_text_color(theme::TEXT);
+        // SAFETY: The canvas belongs to the message.
+        unsafe { SetBkColor(canvas.0, theme::FIELD) };
+        self.theme.field.as_brush() as LRESULT
+    }
+
+    /// What is behind a control.
+    pub fn surface(&self, control: Window) -> (COLORREF, &Object) {
+        let groups = &self.controls.groups;
+        if groups.on_background.contains(&control) {
+            (theme::BACKGROUND, &self.theme.background)
+        } else if groups.fields.contains(&control) {
+            (theme::FIELD, &self.theme.field)
+        } else if groups.wells.contains(&control) {
+            (theme::WELL, &self.theme.well)
+        } else {
+            (theme::CARD, &self.theme.card)
+        }
     }
 
     fn on_scroll(&self, panel: Window, action: i32) {

@@ -5,19 +5,20 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
-use windows_sys::Win32::Foundation::LRESULT;
+use windows_sys::Win32::Foundation::{LRESULT, RECT};
 use windows_sys::Win32::Graphics::Gdi::PtInRect;
 use windows_sys::Win32::System::SystemServices::{MK_CONTROL, MK_SHIFT};
 use windows_sys::Win32::UI::Controls::{BST_CHECKED, BST_INDETERMINATE, BST_UNCHECKED};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, BM_GETCHECK, BM_SETCHECK, CreatePopupMenu, DestroyMenu, MF_STRING, TPM_RETURNCMD,
-    TPM_RIGHTBUTTON, TrackPopupMenu, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
+    TPM_RIGHTBUTTON, TrackPopupMenu, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MOUSEMOVE,
 };
 
 use trainer_common::wide::wide;
 
 use super::connection::Link;
 use super::format::{compare, number, percent};
+use super::rows::LABEL_SPACE;
 use super::state::State;
 use super::theme::Theme;
 use super::{NOT_RESPONDING, Ui, with_ui};
@@ -28,6 +29,7 @@ use crate::lang::{t, tf};
 use crate::log;
 use crate::settings::Settings;
 use crate::win::common_controls::Message;
+use crate::win::gdi::WindowCanvas;
 use crate::win::window::cursor;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,6 +93,22 @@ impl Column {
         Self::Status,
     ];
 
+    /// Numbers are easier to compare at the right.
+    pub fn is_number(self) -> bool {
+        matches!(
+            self,
+            Self::Year
+                | Self::Distance
+                | Self::Paint
+                | Self::Body
+                | Self::Technical
+                | Self::Fuel
+                | Self::Mileage
+                | Self::Value
+                | Self::Rating
+        )
+    }
+
     /// The English title, also used in the settings.
     pub fn title(self) -> &'static str {
         self.info().0
@@ -103,26 +121,26 @@ impl Column {
 
     fn info(self) -> (&'static str, i32) {
         match self {
-            Self::Name => ("Vehicle", 170),
-            Self::Safes => ("Safe", 56),
-            Self::Kind => ("Type", 82),
-            Self::Color => ("Color", 86),
-            Self::Plates => ("Plates", 98),
-            Self::Id => ("No.", 62),
+            Self::Name => ("Vehicle", 134),
+            Self::Safes => ("Safe", 44),
+            Self::Kind => ("Type", 80),
+            Self::Color => ("Color", 74),
+            Self::Plates => ("Plates", 94),
+            Self::Id => ("No.", 58),
             Self::Year => ("Year", 58),
-            Self::Distance => ("Distance", 74),
-            Self::Condition => ("Condition", 66),
-            Self::Paint => ("Paint", 52),
-            Self::Body => ("Body", 74),
+            Self::Distance => ("Distance", 78),
+            Self::Condition => ("Condition", 104),
+            Self::Paint => ("Paint", 48),
+            Self::Body => ("Body", 72),
             Self::Technical => ("Technical", 62),
-            Self::Parts => ("Parts", 56),
-            Self::Fuel => ("Fuel", 52),
-            Self::Mileage => ("km", 62),
-            Self::Value => ("Value", 66),
-            Self::Rating => ("Game rating", 84),
+            Self::Parts => ("Parts", 46),
+            Self::Fuel => ("Fuel", 44),
+            Self::Mileage => ("km", 58),
+            Self::Value => ("Value", 52),
+            Self::Rating => ("Game rating", 88),
             Self::Photos => ("Photos", 52),
-            Self::Place => ("Location", 176),
-            Self::Status => ("Status", 196),
+            Self::Place => ("Location", 132),
+            Self::Status => ("Status", 146),
         }
     }
 }
@@ -223,6 +241,9 @@ impl VehicleTable {
     }
 }
 
+/// Set once the condition column was made wide enough for its bar
+const GAUGE_SHOWN: &str = "ConditionGauge";
+
 /// The widths of the last time, those of missing columns are 0.
 pub fn saved_widths(settings: &Settings, theme: &Theme) -> Vec<i32> {
     let mut widths: Vec<i32> = settings
@@ -239,6 +260,10 @@ pub fn saved_widths(settings: &Settings, theme: &Theme) -> Vec<i32> {
     add(19, 1, Column::Safes); // stored up to 0.25.0
     if widths.len() != Column::ALL.len() {
         widths = vec![0; Column::ALL.len()];
+    }
+    if !settings.flag(GAUGE_SHOWN, false) {
+        let width = &mut widths[Column::Condition as usize];
+        *width = (*width).max(theme.scale(Column::Condition.width()));
     }
     widths
 }
@@ -377,6 +402,57 @@ impl Ui {
             }
             _ => lock.to_owned(),
         }
+    }
+
+    /// What the table shows of `state_text`; the rest is in the tooltip.
+    pub fn state_label(&self, car: &Car) -> String {
+        if self.held.with(|held| held.contains(&car.id)) {
+            return self.state_text(car);
+        }
+        let place = self.queue.with(|queue| queue.position(&car.id));
+        if let Some(place) = place.filter(|_| car.lock != Lock::ForSale) {
+            return tf("queue {0}", &[&place]);
+        }
+        let text = match car.lock {
+            Lock::ForSale if car.ad.price > 0.0 => {
+                return tf("for sale: {0} $", &[&number(car.ad.price)]);
+            }
+            Lock::Free if car.service && !car.fresh => {
+                let has_result = self.results.with(|results| results.contains_key(&car.id));
+                if has_result {
+                    return self.state_text(car);
+                }
+                "service vehicle"
+            }
+            Lock::ForSale => "for sale",
+            Lock::ByUser => "locked by you",
+            Lock::InUse => "in use",
+            Lock::Customer => "customer vehicle",
+            Lock::Automated => "automation active",
+            Lock::Unknown => "status not readable",
+            _ => return self.state_text(car),
+        };
+        t(text).to_owned()
+    }
+
+    /// Shows the whole status if the mouse is on a shortened one.
+    fn show_state_tip(&self, message: Message) {
+        let list = &self.controls.list;
+        let hit = list.table.hit_test(message.point());
+        let hit = hit.filter(|&(_, column)| column == Column::Status as usize);
+        let car = hit.and_then(|(row, _)| Some((row, self.table.car(row)?)));
+        let Some((row, car)) = car else {
+            list.state_tip.set("", RECT::default());
+            return;
+        };
+        let rect = list.table.cell_rect(row, Column::Status as usize);
+        let (text, label) = (self.state_text(&car), self.state_label(&car));
+        let is_whole = text == label && {
+            let screen = WindowCanvas::new(*list.table);
+            let _font = screen.canvas.select(&self.theme.font);
+            screen.canvas.text_size(&label).cx + self.s(LABEL_SPACE) <= rect.right - rect.left
+        };
+        list.state_tip.set(if is_whole { "" } else { &text }, rect);
     }
 
     fn cell_text(&self, car: &Car, column: Column) -> String {
@@ -1031,6 +1107,7 @@ impl Ui {
             .map(|index| table.column_width(index).to_string())
             .collect();
         self.settings.set("ColumnWidths", widths.join(","));
+        self.settings.set(GAUGE_SHOWN, 1);
     }
 }
 
@@ -1038,6 +1115,9 @@ impl Ui {
 pub fn on_vehicles(message: Message) -> Option<LRESULT> {
     if matches!(message.id, WM_LBUTTONDOWN | WM_LBUTTONDBLCLK) {
         return with_ui(|ui| ui.on_click(message)).flatten();
+    }
+    if message.id == WM_MOUSEMOVE {
+        with_ui(|ui| ui.show_state_tip(message));
     }
     None
 }

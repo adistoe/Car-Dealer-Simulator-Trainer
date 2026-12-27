@@ -7,6 +7,7 @@
 
 use std::mem::transmute;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::ptr::null;
 use std::sync::OnceLock;
 
 use trainer_common::module::Module;
@@ -14,6 +15,7 @@ use trainer_common::wide::wide;
 use windows_sys::Win32::Foundation::{
     GetLastError, HINSTANCE, HWND, INVALID_HANDLE_VALUE, LPARAM, LRESULT, POINT, WPARAM,
 };
+use windows_sys::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
 use windows_sys::Win32::System::ApplicationInstallationAndServicing::{
     ACTCTXW, ActivateActCtx, CreateActCtxW, DeactivateActCtx, ReleaseActCtx,
 };
@@ -189,10 +191,39 @@ unsafe extern "system" fn subclass_proc(
     result.ok().flatten().unwrap_or_else(|| message.default())
 }
 
-/// Gives a table the look of the Explorer.
-pub fn use_explorer_theme(list: List) {
+/// The dark looks that Windows has for its controls.
+#[derive(Clone, Copy)]
+pub enum DarkLook {
+    /// Tables and scroll bars
+    Explorer,
+    /// Drop-down lists
+    Field,
+    /// Without a theme, so that the control uses its own colors
+    Plain,
+}
+
+pub fn use_dark_look(window: Window, look: DarkLook) {
+    let (name, ids) = match look {
+        DarkLook::Explorer => (w!("DarkMode_Explorer"), null()),
+        DarkLook::Field => (w!("DarkMode_CFD"), null()),
+        DarkLook::Plain => (w!(""), w!("")),
+    };
     // SAFETY: The names are zero-terminated.
-    unsafe { SetWindowTheme(list.0.0, w!("Explorer"), std::ptr::null()) };
+    unsafe { SetWindowTheme(window.0, name, ids) };
+}
+
+/// Makes the title bar of a window dark.
+pub fn use_dark_title_bar(window: Window) {
+    let on: BOOL = 1;
+    // SAFETY: The size matches the value. Older versions of Windows only return an error.
+    unsafe {
+        DwmSetWindowAttribute(
+            window.0,
+            DWMWA_USE_IMMERSIVE_DARK_MODE as u32,
+            (&raw const on).cast(),
+            size_of::<BOOL>() as u32,
+        )
+    };
 }
 
 /// Sets the height of the rows of a table, with an empty image that it deletes itself.

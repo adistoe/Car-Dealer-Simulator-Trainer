@@ -192,10 +192,8 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Locked by you", "Von dir gesperrt"),
     ("Not editable right now", "Derzeit nicht bearbeitbar"),
     ("In the underground garage", "In der Tiefgarage"),
-    ("editable", "bearbeitbar"),
     ("for sale", "zum Verkauf"),
     ("locked by you", "von dir gesperrt"),
-    ("not editable right now", "derzeit nicht bearbeitbar"),
     (
         "Shift+click a title to sort by several columns",
         "Umschalt+Klick auf Titel: nach mehreren Spalten sortieren",
@@ -876,6 +874,12 @@ pub const TEXTS: &[(&str, &str)] = &[
         "service vehicle – only when ticked",
         "Dienstfahrzeug – nur wenn markiert",
     ),
+    ("customer vehicle", "Kundenfahrzeug"),
+    ("service vehicle", "Dienstfahrzeug"),
+    ("automation active", "Automatisierung aktiv"),
+    ("status not readable", "Status nicht lesbar"),
+    ("for sale: {0} $", "zum Verkauf: {0} $"),
+    ("queue {0}", "Warteschlange {0}"),
     // activity and sale queue
     (
         "Activity and sale queue",
@@ -885,7 +889,6 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Time", "Zeit"),
     ("Event", "Ereignis"),
     ("Sale queue", "Verkaufswarteschlange"),
-    ("waiting for a sales space", "wartet auf Verkaufsplatz"),
     ("Waiting for a sales space", "Wartet auf Verkaufsplatz"),
     (
         "waiting for a sales space ({0})",

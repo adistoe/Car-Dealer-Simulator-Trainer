@@ -1,13 +1,21 @@
 //! Drawing.
 
+use std::ptr::{null, null_mut};
+
 use trainer_common::wide::wide;
-use windows_sys::Win32::Foundation::{COLORREF, POINT, RECT, SIZE};
+use windows_sys::Win32::Foundation::{COLORREF, HANDLE, RECT, SIZE};
 use windows_sys::Win32::Graphics::Gdi::{
-    BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreateFontIndirectW, CreatePen,
-    CreateSolidBrush, DRAW_TEXT_FORMAT, DeleteDC, DeleteObject, DrawFocusRect, DrawTextW, FillRect,
-    GetDC, GetStockObject, GetTextExtentPoint32W, HBRUSH, HDC, HFONT, HGDIOBJ, LOGFONTW, LineTo,
-    MoveToEx, NULL_PEN, PS_SOLID, Polygon, ReleaseDC, RoundRect, SRCCOPY, SelectObject, SetBkMode,
-    SetTextColor, TRANSPARENT, TextOutW,
+    AddFontMemResourceEx, BeginPaint, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC,
+    CreateFontIndirectW, CreateSolidBrush, DCX_CACHE, DRAW_TEXT_FORMAT, DeleteDC, DeleteObject,
+    DrawTextW, EndPaint, FillRect, GetCurrentObject, GetDC, GetDCEx, GetTextExtentPoint32W, HBRUSH,
+    HDC, HFONT, HGDIOBJ, LOGFONTW, OBJ_FONT, PAINTSTRUCT, RDW_ALLCHILDREN, RDW_FRAME,
+    RDW_INVALIDATE, RDW_NOCHILDREN, RDW_UPDATENOW, RDW_VALIDATE, RedrawWindow, ReleaseDC,
+    RemoveFontMemResourceEx, SRCCOPY, SelectObject, SetBkMode, SetTextColor, SetViewportOrgEx,
+    TRANSPARENT, TextOutW,
+};
+use windows_sys::Win32::Storage::Xps::{PW_CLIENTONLY, PrintWindow};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GWL_STYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_CLIPCHILDREN,
 };
 
 use super::Window;
@@ -30,11 +38,6 @@ pub fn shrink(rect: RECT, x: i32, y: i32) -> RECT {
 pub struct Object(HGDIOBJ);
 
 impl Object {
-    pub fn pen(color: COLORREF) -> Self {
-        // SAFETY: Has no requirements.
-        Self(unsafe { CreatePen(PS_SOLID, 1, color) })
-    }
-
     pub fn brush(color: COLORREF) -> Self {
         // SAFETY: Has no requirements.
         Self(unsafe { CreateSolidBrush(color) })
@@ -58,6 +61,32 @@ impl Drop for Object {
     fn drop(&mut self) {
         // SAFETY: Nothing else deletes the object.
         unsafe { DeleteObject(self.0) };
+    }
+}
+
+/// A font from memory that only this process can use, until it is dropped.
+pub struct FontFile(HANDLE);
+
+impl FontFile {
+    pub fn load(data: &'static [u8]) -> Option<Self> {
+        let mut count = 0;
+        // SAFETY: The size matches the data.
+        let handle = unsafe {
+            AddFontMemResourceEx(
+                data.as_ptr().cast(),
+                data.len() as u32,
+                null(),
+                &raw mut count,
+            )
+        };
+        (!handle.is_null()).then_some(Self(handle))
+    }
+}
+
+impl Drop for FontFile {
+    fn drop(&mut self) {
+        // SAFETY: Comes from `load`.
+        unsafe { RemoveFontMemResourceEx(self.0) };
     }
 }
 
@@ -92,18 +121,6 @@ impl Canvas {
         }
     }
 
-    /// Draws shapes without a border until the result is dropped.
-    #[must_use]
-    pub fn select_no_pen(self) -> Selected<'static> {
-        // SAFETY: Stock objects always exist.
-        let before = unsafe { SelectObject(self.0, GetStockObject(NULL_PEN)) };
-        Selected {
-            canvas: self,
-            before,
-            _object: std::marker::PhantomData,
-        }
-    }
-
     pub fn fill(self, rect: RECT, brush: &Object) {
         // SAFETY: The brush is valid.
         unsafe { FillRect(self.0, &rect, brush.as_brush()) };
@@ -111,39 +128,6 @@ impl Canvas {
 
     pub fn fill_color(self, rect: RECT, color: COLORREF) {
         self.fill(rect, &Object::brush(color));
-    }
-
-    pub fn line(self, from: (i32, i32), to: (i32, i32)) {
-        // SAFETY: The previous position is not needed.
-        unsafe {
-            MoveToEx(self.0, from.0, from.1, std::ptr::null_mut());
-            LineTo(self.0, to.0, to.1);
-        }
-    }
-
-    pub fn round_rect(self, rect: RECT, radius: i32) {
-        // SAFETY: Has no requirements.
-        unsafe {
-            RoundRect(
-                self.0,
-                rect.left,
-                rect.top,
-                rect.right,
-                rect.bottom,
-                radius,
-                radius,
-            );
-        }
-    }
-
-    pub fn polygon(self, points: &[POINT]) {
-        // SAFETY: The number matches the points.
-        unsafe { Polygon(self.0, points.as_ptr(), points.len() as i32) };
-    }
-
-    pub fn focus_rect(self, rect: RECT) {
-        // SAFETY: The rectangle is valid.
-        unsafe { DrawFocusRect(self.0, &rect) };
     }
 
     /// Texts do not fill their background.
@@ -181,17 +165,66 @@ impl Canvas {
 
     /// Draws into a picture first and shows it at once, so that nothing flickers.
     pub fn buffered(self, width: i32, height: i32, draw: impl FnOnce(Canvas)) {
+        let rect = RECT {
+            left: 0,
+            top: 0,
+            right: width,
+            bottom: height,
+        };
+        self.buffered_part(rect, draw);
+    }
+
+    /// Like `buffered`, but only for a part, which keeps its coordinates.
+    pub fn buffered_part(self, rect: RECT, draw: impl FnOnce(Canvas)) {
+        let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
         // SAFETY: Everything that is created here is released at the end.
         unsafe {
             let memory = CreateCompatibleDC(self.0);
             let bitmap = CreateCompatibleBitmap(self.0, width.max(1), height.max(1));
             let before = SelectObject(memory, bitmap);
+            SetViewportOrgEx(memory, -rect.left, -rect.top, null_mut());
+            // The font of the control
+            SelectObject(memory, GetCurrentObject(self.0, OBJ_FONT as u32));
             draw(Canvas(memory));
-            BitBlt(self.0, 0, 0, width, height, memory, 0, 0, SRCCOPY);
+            let (x, y) = (rect.left, rect.top);
+            BitBlt(self.0, x, y, width, height, memory, x, y, SRCCOPY);
             SelectObject(memory, before);
             DeleteObject(bitmap);
             DeleteDC(memory);
         }
+    }
+}
+
+/// Handles `WM_PAINT` without flicker.
+pub fn paint_window(window: Window, draw: impl FnOnce(Canvas)) {
+    let mut paint = PAINTSTRUCT::default();
+    let rect = window.client_rect();
+    // SAFETY: Begin and end belong together.
+    unsafe {
+        Canvas(BeginPaint(window.0, &mut paint)).buffered(rect.right, rect.bottom, draw);
+        EndPaint(window.0, &paint);
+    }
+}
+
+/// Draws a window with all its children off the screen and shows the finished picture. Without
+/// this, the controls appear one after another.
+pub fn draw_at_once(window: Window) {
+    let rect = window.client_rect();
+    // SAFETY: The window is valid, and the style is put back.
+    unsafe {
+        let style = GetWindowLongPtrW(window.0, GWL_STYLE);
+        // The picture must cover the children too.
+        SetWindowLongPtrW(window.0, GWL_STYLE, style & !(WS_CLIPCHILDREN as isize));
+        let screen = GetDCEx(window.0, null_mut(), DCX_CACHE);
+        Canvas(screen).buffered(rect.right, rect.bottom, |canvas| {
+            PrintWindow(window.0, canvas.0, PW_CLIENTONLY);
+        });
+        ReleaseDC(window.0, screen);
+        SetWindowLongPtrW(window.0, GWL_STYLE, style);
+        let done = RDW_VALIDATE | RDW_ALLCHILDREN;
+        RedrawWindow(window.0, null(), null_mut(), done);
+        let frame = RDW_FRAME | RDW_INVALIDATE | RDW_NOCHILDREN | RDW_UPDATENOW;
+        RedrawWindow(window.0, null(), null_mut(), frame);
     }
 }
 

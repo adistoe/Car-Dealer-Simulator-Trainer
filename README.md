@@ -124,7 +124,8 @@ runs, but malware uses the same technique. The files are also not signed and har
 - **Free spaces:** the line above the table shows the free and the total number of spaces of every parking
   area, the showroom, the underground garage and the Tow Transporter; a red 0 means it is full. An area that
   is too far away to be loaded keeps the last known numbers in gray.
-- **Colors:** the legend below the table shows what they mean.
+- **Colors:** each row has the color of its status, which stands in the last column. Point at a shortened
+  status to read all of it.
 - **Lock:** right-click a vehicle and choose **Lock**, for example for your own car or the one you use with
   the trailer. A locked vehicle (orange) cannot be ticked, does not count as part of **All** and is not
   changed by any button until you unlock it the same way. If the row is ticked, all ticked vehicles can be
@@ -420,3 +421,6 @@ The code follows the [Rust Style Guide](https://doc.rust-lang.org/style-guide/) 
 ## License
 
 [GNU General Public License v3.0](LICENSE)
+
+The window uses the font [Lato](crates/core/assets/lato), which is under the
+[SIL Open Font License 1.1](crates/core/assets/lato/OFL.txt).

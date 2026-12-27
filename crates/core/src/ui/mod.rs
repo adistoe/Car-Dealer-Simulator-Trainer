@@ -5,6 +5,7 @@ mod commands;
 mod connection;
 pub(crate) mod controls;
 mod drawing;
+mod fields;
 pub(crate) mod format;
 mod items;
 mod language;
@@ -13,6 +14,7 @@ mod notifications;
 mod panel;
 mod places;
 mod polling;
+mod rows;
 mod sale_options;
 mod sections;
 pub(crate) mod state;
@@ -109,6 +111,8 @@ pub struct Ui {
     pub controls: Controls,
     /// The button under the mouse
     pub hot: Cell<Option<Window>>,
+    /// The title of a table under the mouse: the header and the column
+    pub hot_title: Cell<Option<(Window, usize)>>,
     pub layout: Layout,
     /// The vehicles were not read yet
     pub is_new: Cell<bool>,

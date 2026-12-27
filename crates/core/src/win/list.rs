@@ -3,15 +3,17 @@
 use std::ops::Deref;
 
 use trainer_common::wide::{from_wide, wide};
-use windows_sys::Win32::Foundation::{LPARAM, POINT, RECT, WPARAM};
+use windows_sys::Win32::Foundation::{COLORREF, LPARAM, POINT, RECT, WPARAM};
 use windows_sys::Win32::UI::Controls::{
-    LVCF_FMT, LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW, LVCOLUMNW_FORMAT, LVHITTESTINFO, LVIF_PARAM,
-    LVIF_TEXT, LVIR_BOUNDS, LVIR_LABEL, LVIS_FOCUSED, LVIS_SELECTED, LVIS_STATEIMAGEMASK, LVITEMW,
-    LVM_DELETEITEM, LVM_GETCOLUMNWIDTH, LVM_GETHEADER, LVM_GETITEMCOUNT, LVM_GETITEMRECT,
-    LVM_GETITEMSTATE, LVM_GETITEMTEXTW, LVM_GETITEMW, LVM_GETNEXTITEM, LVM_GETSUBITEMRECT,
-    LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_REDRAWITEMS, LVM_SETCOLUMNW, LVM_SETCOLUMNWIDTH,
-    LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMSTATE, LVM_SETITEMTEXTW, LVM_SETITEMW,
-    LVM_SETSELECTIONMARK, LVM_SUBITEMHITTEST, LVNI_SELECTED,
+    HDI_FORMAT, HDI_TEXT, HDITEMW, HDM_GETITEMCOUNT, HDM_GETITEMRECT, HDM_GETITEMW,
+    HEADER_CONTROL_FORMAT_FLAGS, LVCF_FMT, LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW, LVCOLUMNW_FORMAT,
+    LVHITTESTINFO, LVIF_PARAM, LVIF_TEXT, LVIR_BOUNDS, LVIR_LABEL, LVIS_FOCUSED, LVIS_SELECTED,
+    LVIS_STATEIMAGEMASK, LVITEMW, LVM_DELETEITEM, LVM_GETCOLUMNWIDTH, LVM_GETHEADER,
+    LVM_GETITEMCOUNT, LVM_GETITEMRECT, LVM_GETITEMSTATE, LVM_GETITEMTEXTW, LVM_GETITEMW,
+    LVM_GETNEXTITEM, LVM_GETSUBITEMRECT, LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_REDRAWITEMS,
+    LVM_SETBKCOLOR, LVM_SETCOLUMNW, LVM_SETCOLUMNWIDTH, LVM_SETEXTENDEDLISTVIEWSTYLE,
+    LVM_SETITEMSTATE, LVM_SETITEMTEXTW, LVM_SETITEMW, LVM_SETSELECTIONMARK, LVM_SETTEXTBKCOLOR,
+    LVM_SETTEXTCOLOR, LVM_SUBITEMHITTEST, LVNI_SELECTED,
 };
 
 use super::Window;
@@ -40,6 +42,13 @@ impl List {
 
     pub fn set_extended_style(self, style: u32) {
         self.send_number(LVM_SETEXTENDEDLISTVIEWSTYLE, 0, style as LPARAM);
+    }
+
+    /// The colors of the rows and of the empty area.
+    pub fn set_colors(self, text: COLORREF, background: COLORREF) {
+        self.send_number(LVM_SETTEXTCOLOR, 0, text as LPARAM);
+        self.send_number(LVM_SETTEXTBKCOLOR, 0, background as LPARAM);
+        self.send_number(LVM_SETBKCOLOR, 0, background as LPARAM);
     }
 
     pub fn header(self) -> Window {
@@ -252,4 +261,36 @@ impl List {
     pub fn redraw_row(self, row: usize) {
         self.send_number(LVM_REDRAWITEMS, row, row as LPARAM);
     }
+}
+
+/// A column title.
+pub struct Heading {
+    pub rect: RECT,
+    pub text: String,
+    pub format: HEADER_CONTROL_FORMAT_FLAGS,
+}
+
+/// The column titles of a table by the index of their column.
+pub fn headings(header: Window) -> impl Iterator<Item = Heading> {
+    let count = header.send_number(HDM_GETITEMCOUNT, 0, 0).max(0) as usize;
+    (0..count).map(move |index| {
+        let mut rect = RECT::default();
+        let mut text = [0; 128];
+        let mut item = HDITEMW {
+            mask: HDI_TEXT | HDI_FORMAT,
+            pszText: text.as_mut_ptr(),
+            cchTextMax: text.len() as i32,
+            ..Default::default()
+        };
+        // SAFETY: The header fills the structures, and the size matches the buffer.
+        unsafe {
+            header.send(HDM_GETITEMRECT, index, (&raw mut rect) as LPARAM);
+            header.send(HDM_GETITEMW, index, (&raw mut item) as LPARAM);
+        }
+        Heading {
+            rect,
+            text: from_wide(&text),
+            format: item.fmt,
+        }
+    })
 }

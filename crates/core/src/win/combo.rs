@@ -53,7 +53,10 @@ impl Combo {
 
     /// The text of the chosen entry.
     pub fn selected_text(self) -> Option<String> {
-        let index = self.selected()?;
+        self.entry_text(self.selected()?)
+    }
+
+    pub fn entry_text(self, index: usize) -> Option<String> {
         let len = usize::try_from(self.0.send_number(CB_GETLBTEXTLEN, index, 0)).ok()?;
         let mut buffer = vec![0u16; len + 1];
         // SAFETY: The buffer has the size that the list needs.

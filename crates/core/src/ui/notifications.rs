@@ -2,29 +2,24 @@
 
 use windows_sys::Win32::Foundation::{COLORREF, LPARAM, LRESULT};
 use windows_sys::Win32::UI::Controls::{
-    CDDS_ITEMPREPAINT, CDDS_PREPAINT, CDDS_SUBITEM, CDIS_FOCUS, CDIS_HOT, CDIS_SELECTED,
-    CDRF_DODEFAULT, CDRF_NOTIFYITEMDRAW, CDRF_NOTIFYSUBITEMDRAW, LVIF_STATE, LVIS_STATEIMAGEMASK,
-    LVN_COLUMNCLICK, LVN_ITEMCHANGED, LVN_ITEMCHANGING, LVN_KEYDOWN, NM_CUSTOMDRAW, NM_RCLICK,
-    NMHDR, NMLISTVIEW, NMLVCUSTOMDRAW, NMLVKEYDOWN,
+    LVIF_STATE, LVIS_STATEIMAGEMASK, LVN_COLUMNCLICK, LVN_ITEMCHANGED, LVN_ITEMCHANGING,
+    LVN_KEYDOWN, NM_CUSTOMDRAW, NM_RCLICK, NMCUSTOMDRAW, NMHDR, NMLISTVIEW, NMLVCUSTOMDRAW,
+    NMLVKEYDOWN,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_DELETE, VK_SHIFT};
 
 use super::activity::ActKind;
-use super::items::ItemColumn;
 use super::{Ui, theme};
 use crate::game::types::Lock;
+use crate::win::Window;
 
 /// The state image of a ticked check box
 const TICKED: u32 = 2;
-
-const NOTIFY_ROWS: LRESULT = CDRF_NOTIFYITEMDRAW as LRESULT;
-const DEFAULT: LRESULT = CDRF_DODEFAULT as LRESULT;
 
 /// A notification with the data that belongs to its code.
 enum Notice<'a> {
     Key(u16),
     Table(&'a NMLISTVIEW),
-    Draw(&'a mut NMLVCUSTOMDRAW),
     Other,
 }
 
@@ -39,7 +34,6 @@ unsafe fn read_notice<'a>(lparam: LPARAM, code: u32) -> Notice<'a> {
             LVN_ITEMCHANGING | LVN_ITEMCHANGED | LVN_COLUMNCLICK => {
                 Notice::Table(&*(lparam as *const NMLISTVIEW))
             }
-            NM_CUSTOMDRAW => Notice::Draw(&mut *(lparam as *mut NMLVCUSTOMDRAW)),
             // The start of this structure is the same.
             NM_RCLICK => Notice::Table(&*(lparam as *const NMLISTVIEW)),
             _ => Notice::Other,
@@ -60,6 +54,10 @@ impl Ui {
             (header.hwndFrom, header.code)
         };
         let controls = &self.controls;
+        if code == NM_CUSTOMDRAW {
+            // SAFETY: The parameter belongs to this notification.
+            return unsafe { self.on_draw(Window(from), lparam) };
+        }
         // SAFETY: Only for notifications of the tables.
         let notice = || unsafe { read_notice(lparam, code) };
         if from == controls.items.table.0.0 {
@@ -73,6 +71,26 @@ impl Ui {
         }
     }
 
+    /// # Safety
+    ///
+    /// `lparam` must come from an `NM_CUSTOMDRAW` notification.
+    unsafe fn on_draw(&self, from: Window, lparam: LPARAM) -> Option<LRESULT> {
+        let controls = &self.controls;
+        if controls.groups.checks.contains(&from) {
+            // SAFETY: Buttons send this structure with the notification.
+            return Some(self.draw_check(unsafe { &*(lparam as *const NMCUSTOMDRAW) }));
+        }
+        let tables = [
+            controls.list.table,
+            controls.items.table,
+            controls.activity.table,
+            controls.activity.log,
+        ];
+        let table = tables.into_iter().find(|table| table.0 == from)?;
+        // SAFETY: Tables send this structure with the notification.
+        Some(self.draw_table(table, unsafe { &*(lparam as *const NMLVCUSTOMDRAW) }))
+    }
+
     fn on_item_table(&self, code: u32, notice: Notice) -> Option<LRESULT> {
         match notice {
             Notice::Table(data) if code == LVN_COLUMNCLICK => {
@@ -83,30 +101,7 @@ impl Ui {
                 self.delete_items(&self.chosen_items());
                 Some(0)
             }
-            Notice::Draw(draw) => Some(self.draw_item_row(draw)),
             _ => None,
-        }
-    }
-
-    fn draw_item_row(&self, draw: &mut NMLVCUSTOMDRAW) -> LRESULT {
-        const CELL: u32 = CDDS_ITEMPREPAINT | CDDS_SUBITEM;
-        let row = draw.nmcd.dwItemSpec;
-        match draw.nmcd.dwDrawStage {
-            CDDS_PREPAINT => NOTIFY_ROWS,
-            CDDS_ITEMPREPAINT => {
-                // One color for the whole row
-                draw.nmcd.uItemState &= !(CDIS_SELECTED | CDIS_FOCUS | CDIS_HOT);
-                draw.clrText = theme::TEXT;
-                draw.clrTextBk = self.item_row_color(row);
-                CDRF_NOTIFYSUBITEMDRAW as LRESULT
-            }
-            CELL => match ItemColumn::ALL.get(draw.iSubItem as usize) {
-                Some(column) if column.is_clickable() => {
-                    self.draw_item_cell(draw.nmcd.hdc, row, *column)
-                }
-                _ => DEFAULT,
-            },
-            _ => DEFAULT,
         }
     }
 
@@ -117,17 +112,12 @@ impl Ui {
                 self.drop_waiting();
                 self.show_activity();
             }
-            Notice::Draw(draw) => match draw.nmcd.dwDrawStage {
-                CDDS_PREPAINT => return NOTIFY_ROWS,
-                CDDS_ITEMPREPAINT => draw.clrText = self.activity_color(draw.nmcd.dwItemSpec),
-                _ => {}
-            },
             _ => {}
         }
         0
     }
 
-    fn activity_color(&self, row: usize) -> COLORREF {
+    pub fn activity_color(&self, row: usize) -> COLORREF {
         match self
             .activity
             .acts
@@ -161,20 +151,6 @@ impl Ui {
                 self.sort_by(click.iSubItem as usize, is_shift_down);
                 Some(0)
             }
-            (NM_CUSTOMDRAW, Notice::Draw(draw)) => match draw.nmcd.dwDrawStage {
-                CDDS_PREPAINT => Some(NOTIFY_ROWS),
-                CDDS_ITEMPREPAINT => {
-                    let row = draw.nmcd.dwItemSpec;
-                    draw.clrText = self.vehicle_color(row);
-                    draw.clrTextBk = if row % 2 == 1 {
-                        theme::ROW
-                    } else {
-                        theme::CARD
-                    };
-                    Some(DEFAULT)
-                }
-                _ => None,
-            },
             _ => None,
         }
     }
@@ -196,7 +172,7 @@ impl Ui {
         true
     }
 
-    fn vehicle_color(&self, row: usize) -> COLORREF {
+    pub fn vehicle_color(&self, row: usize) -> COLORREF {
         let Some(car) = self.table.car(row) else {
             return theme::TEXT;
         };

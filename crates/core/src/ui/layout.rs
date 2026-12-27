@@ -4,7 +4,7 @@
 //! bar at the bottom. Controls get their places in `Arrangement`; nothing is placed when they are
 //! created.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ptr::null_mut;
 
 use windows_sys::Win32::Foundation::RECT;
@@ -16,12 +16,13 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::Ui;
+use super::fields::FieldBox;
 use super::sections::Section;
 use super::state::State;
 use crate::game::sale_ads::PriceRange;
 use crate::settings::Settings;
-use crate::win::gdi::WindowCanvas;
-use crate::win::{Combo, Window};
+use crate::win::gdi::{WindowCanvas, draw_at_once};
+use crate::win::{Combo, List, Window};
 
 /// Which vehicles the actions use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,14 +37,12 @@ impl Scope {
     pub const ALL: [Self; 3] = [Self::Ticked, Self::All, Self::Current];
 }
 
-/// A white area.
+/// An area with a title.
 #[derive(Clone)]
 pub struct Card {
     pub rect: RECT,
     /// The height of the title row
     pub head: i32,
-    /// Dividers
-    pub lines: Vec<i32>,
 }
 
 pub struct Layout {
@@ -51,6 +50,7 @@ pub struct Layout {
     pub open: [Cell<bool>; Section::COUNT],
     pub scope: Cell<Scope>,
     pub cards: State<Vec<Card>>,
+    pub boxes: State<Vec<FieldBox>>,
     /// The height that the free spaces have got
     pub spaces_height: Cell<i32>,
     scroll: Cell<i32>,
@@ -65,6 +65,7 @@ impl Layout {
                 .map(|section| Cell::new(settings.flag(&section.key(), section.starts_open()))),
             scope: Cell::new(Scope::ALL[settings.index("Scope", 0, 3)]),
             cards: State::default(),
+            boxes: State::default(),
             spaces_height: Cell::new(0),
             scroll: Cell::new(0),
             content_height: Cell::new(0),
@@ -97,7 +98,12 @@ const MARGIN: i32 = 10;
 /// Between two cards
 const CARD_GAP: i32 = 6;
 /// Above and below the content of a card
-const PADDING: i32 = 8;
+const ABOVE: i32 = 2;
+const BELOW: i32 = 10;
+/// Before the first field of a line
+const LABEL: i32 = 90;
+/// The least width of the options for ads
+const SALE_CHECK: i32 = 330;
 /// The height of a button
 const ROW: i32 = 26;
 /// From one row of controls to the next
@@ -121,6 +127,7 @@ struct Arrangement<'a> {
     /// The content of the cards
     left: i32,
     width: i32,
+    boxes: RefCell<Vec<FieldBox>>,
 }
 
 impl<'a> Arrangement<'a> {
@@ -133,6 +140,7 @@ impl<'a> Arrangement<'a> {
             panel,
             left,
             width,
+            boxes: RefCell::default(),
         }
     }
 
@@ -186,12 +194,57 @@ impl<'a> Arrangement<'a> {
 
     /// An input field in a row that starts at `y`.
     fn field(&self, window: Window, x: i32, y: i32, width: i32) {
-        self.put(window, x, y + self.s(2), width, self.s(22));
+        self.place_box(window, (x, y, width, self.s(ROW)), false);
+        let margin = self.s(if width < self.s(60) { 4 } else { 9 });
+        self.put(
+            window,
+            x + margin,
+            y + self.s(5),
+            width - 2 * margin,
+            self.s(16),
+        );
+    }
+
+    /// A table inside a card. Returns the width of its rows.
+    fn table(&self, table: List, x: i32, y: i32, width: i32, height: i32) -> i32 {
+        self.place_box(*table, (x, y, width, height), true);
+        let margin = self.s(4);
+        let inner = width - 2 * margin;
+        self.put(*table, x + margin, y + margin, inner, height - 2 * margin);
+        inner
+    }
+
+    /// The buttons of a choice, side by side on a darker area.
+    fn choice(&self, buttons: &[(Window, i32)], left: i32, y: i32) {
+        let margin = self.s(2);
+        let width = buttons.iter().map(|(_, width)| width).sum();
+        self.place_box(buttons[0].0, (left, y, width, self.s(ROW)), true);
+        let mut x = left;
+        for &(button, width) in buttons {
+            let height = self.s(ROW) - 2 * margin;
+            self.put(button, x + margin, y + margin, width - 2 * margin, height);
+            x += width;
+        }
+    }
+
+    fn place_box(&self, window: Window, place: (i32, i32, i32, i32), is_well: bool) {
+        let (left, top, width, height) = place;
+        let rect = RECT {
+            left,
+            top,
+            right: left + width,
+            bottom: top + height,
+        };
+        self.boxes.borrow_mut().push(FieldBox {
+            window,
+            rect,
+            is_well,
+        });
     }
 
     /// A drop-down list in a row that starts at `y`. The height includes the open list.
     fn combo(&self, combo: Combo, x: i32, y: i32, width: i32, height: i32) {
-        self.put(combo.0, x, y + self.s(1), width, self.s(height));
+        self.put(combo.0, x, y, width, self.s(height));
     }
 
     fn hide(&self, window: Window) {
@@ -217,6 +270,7 @@ impl<'a> Arrangement<'a> {
         }
         if self.moves.is_some() {
             self.ui.layout.cards.set(cards);
+            self.ui.layout.boxes.set(self.boxes.take());
         }
         y + self.s(2) - top
     }
@@ -337,11 +391,7 @@ impl<'a> Arrangement<'a> {
             right: self.panel - margin,
             bottom,
         };
-        cards.push(Card {
-            rect,
-            head,
-            lines: Vec::new(),
-        });
+        cards.push(Card { rect, head });
         bottom + self.s(CARD_GAP)
     }
 
@@ -357,11 +407,10 @@ impl<'a> Arrangement<'a> {
             head - 2,
         );
         let mut bottom = y + head;
-        let mut lines = Vec::new();
         if self.ui.layout.is_open(section) {
-            let top = bottom + self.s(PADDING);
+            let top = bottom + self.s(ABOVE);
             let end = match section {
-                Section::Edit => self.edit(top, &mut lines),
+                Section::Edit => self.edit(top),
                 Section::Trade => self.trade(top),
                 Section::Deals => self.deals(top),
                 Section::Extras => self.extras(top),
@@ -370,7 +419,7 @@ impl<'a> Arrangement<'a> {
                 Section::Items => self.items(top),
                 Section::Activity => self.activity(top),
             };
-            bottom = end + self.s(PADDING);
+            bottom = end + self.s(BELOW);
         } else {
             for &control in &self.ui.controls.groups.sections[section as usize] {
                 self.hide(control);
@@ -382,7 +431,7 @@ impl<'a> Arrangement<'a> {
             right: self.panel - margin,
             bottom,
         };
-        cards.push(Card { rect, head, lines });
+        cards.push(Card { rect, head });
         bottom + self.s(CARD_GAP)
     }
 
@@ -396,7 +445,7 @@ impl<'a> Arrangement<'a> {
         } else {
             self.width
         };
-        self.put(*activity.table, self.left, y, table, height);
+        let rows = self.table(activity.table, self.left, y, table, height);
         let buttons = y + height + self.s(6);
         let mut x = self.left;
         for (button, width) in [
@@ -416,29 +465,23 @@ impl<'a> Arrangement<'a> {
             let top = end + self.s(6);
             (self.left, top, self.width, top + self.s(110))
         };
-        self.put(*activity.log, x, top, log, bottom - top);
+        let log = self.table(activity.log, x, top, log, bottom - top);
         if self.moves.is_some() {
-            self.ui.size_activity_columns(table, log);
+            self.ui.size_activity_columns(rows, log);
         }
         bottom
     }
 
-    fn edit(&self, y: i32, lines: &mut Vec<i32>) -> i32 {
+    fn edit(&self, y: i32) -> i32 {
         let edit = &self.ui.controls.edit;
         let left = self.left;
-        let label = self.s(90);
+        let label = self.s(LABEL);
         self.text(edit.scope_label, left, y, label);
         let (ticked, all) = (self.s(150), self.s(130));
-        let rest = self.width - label - ticked - all - self.s(12);
-        let mut x = left + label;
-        for (button, width) in edit
-            .scope
-            .into_iter()
-            .zip([ticked, all, rest.min(self.s(360))])
-        {
-            self.button(button, x, y, width);
-            x += width + self.s(6);
-        }
+        let rest = self.width - label - ticked - all;
+        let widths = [ticked, all, rest.min(self.s(360))];
+        let buttons: Vec<_> = edit.scope.into_iter().zip(widths).collect();
+        self.choice(&buttons, left + label, y);
 
         // Three columns, each with its button at the bottom right
         let titles = y + self.s(ROW + 8);
@@ -446,7 +489,6 @@ impl<'a> Arrangement<'a> {
         let first = (self.width * 46 / 100).max(self.s(410));
         let other = (self.width - first - 2 * gap) / 2;
         let (second_x, third_x) = (left + first + gap, left + first + other + 2 * gap);
-        lines.extend([second_x - gap / 2, third_x - gap / 2]);
         self.put(edit.repair_title, left, titles, first, self.s(TEXT));
         self.put(edit.teleport_title, second_x, titles, other, self.s(TEXT));
         self.put(edit.paint_title, third_x, titles, other, self.s(TEXT));
@@ -466,11 +508,17 @@ impl<'a> Arrangement<'a> {
             self.check(check, x, line, half - self.s(8));
         }
         let parts = y + self.s(3 * CHECK + 4);
-        self.text(edit.parts_label, left, parts, self.s(46));
-        self.combo(edit.parts, left + self.s(48), parts, half - self.s(60), 300);
-
         // In a narrow window, the buttons and the labels of the lists get lines of their own.
         let is_wide = first >= self.s(600);
+        let label = self.s(if is_wide { LABEL } else { 48 });
+        self.text(edit.parts_label, left, parts, label);
+        self.combo(
+            edit.parts,
+            left + label,
+            parts,
+            half - label - self.s(12),
+            300,
+        );
         let button = self.s(150);
         let (buttons, photos) = if is_wide {
             (parts, half - button - self.s(8))
@@ -500,28 +548,30 @@ impl<'a> Arrangement<'a> {
         buttons + self.s(ROW)
     }
 
-    /// Returns the bottom.
+    /// The lists stand below the columns of the check boxes if there is room. Returns the bottom.
     fn showroom(&self, mut y: i32) -> i32 {
         let show = &self.ui.controls.show;
-        self.check(show.keep_full, self.left, y, self.s(260));
-        let mut x = self.left + self.s(272);
-        if self.width < self.s(1160) {
+        let (columns, column) = self.check_columns(SALE_CHECK);
+        self.check(show.keep_full, self.left, y, column - self.s(12));
+        let (first, column) = if columns == 4 {
+            (1, column)
+        } else {
             y += self.s(LINE);
-            x = self.left;
-        }
-        for (label, combo, label_width, combo_width) in [
-            (show.order_label, show.order, 76, 200),
-            (show.model_label, show.model, 54, 210),
-            (show.color_label, show.color, 46, 150),
-        ] {
-            let (label_width, combo_width) = (self.s(label_width), self.s(combo_width));
-            if x + label_width + combo_width > self.right() {
-                y += self.s(LINE);
-                x = self.left;
-            }
-            self.text(label, x, y, label_width);
-            self.combo(combo, x + label_width, y, combo_width, 420);
-            x += label_width + combo_width + self.s(16);
+            (0, self.width / 3)
+        };
+        let label = self.s(58);
+        for ((text, combo), index) in [
+            (show.order_label, show.order),
+            (show.model_label, show.model),
+            (show.color_label, show.color),
+        ]
+        .into_iter()
+        .zip(first..)
+        {
+            let x = self.left + index * column;
+            let width = (column - label - self.s(12)).min(self.s(250));
+            self.text(text, x, y, label);
+            self.combo(combo, x + label, y, width, 420);
         }
         y + self.s(ROW)
     }
@@ -529,23 +579,31 @@ impl<'a> Arrangement<'a> {
     fn sale(&self, mut y: i32) -> i32 {
         let (ads, sale) = (&self.ui.controls.ads, &self.ui.controls.sale);
         y = self.hint(ads.hint, y);
-        self.text(ads.range_label, self.left, y, self.s(50));
-        self.combo(ads.range, self.left + self.s(52), y, self.s(260), 300);
+        let range_x = self.left + self.s(LABEL);
+        self.text(ads.range_label, self.left, y, self.s(LABEL));
+        self.combo(ads.range, range_x, y, self.s(260), 300);
         let range = ads.range.selected().map(|index| PriceRange::ALL[index]);
+        let price_x = range_x + self.s(268);
         if range == Some(PriceRange::Own) {
-            self.field(sale.price, self.left + self.s(320), y, self.s(100));
+            self.field(sale.price, price_x, y, self.s(100));
         } else {
             self.hide(sale.price);
         }
+        // The main button is at the right, like in the section above.
         let gap = self.s(6);
-        let mut width = self.s(170);
-        let mut x = self.left + self.s(436);
-        if x + 4 * width + 3 * gap > self.right() {
+        let buttons = [
+            (sale.load, 140),
+            (sale.remove, 140),
+            (sale.edit, 140),
+            (sale.sell, 150),
+        ];
+        let all = self.s(570) + 3 * gap;
+        let mut x = self.right() - all;
+        if x < price_x + self.s(116) {
             y += self.s(LINE);
-            x = self.left;
-            width = width.min((self.width - 3 * gap) / 4);
         }
-        for button in [sale.sell, sale.edit, sale.remove, sale.load] {
+        for (button, width) in buttons {
+            let width = self.s(width);
             self.button(button, x, y, width);
             x += width + gap;
         }
@@ -557,7 +615,7 @@ impl<'a> Arrangement<'a> {
             ads.park,
             ads.photos,
         ];
-        y = self.check_grid(&checks, y + self.s(LINE), 330);
+        y = self.check_grid(&checks, y + self.s(LINE), SALE_CHECK);
         self.showroom(y + self.s(4))
     }
 
@@ -567,10 +625,15 @@ impl<'a> Arrangement<'a> {
         y + self.s(TEXT + 4)
     }
 
+    /// How many columns of check boxes there are, and their width.
+    fn check_columns(&self, width: i32) -> (i32, i32) {
+        let columns = (self.width / self.s(width)).clamp(1, 4);
+        (columns, self.width / columns)
+    }
+
     /// Up to four check boxes per line. Returns the bottom.
     fn check_grid(&self, checks: &[Window], y: i32, width: i32) -> i32 {
-        let columns = (self.width / self.s(width)).clamp(1, 4);
-        let column = self.width / columns;
+        let (columns, column) = self.check_columns(width);
         for (&check, index) in checks.iter().zip(0..) {
             let line = y + index / columns * self.s(CHECK);
             let x = self.left + index % columns * column;
@@ -747,17 +810,16 @@ impl<'a> Arrangement<'a> {
     fn items(&self, mut y: i32) -> i32 {
         let items = &self.ui.controls.items;
         let left = self.left;
-        for (button, index) in items.stores.into_iter().zip(0..) {
-            self.button(button, left + index * self.s(126), y, self.s(120));
-        }
+        let stores = items.stores.map(|button| (button, self.s(124)));
+        self.choice(&stores, left, y);
         self.field(items.search, left + self.s(264), y, self.s(240));
         let count = self.s(516);
         self.text(items.count, left + count, y, self.width - count);
         y = self.hint(items.hint, y + self.s(LINE));
         let height = self.s(280);
-        self.put(*items.table, left, y, self.width, height);
+        let rows = self.table(items.table, left, y, self.width, height);
         if self.moves.is_some() {
-            self.ui.size_item_columns(self.width);
+            self.ui.size_item_columns(rows);
         }
         self.new_item(y + height + self.s(6))
     }
@@ -773,7 +835,7 @@ impl Ui {
         bar.status
             .move_to(self.s(MARGIN + 2), self.s(7), status, self.s(TEXT));
         bar.progress
-            .move_to(width - self.s(350), self.s(10), self.s(220), self.s(12));
+            .move_to(width - self.s(350), self.s(7), self.s(220), self.s(TEXT));
         bar.cancel
             .move_to(width - self.s(114), self.s(3), self.s(104), self.s(ROW));
     }
@@ -788,6 +850,7 @@ impl Ui {
         self.content
             .move_to(0, 0, window.right, (window.bottom - bar).max(0));
         self.arrange_bar();
+        self.content.set_redraw(false);
         let mut table_height = 0;
         // The scroll bar takes width, so measure again once it shows.
         for _ in 0..2 {
@@ -806,7 +869,12 @@ impl Ui {
                 EndDeferWindowPos(moves);
             }
         }
-        self.content.redraw_all(0);
+        self.content.set_redraw(true);
+        draw_at_once(self.content);
+        // What is outside the screen has no picture yet.
+        if !self.content.is_on_screen() {
+            self.content.redraw_all(0);
+        }
         self.layout.is_arranging.set(false);
     }
 
@@ -838,8 +906,29 @@ impl Ui {
     pub fn scroll_to(&self, position: i32) {
         let most = self.layout.content_height.get() - self.content.client_rect().bottom;
         let position = position.min(most).max(0);
-        if self.layout.scroll.replace(position) != position {
-            self.arrange();
+        let distance = self.layout.scroll.get() - position;
+        if distance == 0 {
+            return;
         }
+        let shift = |rect: &mut RECT| {
+            rect.top += distance;
+            rect.bottom += distance;
+        };
+        let layout = &self.layout;
+        layout.scroll.set(position);
+        // Windows cannot move a picture that is outside the screen.
+        if !self.content.is_on_screen() {
+            self.arrange();
+            return;
+        }
+        layout
+            .cards
+            .update(|cards| cards.iter_mut().for_each(|card| shift(&mut card.rect)));
+        layout
+            .boxes
+            .update(|boxes| boxes.iter_mut().for_each(|field| shift(&mut field.rect)));
+        let visible = self.content.client_rect().bottom;
+        self.set_scroll_bar(layout.content_height.get(), visible);
+        self.content.scroll_content(distance);
     }
 }

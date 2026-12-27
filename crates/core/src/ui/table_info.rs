@@ -1,4 +1,4 @@
-//! The legend of the vehicle table and the free spaces.
+//! The hints below the vehicle table and the free spaces.
 
 use windows_sys::Win32::Foundation::RECT;
 use windows_sys::Win32::Graphics::Gdi::{DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER};
@@ -9,18 +9,9 @@ use crate::jobs::start::place_name;
 use crate::lang::t;
 use crate::win::gdi::{Canvas, WindowCanvas};
 
-const LEGEND: [(u32, &str); 8] = [
-    (theme::TEXT, "editable"),
-    (theme::NEW, "new vehicle"),
-    (theme::FOR_SALE, "for sale"),
-    (theme::WAITING, "waiting for a sales space"),
-    (theme::BY_USER, "locked by you"),
-    (theme::LOCKED, "not editable right now"),
-    (theme::MUTED, "Right-click a vehicle to lock or unlock it"),
-    (
-        theme::MUTED,
-        "Shift+click a title to sort by several columns",
-    ),
+const HINTS: [&str; 2] = [
+    "Right-click a vehicle to lock or unlock it",
+    "Shift+click a title to sort by several columns",
 ];
 
 /// The free spaces of an area.
@@ -43,38 +34,25 @@ fn space_name(place: Place) -> String {
 }
 
 impl Ui {
-    /// Draws the legend, or only measures it. What does not fit goes to the next line. Returns the
+    /// Draws the hints, or only measures them. What does not fit goes to the next line. Returns the
     /// height.
     pub fn legend(&self, canvas: Canvas, width: i32, draw: bool) -> i32 {
         let line = self.s(18);
         let (mut x, mut y) = (0, 0);
         let _font = canvas.select(&self.theme.font);
         canvas.set_transparent();
-        for (color, text) in LEGEND {
+        canvas.set_text_color(theme::MUTED);
+        for text in HINTS {
             let text = t(text);
             let size = canvas.text_size(text);
-            let mark = if color == theme::MUTED { 0 } else { self.s(16) };
-            if x > 0 && x + mark + size.cx > width {
+            if x > 0 && x + size.cx > width {
                 x = 0;
                 y += line;
             }
             if draw {
-                if mark > 0 {
-                    let (top, bottom) = (y + self.s(4), y + self.s(14));
-                    canvas.fill_color(
-                        RECT {
-                            left: x,
-                            top,
-                            right: x + self.s(10),
-                            bottom,
-                        },
-                        color,
-                    );
-                }
-                canvas.set_text_color(color);
-                canvas.text_at(x + mark, y + (line - size.cy) / 2, text);
+                canvas.text_at(x, y + (line - size.cy) / 2, text);
             }
-            x += mark + size.cx + line;
+            x += size.cx + line;
         }
         y + line
     }
