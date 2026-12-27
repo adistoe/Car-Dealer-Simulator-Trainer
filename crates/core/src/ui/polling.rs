@@ -26,6 +26,8 @@ use crate::lang::{t, tf};
 use crate::log;
 
 const TWO_SECONDS: Duration = Duration::from_secs(2);
+/// How often the sale queue looks for a free space
+const QUEUE_CHECK: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
 pub struct PollState {
@@ -76,7 +78,7 @@ impl Ui {
     fn waiting_vehicles(&self) -> Vec<Waiting> {
         let queue = self.queue.get();
         let is_free = !self.is_busy() && self.lineup.with(|jobs| jobs.is_empty());
-        let is_time = has_passed(self.queue_checked.get(), TWO_SECONDS);
+        let is_time = has_passed(self.queue_checked.get(), QUEUE_CHECK);
         if !is_free || queue.places.is_empty() || !is_time {
             return Vec::new();
         }
