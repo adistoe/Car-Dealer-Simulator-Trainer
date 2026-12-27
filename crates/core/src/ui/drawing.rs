@@ -189,7 +189,7 @@ impl Ui {
         let chosen = scope
             .map(|scope| scope == self.layout.scope.get())
             .or(store);
-        let is_blue = MAIN_ACTIONS.contains(&id);
+        let is_blue = MAIN_ACTIONS.contains(&id) || self.dialog.suggested.get() == Some(button);
         let (fill, text_color) = match (chosen, is_blue, look) {
             (Some(_), _, Look::Off) => (theme::WELL, theme::TEXT_OFF),
             (Some(true), _, _) => (theme::BUTTON, theme::ACCENT_TEXT),

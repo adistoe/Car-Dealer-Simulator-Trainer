@@ -612,6 +612,8 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Parkplatz bei der Tuning-Werkstatt",
     ),
     ("Cancel", "Abbrechen"),
+    ("Yes", "Ja"),
+    ("No", "Nein"),
     ("Diagnostics", "Diagnose"),
     ("Reload", "Neu laden"),
     (

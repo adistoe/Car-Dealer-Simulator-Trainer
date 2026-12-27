@@ -2,6 +2,7 @@
 
 use std::cell::Cell;
 
+use super::dialog::Suggested;
 use super::format::number;
 use super::{NOT_RESPONDING, TITLE, Ui};
 use crate::app::run_on_main;
@@ -107,7 +108,7 @@ impl Ui {
             "Change the balance from {0} to {1}?",
             &[&old, &number(amount)],
         );
-        if !self.main.confirm(&question, TITLE) {
+        if !self.ask(TITLE, &question, Suggested::Yes) {
             return;
         }
         match run_on_main(move || set_money(amount)) {
@@ -128,7 +129,7 @@ impl Ui {
         let offer = self.trading.offers.get()[index];
         if change == DealChange::New && offer.open && !offer.busy {
             let question = tf("{0}: replace the open offer with a new one now?", &[&name]);
-            if !self.main.confirm(&question, TITLE) {
+            if !self.ask(TITLE, &question, Suggested::Yes) {
                 return;
             }
         }

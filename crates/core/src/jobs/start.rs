@@ -4,7 +4,6 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use windows_sys::Win32::UI::Controls::{PBM_SETPOS, PBM_SETRANGE32};
-use windows_sys::Win32::UI::WindowsAndMessaging::{IDOK, MB_ICONQUESTION, MB_OKCANCEL};
 
 use super::{Job, PAINT_DELAY, Run, SaleMode, SaleTask, Task};
 use crate::game::sale_ads::{PriceRange, SaleOptions};
@@ -13,6 +12,7 @@ use crate::game::types::{Car, Lock, Options, PartsMode, Place};
 use crate::game::vehicles::COLORS;
 use crate::lang::{t, tf};
 use crate::log;
+use crate::ui::dialog::Suggested;
 use crate::ui::layout::Scope;
 use crate::ui::{Ui, timer};
 
@@ -139,12 +139,9 @@ impl Ui {
             return None;
         }
         if scope == Scope::All {
-            let style = MB_OKCANCEL | MB_ICONQUESTION;
-            let answer = self
-                .main
-                .message_box(&question(ids.len()), t("All vehicles"), style);
+            let is_sure = self.ask(t("All vehicles"), &question(ids.len()), Suggested::Yes);
             self.content.redraw_all(0);
-            if answer != IDOK {
+            if !is_sure {
                 return None;
             }
         }

@@ -14,13 +14,14 @@ use windows_sys::Win32::UI::Controls::{EM_SETLIMITTEXT, EM_SETSEL};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_RETURN, VK_TAB};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     DLGC_WANTALLKEYS, ES_AUTOHSCROLL, ES_CENTER, ES_NUMBER, GetSystemMetrics, HTCLIENT, IDC_HAND,
-    IDC_IBEAM, IDYES, LoadCursorW, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO, SM_CXVSCROLL,
-    SetCursor, WM_APP, WM_CHAR, WM_CTLCOLOREDIT, WM_GETDLGCODE, WM_HSCROLL, WM_KEYDOWN,
-    WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MOUSEWHEEL, WM_SETCURSOR, WM_VSCROLL,
+    IDC_IBEAM, LoadCursorW, SM_CXVSCROLL, SetCursor, WM_APP, WM_CHAR, WM_CTLCOLOREDIT,
+    WM_GETDLGCODE, WM_HSCROLL, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
+    WM_MOUSEWHEEL, WM_SETCURSOR, WM_VSCROLL,
 };
 use windows_sys::core::w;
 
 use super::controls::{create_child, id};
+use super::dialog::Suggested;
 use super::format::{compare, number};
 use super::state::State;
 use super::{NOT_RESPONDING, TITLE, Ui, theme, with_ui};
@@ -368,12 +369,7 @@ impl Ui {
                 _ => tf("Delete {0} items from {1} rows?", &[&count, &items.len()]),
             };
             let warning = t("This cannot be undone without loading a save.");
-            let style = MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2;
-            if self
-                .main
-                .message_box(&format!("{question}\n{warning}"), TITLE, style)
-                != IDYES
-            {
+            if !self.ask(TITLE, &format!("{question}\n{warning}"), Suggested::No) {
                 return;
             }
         }

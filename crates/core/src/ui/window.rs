@@ -50,7 +50,7 @@ use super::state::State;
 use super::table::VehicleTable;
 use super::theme::Theme;
 use super::trading::Trading;
-use super::{CurrentVehicle, Setup, TITLE, UI, Ui, panel, timer, with_ui};
+use super::{CurrentVehicle, Setup, TITLE, UI, Ui, dialog, panel, timer, with_ui};
 use crate::app::{
     game_window, is_in_game, run_on_main_within, set_window_position, window_position,
 };
@@ -77,6 +77,7 @@ pub const WM_SHAPE_MENUS: u32 = WM_APP + 0x3B1;
 const MAIN_CLASS: PCWSTR = w!("CDSTrainerWnd");
 const PANEL_CLASS: PCWSTR = w!("CDSTrainerPanel");
 pub const MENU_CLASS: PCWSTR = w!("CDSTrainerMenu");
+pub const DIALOG_CLASS: PCWSTR = w!("CDSTrainerDialog");
 
 /// The main window, for other threads
 static MAIN: AtomicPtr<std::ffi::c_void> = AtomicPtr::new(null_mut());
@@ -164,6 +165,7 @@ impl Classes {
         class(MAIN_CLASS, Some(main_proc));
         class(PANEL_CLASS, Some(panel::panel_proc));
         class(MENU_CLASS, Some(column_menu::menu_proc));
+        class(DIALOG_CLASS, Some(dialog::dialog_proc));
         Self(instance)
     }
 }
@@ -172,8 +174,9 @@ impl Drop for Classes {
     fn drop(&mut self) {
         // SAFETY: The windows of these classes are gone.
         unsafe {
-            UnregisterClassW(MAIN_CLASS, self.0);
-            UnregisterClassW(PANEL_CLASS, self.0);
+            for name in [MAIN_CLASS, PANEL_CLASS, MENU_CLASS, DIALOG_CLASS] {
+                UnregisterClassW(name, self.0);
+            }
         }
     }
 }
@@ -342,6 +345,7 @@ impl Ui {
             hot: Cell::new(None),
             hot_title: Cell::new(None),
             column_menu: Default::default(),
+            dialog: Default::default(),
             layout: Layout::load(&settings),
             is_new: Cell::new(true),
             next_apps: Cell::new(None),
@@ -457,7 +461,7 @@ impl Ui {
     }
 
     /// Draws an item without flicker.
-    fn draw_item(&self, item: &DRAWITEMSTRUCT) {
+    pub(super) fn draw_item(&self, item: &DRAWITEMSTRUCT) {
         Canvas(item.hDC).buffered_part(item.rcItem, |canvas| {
             let hDC = canvas.0;
             self.draw_item_on(&DRAWITEMSTRUCT { hDC, ..*item });

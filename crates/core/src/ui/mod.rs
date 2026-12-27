@@ -5,6 +5,7 @@ mod column_menu;
 mod commands;
 mod connection;
 pub(crate) mod controls;
+pub(crate) mod dialog;
 mod drawing;
 mod fields;
 pub(crate) mod format;
@@ -48,6 +49,7 @@ use crate::win::{Combo, Window};
 use activity::Activity;
 use connection::Connection;
 use controls::Controls;
+use dialog::Dialog;
 use items::ItemTable;
 use layout::Layout;
 use places::PlaceLists;
@@ -121,6 +123,7 @@ pub struct Ui {
     /// The title of a table under the mouse: the header and the column
     pub hot_title: Cell<Option<(Window, usize)>>,
     pub column_menu: ColumnMenu,
+    pub dialog: Dialog,
     pub layout: Layout,
     /// The vehicles were not read yet
     pub is_new: Cell<bool>,

@@ -16,12 +16,12 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BM_GETCHECK, BM_SETCHECK, DestroyWindow, FindWindowExW, GWLP_USERDATA, GetClientRect,
     GetCursorPos, GetDlgCtrlID, GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW,
-    GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IDYES, IsIconic,
-    IsWindowVisible, IsZoomed, KillTimer, MB_ICONQUESTION, MB_YESNO, MESSAGEBOX_RESULT,
-    MESSAGEBOX_STYLE, MessageBoxW, MoveWindow, PostMessageW, SHOW_WINDOW_CMD, SM_CXVIRTUALSCREEN,
-    SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SW_ERASE, SW_HIDE, SW_INVALIDATE,
-    SW_SCROLLCHILDREN, SW_SHOW, ScrollWindowEx, SendMessageW, SetForegroundWindow, SetTimer,
-    SetWindowLongPtrW, SetWindowTextW, ShowWindow, WM_SETFONT, WM_SETREDRAW,
+    GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
+    IsWindowVisible, IsZoomed, KillTimer, MoveWindow, PostMessageW, SHOW_WINDOW_CMD,
+    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SW_ERASE,
+    SW_HIDE, SW_INVALIDATE, SW_SCROLLCHILDREN, SW_SHOW, ScrollWindowEx, SendMessageW,
+    SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowTextW, ShowWindow, WM_SETFONT,
+    WM_SETREDRAW,
 };
 
 /// The menus of Windows that this thread has open, with their submenus.
@@ -281,23 +281,6 @@ impl Window {
     pub fn destroy(self) {
         // SAFETY: Works with any handle.
         unsafe { DestroyWindow(self.0) };
-    }
-
-    /// Shows a message box and waits for the answer.
-    pub fn message_box(
-        self,
-        text: &str,
-        title: &str,
-        style: MESSAGEBOX_STYLE,
-    ) -> MESSAGEBOX_RESULT {
-        let (text, title) = (wide(text), wide(title));
-        // SAFETY: Both texts are zero-terminated.
-        unsafe { MessageBoxW(self.0, text.as_ptr(), title.as_ptr(), style) }
-    }
-
-    /// Asks a question that is answered with yes or no.
-    pub fn confirm(self, question: &str, title: &str) -> bool {
-        self.message_box(question, title, MB_YESNO | MB_ICONQUESTION) == IDYES
     }
 }
 

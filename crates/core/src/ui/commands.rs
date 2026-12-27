@@ -7,10 +7,11 @@ use std::time::{Duration, Instant};
 use windows_sys::Win32::UI::Controls::BST_CHECKED;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BM_GETCHECK, BN_CLICKED, BN_DOUBLECLICKED, CBN_CLOSEUP, CBN_DROPDOWN, CBN_SELCHANGE, EN_CHANGE,
-    EN_KILLFOCUS, IDCANCEL, IDOK, MB_ICONQUESTION, MB_OKCANCEL,
+    EN_KILLFOCUS, IDCANCEL, IDOK,
 };
 
 use super::controls::id;
+use super::dialog::Suggested;
 use super::layout::Scope;
 use super::sections::Section;
 use super::trading::{TIMES, times};
@@ -219,8 +220,7 @@ impl Ui {
         let question = t(
             "Switch off all options, so that the game runs as without the mod?\n\nVehicles that were already repaired, painted or moved, the balance and changed contracts stay as they are.",
         );
-        let style = MB_OKCANCEL | MB_ICONQUESTION;
-        if self.main.message_box(question, t("Reset all"), style) != IDOK {
+        if !self.ask(t("Reset all"), question, Suggested::Yes) {
             return;
         }
         let controls = &self.controls;

@@ -6,8 +6,8 @@ use trainer_common::wide::wide;
 use windows_sys::Win32::Foundation::{COLORREF, HANDLE, RECT, SIZE};
 use windows_sys::Win32::Graphics::Gdi::{
     AddFontMemResourceEx, BeginPaint, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC,
-    CreateFontIndirectW, CreateSolidBrush, DCX_CACHE, DRAW_TEXT_FORMAT, DeleteDC, DeleteObject,
-    DrawTextW, EndPaint, FillRect, FrameRect, GetCurrentObject, GetDC, GetDCEx,
+    CreateFontIndirectW, CreateSolidBrush, DCX_CACHE, DRAW_TEXT_FORMAT, DT_CALCRECT, DeleteDC,
+    DeleteObject, DrawTextW, EndPaint, FillRect, FrameRect, GetCurrentObject, GetDC, GetDCEx,
     GetTextExtentPoint32W, GetWindowDC, HBRUSH, HDC, HFONT, HGDIOBJ, LOGFONTW, OBJ_FONT,
     PAINTSTRUCT, RDW_ALLCHILDREN, RDW_FRAME, RDW_INVALIDATE, RDW_NOCHILDREN, RDW_UPDATENOW,
     RDW_VALIDATE, RedrawWindow, ReleaseDC, RemoveFontMemResourceEx, SRCCOPY, SelectObject,
@@ -161,6 +161,21 @@ impl Canvas {
         let text = wide(text);
         // SAFETY: The text is zero-terminated.
         unsafe { DrawTextW(self.0, text.as_ptr(), -1, &mut rect, format) };
+    }
+
+    /// The size of a text that is wrapped at this width.
+    pub fn text_bounds(self, text: &str, width: i32, format: DRAW_TEXT_FORMAT) -> SIZE {
+        let text = wide(text);
+        let mut rect = RECT {
+            right: width,
+            ..RECT::default()
+        };
+        // SAFETY: The text is zero-terminated.
+        unsafe { DrawTextW(self.0, text.as_ptr(), -1, &mut rect, format | DT_CALCRECT) };
+        SIZE {
+            cx: rect.right,
+            cy: rect.bottom,
+        }
     }
 
     /// Draws into a picture first and shows it at once, so that nothing flickers.
