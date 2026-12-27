@@ -135,8 +135,8 @@ runs, but malware uses the same technique. The files are also not signed and har
   status to read all of it.
 - **Lock:** right-click a vehicle and choose **Lock**, for example for your own car or the one you use with
   the trailer. A locked vehicle (orange) cannot be ticked, does not count as part of **All** and is not
-  changed by any button until you unlock it the same way. If the row is ticked, all ticked vehicles can be
-  locked at once. The extras for driving, such as endless fuel, still work in it.
+  changed by any button until you unlock it the same way. If several vehicles are highlighted, all
+  of them are locked or unlocked at once. The extras for driving, such as endless fuel, still work in it.
 - **New vehicles** (green) come from the catalog of an authorized dealership. The game sells them at a
   fixed price. It stops treating a vehicle as new once you have driven it and it is further away, or when
   your licence for the brand ends; the color then disappears.

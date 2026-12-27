@@ -169,10 +169,6 @@ pub const TEXTS: &[(&str, &str)] = &[
     ),
     ("Lock {0}", "{0} sperren"),
     ("Unlock {0}", "{0} entsperren"),
-    (
-        "Lock all {0} ticked vehicles",
-        "Alle {0} markierten Fahrzeuge sperren",
-    ),
     ("Unlock all vehicles", "Alle Fahrzeuge entsperren"),
     (
         "All vehicles are unlocked.",
@@ -183,9 +179,10 @@ pub const TEXTS: &[(&str, &str)] = &[
         "{0} ist gesperrt. Nichts ändert es, bis du es entsperrst.",
     ),
     ("{0} is unlocked.", "{0} ist entsperrt."),
+    ("{0} are unlocked.", "{0} sind entsperrt."),
     (
-        "{0} vehicles are locked. Nothing changes them until you unlock them.",
-        "{0} Fahrzeuge sind gesperrt. Nichts ändert sie, bis du sie entsperrst.",
+        "{0} are locked. Nothing changes them until you unlock them.",
+        "{0} sind gesperrt. Nichts ändert sie, bis du sie entsperrst.",
     ),
     ("new vehicle", "Neuwagen"),
     ("New vehicles", "Neuwagen"),

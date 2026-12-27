@@ -41,8 +41,8 @@ enum Choice {
     Repair(Options),
     Photos,
     Sale(SaleMode),
-    Toggle,
-    LockTicked,
+    /// Locks or unlocks
+    Lock(bool),
     UnlockAll,
     Unqueue,
 }
@@ -181,6 +181,14 @@ fn build(entries: &[Entry], choices: &mut Vec<Choice>, rows: &mut Vec<MenuRow>) 
     }
 }
 
+/// The name of a single vehicle, or how many there are.
+fn names(cars: &[Car]) -> String {
+    match cars {
+        [car] => car.name.clone(),
+        _ => tf("{0} vehicles", &[&cars.len()]),
+    }
+}
+
 impl Ui {
     /// Right-click on a vehicle: does something with all highlighted ones, or locks and unlocks.
     pub fn vehicle_menu(&self, row: usize) {
@@ -197,11 +205,10 @@ impl Ui {
         }
         let mut entries = self.action_entries(&cars);
         entries.push(Entry::Line);
-        entries.extend(self.lock_entries(&car));
+        entries.extend(self.lock_entries(&car, &cars));
         let Some(choice) = self.show_menu(&entries) else {
             return;
         };
-        let ids: Vec<String> = cars.into_iter().map(|car| car.id).collect();
         let task = match choice {
             Choice::Teleport(place) => Some(Task::Teleport(place)),
             Choice::Paint(color) => Some(Task::Paint(color)),
@@ -214,12 +221,13 @@ impl Ui {
                 photos: true,
             }),
             Choice::Sale(mode) => self.sale_task(mode).map(Task::Sale),
-            Choice::Toggle | Choice::LockTicked | Choice::UnlockAll | Choice::Unqueue => {
-                self.change_lock(&car, choice);
+            Choice::Lock(_) | Choice::UnlockAll | Choice::Unqueue => {
+                self.change_lock(&car, &cars, choice);
                 return;
             }
         };
         if let Some(task) = task {
+            let ids: Vec<String> = cars.into_iter().map(|car| car.id).collect();
             self.start_for(&ids, task);
         }
     }
@@ -228,10 +236,7 @@ impl Ui {
         let editable = cars.iter().filter(|car| self.is_editable(car)).count();
         let is_editable = editable > 0;
         let is_for_sale = cars.iter().any(has_ad);
-        let title = match cars {
-            [car] => car.name.clone(),
-            _ => tf("{0} vehicles", &[&cars.len()]),
-        };
+        let title = names(cars);
         let places = self.places.teleport.entries().into_iter();
         let places = places.map(|(place, name)| {
             let fits = place != Place::POSITION || editable == 1;
@@ -277,18 +282,26 @@ impl Ui {
         entries
     }
 
-    fn lock_entries(&self, car: &Car) -> Vec<Entry> {
-        let ticked = self.chosen();
-        let is_locked = self.locks.with(|locks| locks.contains(&car.id));
-        let text = if is_locked { "Unlock {0}" } else { "Lock {0}" };
-        let mut entries = vec![Entry::new(&tf(text, &[&car.name]), Choice::Toggle, true)];
-        if ticked.len() > 1 && ticked.contains(&car.id) {
-            let text = tf("Lock all {0} ticked vehicles", &[&ticked.len()]);
-            entries.push(Entry::new(&text, Choice::LockTicked, true));
+    /// Those of the vehicles that are locked by the player, or those that are not.
+    fn by_lock(&self, cars: &[Car], is_locked: bool) -> Vec<Car> {
+        let fits = |car: &&Car| self.locks.with(|locks| locks.contains(&car.id)) == is_locked;
+        cars.iter().filter(fits).cloned().collect()
+    }
+
+    fn lock_entries(&self, car: &Car, cars: &[Car]) -> Vec<Entry> {
+        let (free, locked) = (self.by_lock(cars, false), self.by_lock(cars, true));
+        let mut entries = Vec::new();
+        if !free.is_empty() {
+            let text = tf("Lock {0}", &[&names(&free)]);
+            entries.push(Entry::new(&text, Choice::Lock(true), true));
         }
-        if is_locked && self.locks.with(|locks| locks.ids().len() > 1) {
-            let text = t("Unlock all vehicles");
-            entries.push(Entry::new(text, Choice::UnlockAll, true));
+        if !locked.is_empty() {
+            let text = tf("Unlock {0}", &[&names(&locked)]);
+            entries.push(Entry::new(&text, Choice::Lock(false), true));
+            if self.locks.with(|locks| locks.ids().len() > locked.len()) {
+                let text = t("Unlock all vehicles");
+                entries.push(Entry::new(text, Choice::UnlockAll, true));
+            }
         }
         if self.queue.with(|queue| queue.places.contains_key(&car.id))
             && !self.held.with(|held| held.contains(&car.id))
@@ -299,8 +312,7 @@ impl Ui {
         entries
     }
 
-    fn change_lock(&self, car: &Car, choice: Choice) {
-        let is_locked = self.locks.with(|locks| locks.contains(&car.id));
+    fn change_lock(&self, car: &Car, cars: &[Car], choice: Choice) {
         let text = match choice {
             Choice::Unqueue => {
                 self.unqueue(&car.id);
@@ -308,24 +320,16 @@ impl Ui {
                 self.status(&tf("{0} is no longer in the sale queue.", &[&car.name]));
                 return;
             }
-            Choice::Toggle if is_locked => {
-                self.lock(&car.id, false);
-                tf("{0} is unlocked.", &[&car.name])
-            }
-            Choice::Toggle => {
-                self.lock(&car.id, true);
-                tf(
-                    "{0} is locked. Nothing changes it until you unlock it.",
-                    &[&car.name],
-                )
-            }
-            Choice::LockTicked => {
-                let ticked = self.chosen();
-                ticked.iter().for_each(|id| self.lock(id, true));
-                tf(
-                    "{0} vehicles are locked. Nothing changes them until you unlock them.",
-                    &[&ticked.len()],
-                )
+            Choice::Lock(on) => {
+                let cars = self.by_lock(cars, !on);
+                cars.iter().for_each(|car| self.lock(&car.id, on));
+                let text = match (on, &cars[..]) {
+                    (true, [_]) => "{0} is locked. Nothing changes it until you unlock it.",
+                    (true, _) => "{0} are locked. Nothing changes them until you unlock them.",
+                    (false, [_]) => "{0} is unlocked.",
+                    (false, _) => "{0} are unlocked.",
+                };
+                tf(text, &[&names(&cars)])
             }
             Choice::UnlockAll => {
                 // Only those of this save
@@ -338,8 +342,6 @@ impl Ui {
             }
             _ => return,
         };
-        // The selection would hide the color.
-        self.controls.list.table.select_none();
         self.refresh(true);
         self.status(&text);
     }
