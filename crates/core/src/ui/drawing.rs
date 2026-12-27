@@ -485,6 +485,13 @@ pub fn on_header(message: Message) -> Option<LRESULT> {
             }
             Some(0)
         }
+        // Next to the check box, the title does not react.
+        WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONDBLCLK
+            if with_ui(|ui| ui.is_beside_check(message.point())) == Some(true) =>
+        {
+            with_ui(|ui| ui.set_hot_title(message.window, None));
+            (message.id != WM_MOUSEMOVE).then_some(0)
+        }
         WM_RBUTTONUP => {
             with_ui(|ui| ui.open_column_menu());
             Some(0)

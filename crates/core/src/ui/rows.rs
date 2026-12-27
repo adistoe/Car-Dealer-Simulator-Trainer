@@ -37,6 +37,9 @@ fn text_format(format: HEADER_CONTROL_FORMAT_FLAGS) -> DRAW_TEXT_FORMAT {
     side | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS
 }
 
+/// The width for the check box in the header of the vehicle table
+const CHECK_ROOM: i32 = 24;
+
 impl Ui {
     /// Draws the rows of a table and the empty area below them instead of Windows.
     pub fn draw_table(&self, table: List, draw: &NMLVCUSTOMDRAW) -> LRESULT {
@@ -202,7 +205,12 @@ impl Ui {
         whole.right + gap
     }
 
-    fn set_hot_title(&self, header: Window, column: Option<usize>) {
+    /// Whether a point in the header of the vehicle table belongs to the check box.
+    pub fn is_beside_check(&self, point: POINT) -> bool {
+        point.x < self.s(CHECK_ROOM)
+    }
+
+    pub fn set_hot_title(&self, header: Window, column: Option<usize>) {
         let title = column.map(|column| (header, column));
         if self.hot_title.replace(title) != title {
             header.invalidate();
@@ -230,7 +238,7 @@ impl Ui {
                 let mut mark = shrink(heading.rect, 1, self.s(2));
                 if index == 0 && header == self.controls.list.table.header() {
                     // Not below the check box
-                    mark.left += self.s(24);
+                    mark.left += self.s(CHECK_ROOM);
                 }
                 canvas.smooth_box(mark, self.s(4), theme::BUTTON_DOWN, None);
             }
