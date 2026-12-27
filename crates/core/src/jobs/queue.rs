@@ -36,6 +36,14 @@ pub struct SaleQueue {
     pub front_loaded: bool,
 }
 
+impl SaleQueue {
+    /// The position of a vehicle and the number of all, like 1/20.
+    pub fn position(&self, id: &str) -> Option<String> {
+        let place = self.places.get(id)?;
+        Some(format!("{place}/{}", self.places.len()))
+    }
+}
+
 impl Default for SaleQueue {
     fn default() -> Self {
         Self {
@@ -311,6 +319,8 @@ mod tests {
         // Vehicles of another save do not count.
         assert_eq!(queue.places.len(), 2);
         assert_eq!(queue.places["A1"], 1);
+        assert_eq!(queue.position("A1").as_deref(), Some("1/2"));
+        assert_eq!(queue.position("unknown"), None);
     }
 
     #[test]

@@ -126,7 +126,7 @@ impl Ui {
         let snapshot = self.table.snapshot.get();
         for waiting in &queue.waiting {
             let id = &waiting.id;
-            let Some(place) = queue.places.get(id) else {
+            let Some(place) = queue.position(id) else {
                 continue;
             };
             if self.held.with(|held| held.contains(id)) {

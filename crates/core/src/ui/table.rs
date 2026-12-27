@@ -345,9 +345,9 @@ impl Ui {
             return t("in the current job").to_owned();
         }
         let lock = t(car.lock.text());
-        let place = self.queue.with(|queue| queue.places.get(&car.id).copied());
+        let place = self.queue.with(|queue| queue.position(&car.id));
         if let Some(place) = place.filter(|_| car.lock != Lock::ForSale) {
-            let text = tf("waiting for a sales space (no. {0})", &[&place]);
+            let text = tf("waiting for a sales space ({0})", &[&place]);
             return if car.lock == Lock::Waiting {
                 text
             } else {

@@ -888,8 +888,8 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("waiting for a sales space", "wartet auf Verkaufsplatz"),
     ("Waiting for a sales space", "Wartet auf Verkaufsplatz"),
     (
-        "waiting for a sales space (no. {0})",
-        "wartet auf Verkaufsplatz (Nr. {0})",
+        "waiting for a sales space ({0})",
+        "wartet auf Verkaufsplatz ({0})",
     ),
     ("in the sale queue", "in der Verkaufswarteschlange"),
     ("{0} in the sale queue", "{0} in der Verkaufswarteschlange"),
