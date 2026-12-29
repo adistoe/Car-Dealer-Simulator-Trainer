@@ -33,7 +33,7 @@ const ARROW: i32 = 16;
 const SAMPLE: i32 = 22;
 
 #[derive(Clone, Copy)]
-enum Choice {
+pub enum Choice {
     Teleport(Place),
     /// An index of `COLORS`
     Paint(usize),
@@ -46,19 +46,20 @@ enum Choice {
     Unqueue,
 }
 
-enum Entry {
+pub enum Entry<C = Choice> {
     /// `None` is gray
-    Item(String, Option<Choice>),
+    Item(String, Option<C>),
     Title(String),
     /// Below the title: the player has locked the vehicle
     Warning(String, COLORREF),
-    Color(usize, bool),
-    Menu(String, Vec<Entry>),
+    /// An index of `COLORS`; `None` is gray
+    Color(usize, Option<C>),
+    Menu(String, Vec<Self>),
     Line,
 }
 
-impl Entry {
-    fn new(text: &str, choice: Choice, is_usable: bool) -> Self {
+impl<C> Entry<C> {
+    pub fn new(text: &str, choice: C, is_usable: bool) -> Self {
         Self::Item(text.to_owned(), is_usable.then_some(choice))
     }
 }
@@ -142,7 +143,7 @@ enum RowKind {
 
 /// Builds a menu. The number of an entry is its place in `choices`, counted from 1, and its data
 /// is the place in `rows`.
-fn build(entries: &[Entry], choices: &mut Vec<Choice>, rows: &mut Vec<MenuRow>) -> HMENU {
+fn build<C: Copy>(entries: &[Entry<C>], choices: &mut Vec<C>, rows: &mut Vec<MenuRow>) -> HMENU {
     // SAFETY: The menus are new, and the data are only numbers.
     unsafe {
         let menu = CreatePopupMenu();
@@ -164,11 +165,11 @@ fn build(entries: &[Entry], choices: &mut Vec<Choice>, rows: &mut Vec<MenuRow>) 
                     choices.push(*choice);
                     (text.as_str(), RowKind::Item, 0, choices.len())
                 }
-                &Entry::Color(color, is_usable) => {
+                &Entry::Color(color, choice) => {
                     sample = Some(screen_color(COLORS[color].rgb));
                     let text = t(COLORS[color].name);
-                    if is_usable {
-                        choices.push(Choice::Paint(color));
+                    if let Some(choice) = choice {
+                        choices.push(choice);
                         (text, RowKind::Item, 0, choices.len())
                     } else {
                         (text, RowKind::Off, MF_GRAYED, 0)
@@ -260,7 +261,8 @@ impl Ui {
             let fits = place != Place::POSITION || editable == 1;
             Entry::new(&name, Choice::Teleport(place), is_editable && fits)
         });
-        let colors = (0..COLOR_CHOICES).map(|color| Entry::Color(color, is_editable));
+        let colors = (0..COLOR_CHOICES)
+            .map(|color| Entry::Color(color, is_editable.then_some(Choice::Paint(color))));
         let has_dlc = self.table.snapshot.with(|snapshot| snapshot.dlc);
         let parts = [
             ("Stock parts", PartsMode::Stock),
@@ -416,7 +418,7 @@ impl Ui {
     }
 
     /// Shows a menu at the mouse position and returns the choice.
-    fn show_menu(&self, entries: &[Entry]) -> Option<Choice> {
+    pub fn show_menu<C: Copy>(&self, entries: &[Entry<C>]) -> Option<C> {
         let at = cursor();
         self.main.bring_to_front();
         let (mut choices, mut rows) = (Vec::new(), Vec::new());

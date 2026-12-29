@@ -22,7 +22,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 use windows_sys::core::{PCWSTR, w};
 
-use super::drawing::{on_button, on_header, on_progress};
+use super::drawing::{on_activity_header, on_button, on_header, on_progress};
 use super::fields::{on_combo, on_field, on_open_list, set_combo_height};
 use super::items::{ItemColumn, on_items};
 use super::rows::on_table_head;
@@ -88,8 +88,6 @@ pub mod id {
     pub const SHOW_COLOR: u16 = 137;
     pub const ACTIVITY: u16 = 138;
     pub const LOG: u16 = 139;
-    pub const QUEUE_DROP: u16 = 140;
-    pub const QUEUE_FIRST: u16 = 141;
     pub const QUEUE_PAUSE: u16 = 142;
     pub const SHOP: u16 = 143;
 
@@ -303,8 +301,7 @@ pub struct ItemControls {
 pub struct ActivityControls {
     pub table: List,
     pub log: List,
-    pub drop: Window,
-    pub first: Window,
+    /// In the header of the table
     pub pause: Window,
 }
 
@@ -333,6 +330,15 @@ pub struct Controls {
     pub activity: ActivityControls,
     pub bar: StatusBar,
     pub groups: Groups,
+}
+
+/// Keeps a window from painting over the controls in it.
+fn clip_children(window: Window) {
+    // SAFETY: Works with any handle.
+    unsafe {
+        let style = GetWindowLongPtrW(window.0, GWL_STYLE) | WS_CLIPCHILDREN as isize;
+        SetWindowLongPtrW(window.0, GWL_STYLE, style);
+    }
 }
 
 /// Creates a child window.
@@ -590,11 +596,7 @@ impl Builder<'_> {
     /// with the table.
     fn tick_all(&mut self, table: List) -> Window {
         let header = table.header();
-        // SAFETY: The header exists.
-        unsafe {
-            let style = GetWindowLongPtrW(header.0, GWL_STYLE) | WS_CLIPCHILDREN as isize;
-            SetWindowLongPtrW(header.0, GWL_STYLE, style);
-        }
+        clip_children(header);
         let size = self.theme.scale(14);
         let top = ((header.client_rect().bottom - size) / 2).max(0);
         let place = (self.theme.scale(6), top, size, size);
@@ -848,10 +850,21 @@ impl Builder<'_> {
         ActivityControls {
             table,
             log,
-            drop: self.button("Remove from the queue", id::QUEUE_DROP),
-            first: self.button("Put first", id::QUEUE_FIRST),
-            pause: self.button("Pause queue", id::QUEUE_PAUSE),
+            pause: self.pause_button(table),
         }
+    }
+
+    /// As a child of the header it is shown and hidden along with the table.
+    fn pause_button(&mut self, table: List) -> Window {
+        let header = table.header();
+        clip_children(header);
+        let section = self.section.take();
+        let parent = std::mem::replace(&mut self.parent, header);
+        let pause = self.button("Pause queue", id::QUEUE_PAUSE);
+        self.groups.wells.insert(pause);
+        (self.section, self.parent) = (section, parent);
+        subclass(header, on_activity_header);
+        pause
     }
 
     fn status_bar(&mut self, bar: Window) -> StatusBar {

@@ -71,6 +71,9 @@ impl Ui {
             self.on_item_table(code, notice())
         } else if from == controls.activity.table.0.0 {
             Some(self.on_activity_table(code, notice()))
+        } else if from == controls.activity.log.0.0 && code == NM_RCLICK {
+            self.log_menu();
+            Some(0)
         } else if from == controls.list.table.0.0 {
             self.on_vehicle_table(code, notice())
         } else {
@@ -114,7 +117,7 @@ impl Ui {
 
     fn on_activity_table(&self, code: u32, notice: Notice) -> LRESULT {
         match notice {
-            Notice::Table(_) if code == LVN_ITEMCHANGED => self.show_activity_buttons(),
+            Notice::Table(click) if code == NM_RCLICK && click.iItem >= 0 => self.activity_menu(),
             Notice::Key(VK_DELETE) => {
                 self.drop_waiting();
                 self.show_activity();

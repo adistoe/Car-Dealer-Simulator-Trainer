@@ -172,13 +172,15 @@ home, and new ones come only during the opening hours. It does not work while yo
 ### Activity and sale queue
 
 The list on the left shows the running job, the vehicles that come next, the sale queue, and the automatic
-functions that are waiting for something. The list on the right shows the latest results.
+functions that are waiting for something. The list on the right shows the latest results; right-click it to
+clear it.
 
 **Jobs line up:** if you start a job while another one is running, it runs afterwards, with the options
 chosen when you clicked. You can start the next job for the same vehicles right away, for example repair
-them and then teleport them. Your jobs go before the sale queue. **Remove from the queue** and **Put first**
-work for lined up jobs too, and **Cancel** ends only the running one. Lined up jobs are lost when you close
-the trainer, and **Reload** has to wait until no job is running.
+them and then teleport them. Your jobs go before the sale queue. **Put first**, **Put last** and
+**Remove from the queue** in the right-click menu of the list work for lined up jobs too, and **Cancel** ends
+only the running one. Lined up jobs are lost when you close the trainer, and **Reload** has to wait until no
+job is running.
 
 If **Put up for sale** finds no free space on the front parking, the remaining vehicles go into the **sale
 queue**. They lose their ticks and turn purple. As soon as a space is free, the next vehicle that fits is
@@ -186,10 +188,11 @@ photographed if needed, parked and put up for sale, with the price range and opt
 added.
 
 - **Add** vehicles with **Put up for sale**. This needs the option **Move to the front parking if needed**.
-- **Remove** them with **Remove from the queue** or the Del key in the list, by right-clicking them in the
+- **Remove** them with a right-click and **Remove from the queue** or the Del key in the list, by right-clicking them in the
   vehicle table, or with **Take off sale**. Locking a vehicle removes it too.
-- **Put first** moves the selected vehicles to the top. **Change ad** gives waiting vehicles the price and
-  options chosen now.
+- **Put first** and **Put last** in the same right-click menu move the selected vehicles to the top or the end.
+- **Pause queue** in the header of the list stops the queue until you click **Continue queue**.
+- **Change ad** gives waiting vehicles the price and options chosen now.
 - The automatic functions, such as selling to customers, the showroom and the faster transporter, go on during
   jobs. They only leave the vehicles of running and lined up jobs alone.
 - The queue only takes its turn when none of your own jobs is running or lined up.

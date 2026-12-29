@@ -212,6 +212,12 @@ impl SaleQueue {
         }
         self.waiting.sort_by_key(|waiting| !is_chosen(waiting));
     }
+
+    /// Puts vehicles at the end.
+    pub fn put_last(&mut self, ids: &[String]) {
+        self.waiting
+            .sort_by_key(|waiting| ids.contains(&waiting.id));
+    }
 }
 
 #[cfg(test)]
@@ -371,6 +377,14 @@ mod tests {
         let settings = TempSettings::new();
         let mut queue = queue(&settings, &["A", "B", "C", "D"]);
         queue.put_first(&["D".to_owned(), "B".to_owned()]);
+        assert_eq!(ids(&queue), ["B", "D", "A", "C"]);
+    }
+
+    #[test]
+    fn putting_last_keeps_the_order() {
+        let settings = TempSettings::new();
+        let mut queue = queue(&settings, &["A", "B", "C", "D"]);
+        queue.put_last(&["C".to_owned(), "A".to_owned()]);
         assert_eq!(ids(&queue), ["B", "D", "A", "C"]);
     }
 }

@@ -8,6 +8,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXVSCROLL
 use super::Ui;
 use super::sections::Section;
 use super::state::State;
+use super::vehicle_menu::Entry;
 use crate::game::types::Lock;
 use crate::jobs::{Job, Run, SaleMode, Task};
 use crate::lang::{t, tf};
@@ -19,6 +20,14 @@ pub enum ActKind {
     Plan,
     Waiting,
     Ready,
+}
+
+/// What the right-click menu does with the selected rows.
+#[derive(Clone, Copy)]
+enum RowChoice {
+    PutFirst,
+    PutLast,
+    Remove,
 }
 
 /// A row of the table.
@@ -265,24 +274,60 @@ impl Ui {
             .collect()
     }
 
-    pub fn show_activity_buttons(&self) {
-        let activity = &self.controls.activity;
-        let is_chosen = [ActKind::Waiting, ActKind::Plan]
-            .into_iter()
-            .any(|kind| !self.chosen_acts(kind).is_empty());
+    /// Right-click on the table: changes the selected jobs and vehicles.
+    pub fn activity_menu(&self) {
+        let title = {
+            let acts = self.activity.acts.get();
+            let rows = self.controls.activity.table.selected_rows();
+            let chosen: Vec<&Act> = rows
+                .into_iter()
+                .filter_map(|row| acts.get(row))
+                .filter(|act| matches!(act.kind, ActKind::Waiting | ActKind::Plan))
+                .collect();
+            match chosen[..] {
+                [] => return,
+                [act] => format!("{}: {}", act.task, act.car),
+                _ => tf("{0} selected", &[&chosen.len()]),
+            }
+        };
+        let choice = self.show_menu(&[
+            Entry::Title(title),
+            Entry::Line,
+            Entry::new(t("Put first"), RowChoice::PutFirst, true),
+            Entry::new(t("Put last"), RowChoice::PutLast, true),
+            Entry::new(t("Remove from the queue"), RowChoice::Remove, true),
+        ]);
+        match choice {
+            Some(RowChoice::PutFirst) => self.move_waiting(true),
+            Some(RowChoice::PutLast) => self.move_waiting(false),
+            Some(RowChoice::Remove) => self.drop_waiting(),
+            None => return,
+        }
+        self.show_activity();
+    }
+
+    /// Right-click on the list of events.
+    pub fn log_menu(&self) {
+        let has_events = self.events.with(|events| !events.is_empty());
+        let entries = [Entry::new(t("Clear list"), (), has_events)];
+        if self.show_menu(&entries).is_some() {
+            self.clear_events();
+        }
+    }
+
+    fn show_pause_button(&self) {
+        let pause = self.controls.activity.pause;
         let (has_queue, is_paused) = self
             .queue
             .with(|queue| (!queue.places.is_empty(), queue.paused));
-        activity.drop.enable(is_chosen);
-        activity.first.enable(is_chosen);
-        activity.pause.enable(has_queue);
+        pause.enable(has_queue);
         let is_paused = is_paused && has_queue;
-        if activity.pause.update_text(t(if is_paused {
+        if pause.update_text(t(if is_paused {
             "Continue queue"
         } else {
             "Pause queue"
         })) {
-            activity.pause.invalidate();
+            pause.invalidate();
         }
     }
 
@@ -309,7 +354,7 @@ impl Ui {
             self.controls.heads[Section::Activity as usize].invalidate();
             self.activity.is_filling.set(false);
         }
-        self.show_activity_buttons();
+        self.show_pause_button();
     }
 
     /// Removes the selected jobs and vehicles.
@@ -342,18 +387,24 @@ impl Ui {
         });
     }
 
-    /// Puts the selected jobs and vehicles first.
-    pub fn put_waiting_first(&self) {
+    /// Puts the selected jobs and vehicles first or last.
+    fn move_waiting(&self, is_first: bool) {
         let plans = self.chosen_acts(ActKind::Plan);
         self.lineup.update(|jobs| {
             jobs.make_contiguous()
-                .sort_by_key(|job| !plans.contains(&plan_id(job)));
+                .sort_by_key(|job| plans.contains(&plan_id(job)) != is_first);
         });
         let ids = self.chosen_acts(ActKind::Waiting);
         if ids.is_empty() {
             return;
         }
-        self.queue.update(|queue| queue.put_first(&ids));
+        self.queue.update(|queue| {
+            if is_first {
+                queue.put_first(&ids);
+            } else {
+                queue.put_last(&ids);
+            }
+        });
         self.queue_changed();
         self.fill(&self.ticked());
     }

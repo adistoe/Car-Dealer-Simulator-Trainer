@@ -439,7 +439,7 @@ impl<'a> Arrangement<'a> {
     fn activity(&self, y: i32) -> i32 {
         let activity = &self.ui.controls.activity;
         let is_wide = self.width >= self.s(1180);
-        let height = self.s(124);
+        let height = self.s(if is_wide { 156 } else { 124 });
         let gap = self.s(12);
         let table = if is_wide {
             self.width * 62 / 100
@@ -447,30 +447,19 @@ impl<'a> Arrangement<'a> {
             self.width
         };
         let rows = self.table(activity.table, self.left, y, table, height);
-        let buttons = y + height + self.s(6);
-        let mut x = self.left;
-        for (button, width) in [
-            (activity.drop, 190),
-            (activity.first, 130),
-            (activity.pause, 150),
-        ] {
-            self.button(button, x, buttons, self.s(width));
-            x += self.s(width + 6);
-        }
-        let end = buttons + self.s(ROW);
-        // The log is next to the table and its buttons, or below them.
-        let (x, top, log, bottom) = if is_wide {
+        // The log is next to the table, or below it.
+        let (x, top, log, height) = if is_wide {
             let x = self.left + table + gap;
-            (x, y, self.width - table - gap, end)
+            (x, y, self.width - table - gap, height)
         } else {
-            let top = end + self.s(6);
-            (self.left, top, self.width, top + self.s(110))
+            let top = y + height + self.s(6);
+            (self.left, top, self.width, self.s(110))
         };
-        let log = self.table(activity.log, x, top, log, bottom - top);
+        let log = self.table(activity.log, x, top, log, height);
         if self.moves.is_some() {
             self.ui.size_activity_columns(rows, log);
         }
-        bottom
+        top + height
     }
 
     fn edit(&self, y: i32) -> i32 {

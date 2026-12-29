@@ -14,9 +14,9 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    BM_GETCHECK, BN_CLICKED, UISF_HIDEFOCUS, WM_COMMAND, WM_ERASEBKGND, WM_LBUTTONDBLCLK,
-    WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_NCCALCSIZE, WM_NCPAINT, WM_NOTIFY, WM_PAINT, WM_PRINTCLIENT,
-    WM_QUERYUISTATE, WM_RBUTTONUP, WM_SIZE,
+    BM_GETCHECK, BN_CLICKED, UISF_HIDEFOCUS, WM_COMMAND, WM_DRAWITEM, WM_ERASEBKGND,
+    WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_NCCALCSIZE, WM_NCPAINT, WM_NOTIFY, WM_PAINT,
+    WM_PRINTCLIENT, WM_QUERYUISTATE, WM_RBUTTONUP, WM_SIZE,
 };
 
 use super::controls::id;
@@ -510,6 +510,28 @@ pub fn on_header(message: Message) -> Option<LRESULT> {
                 let height = i32::from((message.lparam >> 16) as u16);
                 let top = ((height - size) / 2).max(0);
                 ui.controls.list.tick_all.move_to(ui.s(6), top, size, size);
+            });
+            None
+        }
+        _ => on_table_head(message),
+    }
+}
+
+/// The messages of the header of the activity table, which contains the pause button.
+pub fn on_activity_header(message: Message) -> Option<LRESULT> {
+    match message.id {
+        WM_COMMAND | WM_DRAWITEM => with_ui(|ui| {
+            // SAFETY: Passes the message on as it is.
+            unsafe { ui.main.send(message.id, message.wparam, message.lparam) }
+        }),
+        WM_SIZE => {
+            with_ui(|ui| {
+                let right = i32::from(message.lparam as u16);
+                let height = i32::from((message.lparam >> 16) as u16);
+                let (width, margin) = (ui.s(120), ui.s(2));
+                let place = (right - width - margin, margin);
+                let pause = ui.controls.activity.pause;
+                pause.move_to(place.0, place.1, width, height - 2 * margin - 1);
             });
             None
         }

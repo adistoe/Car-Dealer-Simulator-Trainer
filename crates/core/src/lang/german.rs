@@ -1002,6 +1002,9 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Nothing to do", "Nichts zu tun"),
     ("Remove from the queue", "Aus der Warteschlange"),
     ("Put first", "An den Anfang"),
+    ("Put last", "Ans Ende"),
+    ("{0} selected", "{0} ausgewählt"),
+    ("Clear list", "Liste leeren"),
     ("Pause queue", "Pausieren"),
     ("Continue queue", "Fortsetzen"),
     (

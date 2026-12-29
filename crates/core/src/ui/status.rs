@@ -35,4 +35,9 @@ impl Ui {
         log.set_cell(0, 1, text);
         log.resize(self.events.with(VecDeque::len));
     }
+
+    pub fn clear_events(&self) {
+        self.events.update(VecDeque::clear);
+        self.controls.activity.log.resize(0);
+    }
 }
