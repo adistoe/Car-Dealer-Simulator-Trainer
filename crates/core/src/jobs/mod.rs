@@ -56,7 +56,8 @@ pub enum Task {
     Sale(SaleTask),
     Spawn {
         model: usize,
-        color: usize,
+        /// `None` is a random one
+        color: Option<usize>,
         place: Place,
     },
 }

@@ -72,15 +72,27 @@ impl Ui {
             .iter()
             .map(|color| color.name)
             .collect();
-        let any_color: Vec<&str> = std::iter::once("Any")
-            .chain(colors.iter().copied())
-            .collect();
+        let colors_after = |first| -> Vec<&str> {
+            std::iter::once(first)
+                .chain(colors.iter().copied())
+                .collect()
+        };
         self.translate_list(controls.edit.parts, &PARTS, "Parts", 0);
         self.translate_list(controls.edit.color, &colors, "Color", 0);
-        self.translate_list(controls.spawn.color, &colors, "SpawnColor", 0);
+        self.translate_list(
+            controls.spawn.color,
+            &colors_after("Random"),
+            "SpawnPaint",
+            0,
+        );
         self.translate_list(controls.ads.range, &PRICES, "SaleRange", 1);
         self.translate_list(controls.show.order, &SHOW_ORDERS, "ShowroomOrder", 0);
-        self.translate_list(controls.show.color, &any_color, "ShowroomColor", 0);
+        self.translate_list(
+            controls.show.color,
+            &colors_after("Any"),
+            "ShowroomColor",
+            0,
+        );
         self.translate_list(controls.trade.haggling, &HAGGLING, "SellHaggling", 0);
         let ranges = ["1.5", "2", "3", "5", "10"].map(|range| tf("Range × {0}", &[&range]));
         let mut talk = vec![t("As in game").to_owned()];

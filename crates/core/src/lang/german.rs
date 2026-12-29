@@ -262,6 +262,7 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Keep the showroom full", "Showroom automatisch auffüllen"),
     ("Prefer:", "Zuerst:"),
     ("Any", "Beliebig"),
+    ("Random", "Zufällig"),
     ("Highest value", "Höchster Wert"),
     ("Lowest value", "Tiefster Wert"),
     ("Highest price in the ad", "Höchster Inseratepreis"),

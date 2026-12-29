@@ -224,8 +224,9 @@ impl Ui {
                 place,
             } => {
                 log!(
-                    "Spawn: {}, color {color}, area {}",
+                    "Spawn: {}, color {}, area {}",
                     model_name(*model),
+                    color.map_or("random".to_owned(), |color| color.to_string()),
                     place.0
                 );
             }
@@ -486,7 +487,10 @@ impl Ui {
         let spawn = &self.controls.spawn;
         if let Some(model) = spawn.model.selected_data() {
             let place = self.places.spawn.selected(spawn.place);
-            let color = spawn.color.selected().unwrap_or(0);
+            let color = spawn
+                .color
+                .selected()
+                .and_then(|index| index.checked_sub(1));
             self.submit(
                 Vec::new(),
                 Task::Spawn {

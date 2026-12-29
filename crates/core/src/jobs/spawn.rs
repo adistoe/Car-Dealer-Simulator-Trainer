@@ -22,7 +22,7 @@ impl Ui {
     }
 
     /// Loads the area, creates the vehicle and finishes it, one after another.
-    pub(super) fn spawn_step(&self, model: usize, color: usize, place: Place) {
+    pub(super) fn spawn_step(&self, model: usize, color: Option<usize>, place: Place) {
         let name = model_name(model);
         let failed = |error: &str| {
             self.spawn_done(&(tf("{0} was not created: ", &[&name]) + t(error)));

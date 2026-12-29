@@ -1,9 +1,13 @@
 //! Creates new vehicles.
 
+use std::hash::{BuildHasher, RandomState};
+
 use super::parking::{Spot, find_near_player, find_space};
 use super::repair::{Repair, improve, mark_wet, polish};
 use super::types::{Lock, Options, Place, World};
-use super::vehicles::{COLOR_CHOICES, ColorFields, car_id, find_target, model_of};
+use super::vehicles::{
+    COLOR_CHOICES, ColorFields, FIRST_SPECIAL_COLOR, car_id, find_target, model_of,
+};
 use super::world::call_logged;
 use crate::log;
 use crate::ue::{Call, FRotator, Obj, Result};
@@ -90,13 +94,20 @@ pub const MODELS: [Model; 43] = [
 
 const NOT_CREATED: &str = "The game did not create the vehicle";
 
+/// Any color except the special ones.
+fn random_color() -> usize {
+    // Every `RandomState` has other keys.
+    (RandomState::new().hash_one(0) % FIRST_SPECIAL_COLOR as u64) as usize
+}
+
 /// Creates a vehicle the way the game does for a purchase and gives it the values of a new one.
-/// Returns the ID of the new vehicle.
-pub fn spawn(model: usize, color: usize, place: Place) -> Result<String> {
+/// Without a color, it gets a random one. Returns the ID of the new vehicle.
+pub fn spawn(model: usize, color: Option<usize>, place: Place) -> Result<String> {
     try_spawn(model, color, place).inspect_err(|error| log!("  spawn: {error}"))
 }
 
-fn try_spawn(model: usize, color: usize, place: Place) -> Result<String> {
+fn try_spawn(model: usize, color: Option<usize>, place: Place) -> Result<String> {
+    let color = color.unwrap_or_else(random_color);
     let world = World::find()?;
     let model = MODELS
         .get(model)
@@ -221,4 +232,16 @@ pub fn finish_spawn(id: &str) -> Result<Repair> {
             ..Options::default()
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn random_colors_vary_but_are_never_special() {
+        let colors: Vec<usize> = (0..1000).map(|_| random_color()).collect();
+        assert!(colors.iter().all(|&color| color < FIRST_SPECIAL_COLOR));
+        assert!(colors.iter().any(|&color| color != colors[0]));
+    }
 }

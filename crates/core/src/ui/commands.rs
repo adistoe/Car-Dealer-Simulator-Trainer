@@ -146,7 +146,7 @@ impl Ui {
             }
             id::SPAWN => self.start_spawn(),
             id::BRAND | id::MODEL if is_selected => self.on_model(id == id::BRAND),
-            id::NEW_COLOR if is_selected => self.store_choice(controls.spawn.color, "SpawnColor"),
+            id::NEW_COLOR if is_selected => self.store_choice(controls.spawn.color, "SpawnPaint"),
             id::NEW_PLACE if is_selected => {
                 self.store_place(&self.places.spawn, controls.spawn.place, "SpawnTarget");
             }

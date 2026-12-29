@@ -291,6 +291,7 @@ showroom, like the dialog at the turntables. As in the game, only vehicles with 
 
 Choose brand, model, color and destination (your position or a parking area) and click **Spawn now**.
 The body type (coupe, van, pickup, …) is shown next to each model.
+With the color **Random**, every vehicle gets a random color, but never a special one.
 The vehicle belongs to you right away: condition 100 %, full tank, 0 km, free of charge. After about
 four seconds, when the game has set up the paint, the trainer finishes it.
 
