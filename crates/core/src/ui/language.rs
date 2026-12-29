@@ -92,6 +92,7 @@ impl Ui {
         kind.fill(KIND_NAMES.map(t), selected);
         self.fill_filters();
         self.fill_show_models();
+        self.fill_models(controls.spawn.model.selected_data());
     }
 
     pub fn apply_language(&self) {

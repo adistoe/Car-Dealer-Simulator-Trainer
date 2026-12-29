@@ -9,6 +9,7 @@ use crate::game::auto_sell::Haggling;
 use crate::game::sale_ads::PriceRange;
 use crate::game::spawn::MODELS;
 use crate::game::types::Lock;
+use crate::game::vehicles::body_type;
 use crate::lang::{t, tf};
 
 impl Ui {
@@ -128,7 +129,7 @@ impl Ui {
         self.fill_models(Some(model));
     }
 
-    /// Shows the models of the chosen brand.
+    /// Shows the models of the chosen brand with their body types.
     pub fn fill_models(&self, selected: Option<usize>) {
         let spawn = &self.controls.spawn;
         let brand = spawn.brand.selected_text().unwrap_or_default();
@@ -139,7 +140,8 @@ impl Ui {
             .filter(|(_, model)| model.brand == brand);
         let mut row = 0;
         for (at, (index, model)) in models.enumerate() {
-            spawn.model.add(model.name, index);
+            let text = format!("{} · {}", model.name, t(body_type(model.kind)));
+            spawn.model.add(&text, index);
             if Some(index) == selected {
                 row = at;
             }
