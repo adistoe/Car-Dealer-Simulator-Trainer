@@ -599,14 +599,15 @@ fn count_photos(cars: &mut [Car]) {
     }
 }
 
-/// Ready vehicles first and the nearest ones at the top. The result does not depend on the order
-/// before.
+/// Vehicles locked by the player first, then the ready ones, the nearest ones at the top. The result
+/// does not depend on the order before.
 pub fn sort_cars(cars: &mut [Car]) {
     let rank = |car: &Car| match car {
-        car if car.lock != Lock::Free => 3,
-        Car { service: true, .. } => 2,
-        Car { garage: true, .. } => 1,
-        _ => 0,
+        car if matches!(car.lock, Lock::ByUser | Lock::Hard) => 0,
+        car if car.lock != Lock::Free => 4,
+        Car { service: true, .. } => 3,
+        Car { garage: true, .. } => 2,
+        _ => 1,
     };
     let distance = |car: &Car| car.distance.unwrap_or(1e18);
     cars.sort_by(|a, b| {
@@ -744,7 +745,7 @@ mod tests {
     }
 
     #[test]
-    fn ready_and_near_cars_come_first() {
+    fn locked_then_ready_and_near_cars_come_first() {
         let car = |id: &str, lock, distance| Car {
             id: id.to_owned(),
             lock,
@@ -756,9 +757,14 @@ mod tests {
             car("unknown", Lock::Free, None),
             car("far", Lock::Free, Some(50.0)),
             car("near", Lock::Free, Some(5.0)),
+            car("locked", Lock::ByUser, Some(90.0)),
+            car("hard", Lock::Hard, Some(80.0)),
         ];
         sort_cars(&mut cars);
-        assert_eq!(cars.map(|car| car.id), ["near", "far", "unknown", "sale"]);
+        assert_eq!(
+            cars.map(|car| car.id),
+            ["hard", "locked", "near", "far", "unknown", "sale"]
+        );
     }
 
     #[test]
@@ -781,7 +787,7 @@ mod tests {
             cars.rotate_left(1);
             let mut sorted = cars.clone();
             sort_cars(&mut sorted);
-            assert_eq!(sorted.map(|car| car.id), ["1", "4", "2", "0", "3"]);
+            assert_eq!(sorted.map(|car| car.id), ["3", "1", "4", "2", "0"]);
         }
     }
 }
