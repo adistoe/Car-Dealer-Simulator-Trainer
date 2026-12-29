@@ -25,7 +25,7 @@ mod status;
 mod table;
 mod table_info;
 pub(crate) mod theme;
-mod trading;
+pub mod trading;
 mod vehicle_menu;
 pub(crate) mod window;
 

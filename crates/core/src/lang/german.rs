@@ -802,6 +802,7 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("about to change", "wechselt gleich"),
     ("new offer, ", "neu, "),
     ("Fulfill", "Erfüllen"),
+    ("being handed over", "wird abgegeben"),
     (
         "{0}: only {1} of {2} vehicles found. Missing: {3}",
         "{0}: Nur {1} von {2} Fahrzeugen gefunden. Es fehlen: {3}",
@@ -813,10 +814,6 @@ pub const TEXTS: &[(&str, &str)] = &[
     (
         "{0} fulfilled: {1} vehicles for {2} $.",
         "{0} erfüllt: {1} Fahrzeuge für {2} $.",
-    ),
-    (
-        "Wait until the running job is finished.",
-        "Warte, bis der laufende Auftrag fertig ist.",
     ),
     (
         "There is no open contract right now",

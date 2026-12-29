@@ -11,11 +11,12 @@ use crate::game::auto_sell::Sale;
 use crate::game::contracts::{
     Deal, DealChange, MINUTE, Offers, TimedOffer, change_deal, deal_tick,
 };
-use crate::game::deliveries::{Selection, fulfill, select_cars};
+use crate::game::deliveries::{CHANGED, Selection, fulfill, select_cars};
 use crate::game::extras::set_money;
 use crate::game::safes::SafeReport;
 use crate::game::trucks::TruckReport;
 use crate::game::types::{Lock, World};
+use crate::jobs::{Job, Task};
 use crate::lang::{t, tf};
 use crate::log;
 use crate::settings::Settings;
@@ -201,21 +202,48 @@ impl Ui {
         self.status(&format!("{name}: {text}"));
     }
 
-    /// Hands over fitting vehicles for a dealer or B2B contract, after a confirmation.
+    /// Vehicles that stay out of contracts because of their lock.
+    fn kept_cars(&self) -> BTreeSet<String> {
+        self.table.snapshot.with(|snapshot| {
+            let kept = |lock| matches!(lock, Lock::ByUser | Lock::Hard | Lock::Waiting);
+            let cars = snapshot.cars.iter().filter(|car| kept(car.lock));
+            cars.map(|car| car.id.clone()).collect()
+        })
+    }
+
+    /// Vehicles that will not fit a contract any more once the jobs are done.
+    fn cars_taken_by_jobs(&self) -> BTreeSet<String> {
+        let takes =
+            |job: &Job| matches!(job.task, Task::Sale(_) | Task::Paint(_) | Task::Fulfill(_));
+        let lineup = self.lineup.get();
+        let jobs = lineup.iter().filter(|job| takes(job));
+        let mut ids: BTreeSet<String> = jobs.flat_map(|job| job.ids.iter().cloned()).collect();
+        if self.run.with(|run| run.job.as_deref().is_some_and(takes)) {
+            ids.extend(self.held.get().iter().cloned());
+        }
+        ids
+    }
+
+    /// Hands over fitting vehicles for a dealer or B2B contract, after a confirmation and after the
+    /// running and lined up jobs.
     pub fn fulfill_contract(&self, index: usize) {
         let (deal, name) = (Deal::ALL[index], t(DEAL_NAMES[index]));
-        if self.is_busy() {
-            self.status(t("Wait until the running job is finished."));
+        let task = Task::Fulfill(index);
+        let is_known = self
+            .lineup
+            .with(|jobs| jobs.iter().any(|job| job.task == task))
+            || self
+                .run
+                .with(|run| run.job.as_ref().is_some_and(|job| job.task == task));
+        if is_known {
+            self.status(&tf("Lined up: {0}, {1}.", &[&t("Fulfill"), &name]));
             return;
         }
         if !self.refresh(true) {
             return;
         }
-        let keep: BTreeSet<String> = self.table.snapshot.with(|snapshot| {
-            let kept = |lock| matches!(lock, Lock::ByUser | Lock::Hard | Lock::Waiting);
-            let cars = snapshot.cars.iter().filter(|car| kept(car.lock));
-            cars.map(|car| car.id.clone()).collect()
-        });
+        let mut keep = self.kept_cars();
+        keep.extend(self.cars_taken_by_jobs());
         let selection = match run_on_main(move || select_cars(deal, &keep)) {
             None => return self.status(t(NOT_RESPONDING)),
             Some(Err(error)) => return self.refuse_contract(deal, &error),
@@ -229,7 +257,30 @@ impl Ui {
             return;
         }
         let ids: Vec<String> = selection.cars.into_iter().map(|car| car.id).collect();
-        let chosen = ids.clone();
+        if self.is_busy() || self.has_next_job() {
+            self.line_up(ids, task);
+        } else {
+            self.hand_over(index, &ids);
+        }
+    }
+
+    /// The turn of a lined up contract. The player has already confirmed the vehicles.
+    pub fn fulfill_step(&self, index: usize, ids: &[String]) {
+        self.run.update(|run| run.changed = 1);
+        if self.refresh(true) {
+            let keep = self.kept_cars();
+            if ids.iter().any(|id| keep.contains(id)) {
+                self.refuse_contract(Deal::ALL[index], &CHANGED.into());
+            } else {
+                self.hand_over(index, ids);
+            }
+        }
+        self.finish("Finished");
+    }
+
+    fn hand_over(&self, index: usize, ids: &[String]) {
+        let (deal, name) = (Deal::ALL[index], t(DEAL_NAMES[index]));
+        let chosen = ids.to_vec();
         let answer = run_on_main(move || {
             let result = fulfill(deal, &chosen);
             (
@@ -248,7 +299,11 @@ impl Ui {
         match result {
             Err(error) => self.refuse_contract(deal, &error),
             Ok(paid) => {
-                self.untick(&ids);
+                // `untick` would forget the ticks that other jobs give back.
+                let mut ticked = self.ticked();
+                ticked.retain(|id| !ids.contains(id));
+                self.fill(&ticked);
+                ids.iter().for_each(|id| self.drop_from_jobs(id));
                 self.refresh(true);
                 self.report(&tf(
                     "{0} fulfilled: {1} vehicles for {2} $.",
@@ -261,7 +316,7 @@ impl Ui {
     fn refuse_contract(&self, deal: Deal, error: &Error) {
         log!("contract {deal:?}: {error}");
         let name = t(DEAL_NAMES[deal as usize]);
-        self.status(&format!("{name}: {}", t(error.as_str())));
+        self.report(&format!("{name}: {}", t(error.as_str())));
     }
 
     /// The lowest price for selling. An empty field keeps the last one.

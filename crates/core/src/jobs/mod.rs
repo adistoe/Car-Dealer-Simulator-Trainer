@@ -60,6 +60,8 @@ pub enum Task {
         color: Option<usize>,
         place: Place,
     },
+    /// Hands the vehicles over for a contract, given by its position in `Deal::ALL`
+    Fulfill(usize),
 }
 
 /// A task for some vehicles. Jobs that are started while another one is running are lined up and

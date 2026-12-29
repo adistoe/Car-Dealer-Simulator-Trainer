@@ -158,6 +158,8 @@ pub struct Delivery {
     pub value: f64,
 }
 
+pub const CHANGED: &str = "The contract or a vehicle has changed. Try again";
+
 /// The vehicles found for a contract.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Selection {
@@ -296,7 +298,6 @@ pub fn select_cars(deal: Deal, keep: &BTreeSet<String>) -> Result<Selection> {
 
 /// Hands over these vehicles and completes the contract. Returns what the game pays.
 pub fn fulfill(deal: Deal, ids: &[String]) -> Result<f64> {
-    const CHANGED: &str = "The contract or a vehicle has changed. Try again";
     let contract = Contract::open(deal)?;
     let mut cars = contract.candidates(|id| ids.iter().any(|chosen| chosen == id))?;
     let is_complete = contract.assign(&cars).iter().all(Option::is_some);

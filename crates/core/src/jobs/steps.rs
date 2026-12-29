@@ -35,6 +35,7 @@ impl Ui {
             Task::Teleport(place) => self.teleport_step(*place),
             Task::Paint(color) => self.paint_step(*color),
             Task::Repair { options, photos } => self.repair_step(&job, options.as_ref(), *photos),
+            Task::Fulfill(deal) => self.fulfill_step(*deal, &job.ids),
         }
     }
 

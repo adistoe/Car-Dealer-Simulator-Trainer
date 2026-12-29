@@ -77,6 +77,7 @@ fn now_text(run: &Run, job: &Job) -> &'static str {
         Task::Teleport(_) => "being teleported",
         Task::Paint(_) => "being painted",
         Task::Repair { .. } => "being repaired",
+        Task::Fulfill(_) => "being handed over",
     }
 }
 

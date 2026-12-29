@@ -83,7 +83,9 @@ impl Ui {
         self.lineup.update(|jobs| {
             jobs.iter_mut()
                 .for_each(|job| job.ids.retain(|other| other != id));
-            jobs.retain(|job| matches!(job.task, Task::Spawn { .. }) || !job.ids.is_empty());
+            jobs.retain(|job| {
+                matches!(job.task, Task::Spawn { .. } | Task::Fulfill(_)) || !job.ids.is_empty()
+            });
         });
         self.returning_ticks.update(|ticks| ticks.remove(id));
     }
@@ -158,6 +160,12 @@ impl Ui {
             Task::Spawn { .. } => {
                 read_again = 7000;
                 self.status(head);
+            }
+            Task::Fulfill(_) => {
+                // Otherwise the result is already shown.
+                if changed == 0 {
+                    self.status(head);
+                }
             }
             Task::Sale(sale) if sale.automatic => {
                 let is_paused = self.queue.with(|queue| queue.paused);

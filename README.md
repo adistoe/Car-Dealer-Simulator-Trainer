@@ -334,6 +334,10 @@ still run, or when the next one arrives.
 - **Fulfill** completes a dealer or B2B contract without the trip to the wholesaler. The trainer looks for
   vehicles that fit, lists them and asks before it hands them over. Vehicles on the transporter come
   first, then the cheapest ones, those with a safe in the trunk last.
+  - While a job is running, the trainer asks right away too. The contract then lines up like any other job,
+    its vehicles are reserved, and they are handed over when it is its turn. If the contract or a vehicle
+    no longer fits by then, nothing is handed over.
+  - Vehicles that a job still has to paint or put up for sale are not used.
   - The reward is the same as from the wholesaler: the value of the vehicles, plus fame for B2B contracts,
     and it counts towards the wholesaler level.
   - Vehicles for sale, in use, in the sale queue, in the underground garage or locked by you are not used.
