@@ -21,7 +21,7 @@ use crate::game::repair::{Repair, improve};
 use crate::game::safes::SafeRules;
 use crate::game::sale_ads::{QueueReport, SaleOptions, Waiting};
 use crate::game::showroom::{ShowOrder, ShowRules};
-use crate::game::types::Lock;
+use crate::game::types::{Lock, OpenMenu};
 use crate::jobs::finish::repair_text;
 use crate::lang::{t, tf};
 use crate::log;
@@ -41,6 +41,8 @@ pub struct PollState {
     pub typed_at: Cell<Option<Instant>>,
     /// Vehicles for the game's own notification about the rating
     pub score_ids: State<Vec<String>>,
+    /// What the player has open in the game
+    pub menu: Cell<Option<OpenMenu>>,
 }
 
 impl Ui {
@@ -184,6 +186,7 @@ impl Ui {
             return;
         }
         let Some(report) = answer.flatten() else {
+            self.poll.menu.set(None);
             // Loading: check less often
             self.poll
                 .next
@@ -208,6 +211,7 @@ impl Ui {
             self.show_balance();
         }
         self.set_shop_open(report.shop_open);
+        self.poll.menu.set(report.menu);
         self.trading.offers.set(report.offers);
         self.show_deals();
         if let Some(sale) = &report.sale {

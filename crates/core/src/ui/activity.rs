@@ -9,7 +9,7 @@ use super::Ui;
 use super::sections::Section;
 use super::state::State;
 use super::vehicle_menu::Entry;
-use crate::game::types::Lock;
+use crate::game::types::{Lock, OpenMenu};
 use crate::jobs::{Job, Run, SaleMode, Task};
 use crate::lang::{t, tf};
 
@@ -148,6 +148,7 @@ impl Ui {
     }
 
     fn waiting_acts(&self, acts: &mut Vec<Act>) {
+        let menu = self.poll.menu.get();
         let queue = self.queue.get();
         let snapshot = self.table.snapshot.get();
         for waiting in &queue.waiting {
@@ -174,6 +175,8 @@ impl Ui {
                     waiting.why,
                     tf("next attempt in {0} min", &[&minutes])
                 )
+            } else if let Some(menu) = menu.filter(|&menu| menu == OpenMenu::Negotiation) {
+                t(menu.text()).to_owned()
             } else if queue.front_loaded {
                 t("waiting for a free space").to_owned()
             } else {
@@ -227,17 +230,19 @@ impl Ui {
                 "waiting until they are driven out",
             );
         }
+        // Selling and safes wait until the player has closed the tablet, the PC and all menus.
+        let menu = self.poll.menu.get().map(OpenMenu::text);
         let (trade, extras) = (&self.controls.trade, &self.controls.extras);
         for (check, task, state) in [
             (
                 trade.sell_on_site,
                 "Sell to customers on site automatically",
-                "waiting for customers",
+                menu.unwrap_or("waiting for customers"),
             ),
             (
                 trade.sell_online,
                 "Sell to online customers automatically",
-                "waiting for customers",
+                menu.unwrap_or("waiting for customers"),
             ),
             (
                 self.controls.show.keep_full,
@@ -252,7 +257,7 @@ impl Ui {
             (
                 extras.safes,
                 "Take safes from vehicles into the inventory",
-                "waiting for a safe",
+                menu.unwrap_or("waiting for a safe"),
             ),
         ] {
             if check.is_checked() {

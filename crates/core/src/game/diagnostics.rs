@@ -14,7 +14,7 @@ use super::vehicles::{describe, find_infos, job_count, read_parts, stock_part};
 use super::world::{game_language, location, rotation};
 use crate::ue::{self, Call, FArray, FString, FVector, Mem, Obj};
 
-fn class_name(object: Obj) -> String {
+pub(super) fn class_name(object: Obj) -> String {
     object
         .class()
         .map(|class| class.name().text())

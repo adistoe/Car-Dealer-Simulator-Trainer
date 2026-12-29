@@ -8,7 +8,9 @@ use super::auto_sell::{Sale, SellRules, sell_tick};
 use super::contracts::{Offers, deal_tick};
 use super::extras::{Extras, extras_tick};
 use super::items::{CatalogItem, ItemList, Store, read_catalog, read_items};
-use super::negotiation::{TalkReport, TalkRules, is_negotiating, online_tick, talk_tick};
+use super::negotiation::{
+    TalkReport, TalkRules, is_negotiating, online_tick, open_menu, talk_tick,
+};
 use super::safes::{SafeReport, SafeRules, lock_tick, safe_tick};
 use super::sale_ads::{QueueReport, Waiting, next_for_sale};
 use super::shop;
@@ -16,7 +18,7 @@ use super::showroom::{ShowRules, showroom_tick};
 use super::tow_transporter::transport_tick;
 use super::tracker;
 use super::trucks::{TruckReport, truck_tick};
-use super::types::{Lock, Snapshot, World};
+use super::types::{Lock, OpenMenu, Snapshot, World};
 use super::vehicles::{Reader, car_id, find_infos};
 use crate::sync::Shared;
 use crate::ue::{Call, Obj};
@@ -67,6 +69,8 @@ pub struct PollReport {
     pub money: Option<f64>,
     /// Whether the shop is open
     pub shop_open: Option<bool>,
+    /// What the player has open
+    pub menu: Option<OpenMenu>,
     pub offers: Offers,
     pub sale: Option<Sale>,
     pub trucks: TruckReport,
@@ -144,6 +148,7 @@ pub fn poll(request: &PollRequest) -> Option<PollReport> {
     });
     report.money = extras_tick(&world, pawn, &extras);
     report.shop_open = shop::is_open(&world);
+    report.menu = open_menu(&world);
     report.offers = deal_tick(&world, request.hold);
     if let Some(pawn) = pawn {
         if pawn.is_a("BP_VehicleBase_C") {

@@ -98,6 +98,27 @@ impl Lock {
     }
 }
 
+/// What the player has open in the game. Some automatic functions wait meanwhile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpenMenu {
+    Tablet,
+    Computer,
+    Negotiation,
+    Other,
+}
+
+impl OpenMenu {
+    /// The English text for the state of a waiting function.
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::Tablet => "paused by the tablet",
+            Self::Computer => "paused by the PC",
+            Self::Negotiation => "paused by a negotiation",
+            Self::Other => "paused by a menu",
+        }
+    }
+}
+
 /// A parking area or another place where a vehicle can stand.
 ///
 /// Values below 100 are those of the game's `E_AutomationZoneType`: 0 photos, 1 paint, 2 wash,

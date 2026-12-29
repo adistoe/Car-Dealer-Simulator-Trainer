@@ -175,6 +175,9 @@ The list on the left shows the running job, the vehicles that come next, the sal
 functions that are waiting for something. The list on the right shows the latest results; right-click it to
 clear it.
 
+Selling to customers and taking safes wait while the tablet, the PC or another menu of the game is open. The
+list then shows what they wait for, for example "paused by the tablet".
+
 **Jobs line up:** if you start a job while another one is running, it runs afterwards, with the options
 chosen when you clicked. You can start the next job for the same vehicles right away, for example repair
 them and then teleport them. Your jobs go before the sale queue. **Put first**, **Put last** and

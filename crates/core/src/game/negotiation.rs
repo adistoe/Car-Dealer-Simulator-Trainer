@@ -4,8 +4,13 @@
 //! every price. Offers that the customer would turn down are placed a second time with a matching
 //! limit, so the game itself accepts them.
 
+use std::collections::BTreeSet;
+
+use super::diagnostics::class_name;
 use super::rows::{Row, Rows};
-use super::types::World;
+use super::tracker;
+use super::types::{OpenMenu, World};
+use super::world::is_menu_open;
 use crate::log;
 use crate::sync::Shared;
 use crate::ue::{Call, FString, Obj, Weak};
@@ -88,6 +93,42 @@ pub fn is_negotiating(world: &World) -> bool {
     widgets
         .into_iter()
         .any(|widget| talk_kind(widget).is_some())
+}
+
+/// What the player has open, for the window.
+pub fn open_menu(world: &World) -> Option<OpenMenu> {
+    /// Menus that are already in the log
+    static LOGGED: Shared<BTreeSet<String>> = Shared::new(BTreeSet::new());
+
+    let pawn = world.player()?;
+    if !is_menu_open(pawn.get_obj("Controller")?) {
+        return None;
+    }
+    let widgets = world.open_widgets().unwrap_or_default();
+    if widgets.iter().any(|&widget| talk_kind(widget).is_some()) {
+        return Some(OpenMenu::Negotiation);
+    }
+    let names: Vec<String> = widgets.iter().map(|&widget| class_name(widget)).collect();
+    let is_open = |device: Option<Obj>, name: &str| {
+        device.is_some_and(|device| widgets.contains(&device))
+            || names.iter().any(|class| class.contains(name))
+    };
+    if is_open(pawn.get_obj("TabletWidget"), "Tablet") {
+        return Some(OpenMenu::Tablet);
+    }
+    let mut computers = tracker::computers().into_iter();
+    if is_open(None, "Computer")
+        || computers.any(|computer| is_open(computer.get_obj("WidgetInstance"), "Computer"))
+    {
+        return Some(OpenMenu::Computer);
+    }
+    let names = names.join(", ");
+    let mut logged = LOGGED.lock();
+    if !logged.contains(&names) {
+        log!("menu open: {names}");
+        logged.insert(names);
+    }
+    Some(OpenMenu::Other)
 }
 
 /// Checks the negotiation with a customer on site.
