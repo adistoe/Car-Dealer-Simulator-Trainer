@@ -136,7 +136,7 @@ impl Ui {
                 && index == Column::Condition as usize
                 && let Some(car) = self.table.car(row)
             {
-                area.left = self.draw_gauge(canvas, area, car.condition);
+                area.left = self.draw_gauge(canvas, area, car.condition, color, background);
             }
             if is_vehicles
                 && index == Column::Status as usize
@@ -183,25 +183,34 @@ impl Ui {
     }
 
     /// A bar with the condition, if there is room for the number too. Returns where that starts.
-    fn draw_gauge(&self, canvas: Canvas, area: RECT, share: f64) -> i32 {
+    fn draw_gauge(
+        &self,
+        canvas: Canvas,
+        area: RECT,
+        share: f64,
+        color: COLORREF,
+        background: COLORREF,
+    ) -> i32 {
         let gap = self.s(7);
         let width = area.right - area.left - canvas.text_size("100 %").cx - gap;
         if width < self.s(16) {
             return area.left;
         }
-        let top = i32::midpoint(area.top, area.bottom) - self.s(3);
+        let top = i32::midpoint(area.top, area.bottom) - self.s(2);
         let whole = RECT {
             left: area.left,
             top,
             right: area.left + width,
-            bottom: top + self.s(6),
+            bottom: top + self.s(4),
         };
-        canvas.smooth_box(whole, self.s(3), theme::GAUGE_EMPTY, None);
+        let empty = theme::mix(background, color, 12);
+        canvas.smooth_box(whole, self.s(2), empty, None);
         let full = RECT {
             right: whole.left + (f64::from(width) * share.clamp(0.0, 1.0)).round() as i32,
             ..whole
         };
-        canvas.smooth_box(full, self.s(3), theme::GAUGE, None);
+        let fill = theme::mix(background, color, 45);
+        canvas.smooth_box(full, self.s(2), fill, None);
         whole.right + gap
     }
 

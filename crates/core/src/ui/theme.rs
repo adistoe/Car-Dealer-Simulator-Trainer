@@ -42,7 +42,6 @@ pub const SWITCH_HOT: COLORREF = rgb(86, 91, 99);
 pub const KNOB: COLORREF = rgb(196, 200, 205);
 pub const ROW_HOT: COLORREF = rgb(46, 50, 57);
 pub const ROW_SELECTED: COLORREF = rgb(38, 55, 92);
-pub const GAUGE: COLORREF = rgb(228, 230, 232);
 pub const GAUGE_EMPTY: COLORREF = rgb(71, 75, 82);
 pub const DELETE: COLORREF = rgb(255, 107, 98);
 /// No free space
