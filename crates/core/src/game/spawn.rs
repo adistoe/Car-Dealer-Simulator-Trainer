@@ -3,7 +3,7 @@
 use std::hash::{BuildHasher, RandomState};
 
 use super::parking::{Spot, find_near_player, find_space};
-use super::repair::{Repair, improve, mark_wet, polish};
+use super::repair::{Repair, improve, mark_wet, polish, restore_body};
 use super::types::{Lock, Options, Place, World};
 use super::vehicles::{
     COLOR_CHOICES, ColorFields, FIRST_SPECIAL_COLOR, car_id, find_target, model_of,
@@ -215,14 +215,17 @@ fn build(world: &World, info: Obj, model: &Model, color: usize, spot: Spot) -> R
     Ok(())
 }
 
-/// Once the game has set up the paint of the new vehicle: polishes it, fills the tank and repairs
-/// whatever is left.
+/// Once the game has set up the paint of the new vehicle: restores the bodywork, polishes it,
+/// fills the tank and repairs whatever is left.
 pub fn finish_spawn(id: &str) -> Result<Repair> {
     let (_, info, lock) = find_target(id)?;
     if lock != Lock::Free {
         return Ok(Repair::Locked(lock));
     }
     if !info.garage {
+        // Always: the game measures the bodywork later and gets slightly less than 100 %.
+        call_logged(restore_body(info.obj));
+        mark_wet(id);
         call_logged(polish(info.obj));
     }
     improve(

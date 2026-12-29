@@ -398,7 +398,7 @@ impl Work<'_> {
         if !self.info.garage {
             mark_wet(self.id);
             if rusty {
-                self.run(Call::new(info, "SetRustValue").arg("RustValue", 1.0));
+                self.run(restore_body(info));
             }
             if dirty {
                 self.run(polish(info));
@@ -446,6 +446,11 @@ impl Work<'_> {
             );
         }
     }
+}
+
+/// Restores the bodywork of a vehicle on the map.
+pub fn restore_body(info: Obj) -> Call {
+    Call::new(info, "SetRustValue").arg("RustValue", 1.0)
 }
 
 /// Washes and polishes a vehicle on the map.
