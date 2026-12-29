@@ -132,6 +132,9 @@ impl Ui {
 
     fn activity_summary(&self) -> String {
         let mut parts = Vec::new();
+        if self.all_paused.get() {
+            parts.push(t("everything paused").to_owned());
+        }
         if let Some(act) = self
             .activity
             .acts

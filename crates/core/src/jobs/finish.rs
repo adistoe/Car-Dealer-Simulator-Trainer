@@ -56,7 +56,7 @@ impl Ui {
     fn release_all(&self) {
         self.held.update(BTreeSet::clear);
         let ticked = self.ticked();
-        if !self.lineup.with(|jobs| jobs.is_empty()) {
+        if self.has_next_job() {
             self.fill(&ticked);
             return;
         }
@@ -139,12 +139,13 @@ impl Ui {
         self.main.stop_timer(timer::STEP);
         self.run.update(|run| {
             run.job = None;
+            run.on_hold = false;
             run.queue.clear();
             run.photos.waiting.clear();
             run.selling = None;
         });
         self.show_busy();
-        if !self.lineup.with(|jobs| jobs.is_empty()) {
+        if self.has_next_job() {
             self.main.start_timer(timer::NEXT, 50);
         }
         self.release_all();

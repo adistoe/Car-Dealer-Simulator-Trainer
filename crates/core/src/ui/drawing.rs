@@ -517,7 +517,7 @@ pub fn on_header(message: Message) -> Option<LRESULT> {
     }
 }
 
-/// The messages of the header of the activity table, which contains the pause button.
+/// The messages of the header of the activity table, which contains the pause buttons.
 pub fn on_activity_header(message: Message) -> Option<LRESULT> {
     match message.id {
         WM_COMMAND | WM_DRAWITEM => with_ui(|ui| {
@@ -526,12 +526,16 @@ pub fn on_activity_header(message: Message) -> Option<LRESULT> {
         }),
         WM_SIZE => {
             with_ui(|ui| {
-                let right = i32::from(message.lparam as u16);
+                let mut right = i32::from(message.lparam as u16);
                 let height = i32::from((message.lparam >> 16) as u16);
-                let (width, margin) = (ui.s(120), ui.s(2));
-                let place = (right - width - margin, margin);
-                let pause = ui.controls.activity.pause;
-                pause.move_to(place.0, place.1, width, height - 2 * margin - 1);
+                let margin = ui.s(2);
+                let activity = &ui.controls.activity;
+                for (button, width) in [(activity.pause_all, 120), (activity.pause, 140)] {
+                    let width = ui.s(width);
+                    right -= width + margin;
+                    button.move_to(right, margin, width, height - 2 * margin - 1);
+                    right -= margin;
+                }
             });
             None
         }

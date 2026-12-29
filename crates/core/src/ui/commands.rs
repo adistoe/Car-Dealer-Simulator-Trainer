@@ -183,6 +183,7 @@ impl Ui {
             id::ITEM_SEARCH if event == EN_CHANGE => self.fill_items(),
             id::NEW_KIND if event == CBN_SELCHANGE => self.fill_new_items(),
             id::ADD_ITEM => self.add_item(),
+            id::PAUSE_ALL => self.pause_all(!self.all_paused.get()),
             id::QUEUE_PAUSE => {
                 let is_paused = !self.queue.with(|queue| queue.paused);
                 self.pause_queue(is_paused);

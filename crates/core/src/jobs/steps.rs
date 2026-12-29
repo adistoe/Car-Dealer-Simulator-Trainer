@@ -22,6 +22,9 @@ impl Ui {
         let Some(job) = self.run.with(|run| run.job.clone()) else {
             return;
         };
+        if self.holds(&job) {
+            return;
+        }
         match &job.task {
             Task::Spawn {
                 model,

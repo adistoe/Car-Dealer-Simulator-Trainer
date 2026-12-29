@@ -2,6 +2,7 @@
 
 pub mod finish;
 pub mod locks;
+mod pausing;
 pub mod pending;
 pub mod queue;
 mod sale;
@@ -67,6 +68,8 @@ pub struct Job {
     pub number: u32,
     pub ids: Vec<String>,
     pub task: Task,
+    /// Later jobs go first
+    pub paused: bool,
 }
 
 impl Job {
@@ -127,6 +130,8 @@ pub struct Run {
     pub area_ready: bool,
     /// Ends as soon as the vehicle in the studio is done
     pub stopping: bool,
+    /// Waits between two vehicles because everything is paused
+    pub on_hold: bool,
     /// The vehicle whose paint is still being updated, and since when
     pub wet: Option<(String, Instant)>,
     pub photos: PhotoRun,
@@ -139,6 +144,30 @@ pub struct Run {
     pub report: String,
 }
 
+impl Run {
+    /// Removes vehicles that are not started yet, and those that only need photos. Returns both.
+    fn take_out(&mut self, ids: &[String]) -> (Vec<String>, Vec<String>) {
+        let mut queued = Vec::new();
+        self.queue.retain(|id| {
+            let stays = !ids.contains(id);
+            if !stays {
+                queued.push(id.clone());
+            }
+            stays
+        });
+        let mut photos = Vec::new();
+        self.photos.waiting.retain(|(id, _)| {
+            let stays = !ids.contains(id);
+            if !stays {
+                photos.push(id.clone());
+            }
+            stays
+        });
+        self.total -= queued.len();
+        (queued, photos)
+    }
+}
+
 /// Why something was not done, in the language of the window. `None` if it was done or if nothing
 /// had to be done.
 fn problem(result: &Result<Outcome>) -> Option<String> {
@@ -146,5 +175,28 @@ fn problem(result: &Result<Outcome>) -> Option<String> {
         Ok(Outcome::Done | Outcome::Unchanged) => None,
         Ok(Outcome::Locked(lock)) => Some(t(lock.text()).to_owned()),
         Err(error) => Some(t(error.as_str()).to_owned()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn taking_vehicles_out() {
+        let ids = |ids: &[&str]| -> Vec<String> { ids.iter().map(|&id| id.to_owned()).collect() };
+        let mut run = Run {
+            queue: ids(&["B", "C", "D"]).into(),
+            total: 5,
+            ..Default::default()
+        };
+        run.photos
+            .waiting
+            .push_back(("A".to_owned(), Instant::now()));
+        let taken = run.take_out(&ids(&["A", "D", "B", "X"]));
+        assert_eq!(taken, (ids(&["B", "D"]), ids(&["A"])));
+        assert_eq!(run.queue, ids(&["C"]));
+        assert!(run.photos.waiting.is_empty());
+        assert_eq!(run.total, 3);
     }
 }

@@ -147,6 +147,8 @@ pub struct Ui {
     /// Jobs that start one after another once the running one is finished
     pub lineup: State<VecDeque<Job>>,
     pub last_job: Cell<u32>,
+    /// Jobs, the sale queue and the automatic functions of the list wait
+    pub all_paused: Cell<bool>,
     /// Vehicles the running job still has to do. It holds them even while the game uses them.
     pub held: State<BTreeSet<String>>,
     /// Ticks that come back after the job

@@ -28,6 +28,8 @@ enum RowChoice {
     PutFirst,
     PutLast,
     Remove,
+    Pause,
+    Continue,
 }
 
 /// A row of the table.
@@ -39,6 +41,14 @@ pub struct Act {
     pub task: String,
     pub car: String,
     state: String,
+    /// On its own, not along with everything
+    paused: bool,
+}
+
+impl Act {
+    fn is_selectable(&self) -> bool {
+        matches!(self.kind, ActKind::Next | ActKind::Plan | ActKind::Waiting)
+    }
 }
 
 #[derive(Default)]
@@ -91,7 +101,12 @@ impl Ui {
             return;
         };
         let task = self.job_name(job);
-        let now = t(now_text(&run, job)).to_owned();
+        let now = t(if run.on_hold {
+            "paused"
+        } else {
+            now_text(&run, job)
+        });
+        let now = now.to_owned();
         let current = run.selling.as_ref().map(|selling| &selling.id);
         let current = current.or(run.photos.shooting.as_ref()).map(|id| (id, ""));
         let queue = run.queue.iter().map(|id| (id, "comes next"));
@@ -115,6 +130,7 @@ impl Ui {
                 } else {
                     t(state).to_owned()
                 },
+                paused: false,
             });
         }
         if acts.is_empty() {
@@ -126,6 +142,7 @@ impl Ui {
                 task,
                 car,
                 state: now,
+                paused: false,
             });
         }
     }
@@ -146,7 +163,7 @@ impl Ui {
             let left = waiting
                 .retry
                 .map(|at| at.saturating_duration_since(Instant::now()));
-            let state = if queue.paused {
+            let state = if queue.paused || waiting.paused || self.all_paused.get() {
                 t("paused").to_owned()
             } else if lock != Lock::Waiting {
                 t(lock.text()).to_owned()
@@ -168,6 +185,7 @@ impl Ui {
                 task: format!("{} {place}", t("Sale queue")),
                 car: self.name_by_id(id),
                 state,
+                paused: waiting.paused,
             });
         }
     }
@@ -175,6 +193,11 @@ impl Ui {
     /// What is done as soon as it is possible.
     fn ready_acts(&self, acts: &mut Vec<Act>) {
         let mut add = |task: &str, car: String, state: &str| {
+            let state = if self.all_paused.get() {
+                "paused"
+            } else {
+                state
+            };
             let (task, state) = (t(task).to_owned(), t(state).to_owned());
             acts.push(Act {
                 kind: ActKind::Ready,
@@ -182,6 +205,7 @@ impl Ui {
                 task,
                 car,
                 state,
+                paused: false,
             });
         };
         let snapshot = self.table.snapshot.get();
@@ -246,7 +270,13 @@ impl Ui {
                 id: plan_id(job),
                 task: self.job_name(job),
                 car: self.job_cars(job),
-                state: t("lined up").to_owned(),
+                state: t(if job.paused || self.all_paused.get() {
+                    "paused"
+                } else {
+                    "lined up"
+                })
+                .to_owned(),
+                paused: job.paused,
             });
         }
         self.waiting_acts(&mut acts);
@@ -258,6 +288,7 @@ impl Ui {
                 task: t("Nothing to do").to_owned(),
                 car: String::new(),
                 state: String::new(),
+                paused: false,
             });
         }
         acts
@@ -276,34 +307,65 @@ impl Ui {
 
     /// Right-click on the table: changes the selected jobs and vehicles.
     pub fn activity_menu(&self) {
-        let title = {
+        let (title, is_movable, can_pause, can_continue) = {
             let acts = self.activity.acts.get();
             let rows = self.controls.activity.table.selected_rows();
             let chosen: Vec<&Act> = rows
                 .into_iter()
                 .filter_map(|row| acts.get(row))
-                .filter(|act| matches!(act.kind, ActKind::Waiting | ActKind::Plan))
+                .filter(|act| act.is_selectable())
                 .collect();
-            match chosen[..] {
+            let title = match chosen[..] {
                 [] => return,
                 [act] => format!("{}: {}", act.task, act.car),
                 _ => tf("{0} selected", &[&chosen.len()]),
-            }
+            };
+            (
+                title,
+                chosen.iter().any(|act| act.kind != ActKind::Next),
+                chosen.iter().any(|act| !act.paused),
+                chosen.iter().any(|act| act.paused),
+            )
         };
         let choice = self.show_menu(&[
             Entry::Title(title),
             Entry::Line,
-            Entry::new(t("Put first"), RowChoice::PutFirst, true),
-            Entry::new(t("Put last"), RowChoice::PutLast, true),
-            Entry::new(t("Remove from the queue"), RowChoice::Remove, true),
+            Entry::new(t("Pause"), RowChoice::Pause, can_pause),
+            Entry::new(t("Continue"), RowChoice::Continue, can_continue),
+            Entry::Line,
+            Entry::new(t("Put first"), RowChoice::PutFirst, is_movable),
+            Entry::new(t("Put last"), RowChoice::PutLast, is_movable),
+            Entry::new(t("Remove from the queue"), RowChoice::Remove, is_movable),
         ]);
         match choice {
             Some(RowChoice::PutFirst) => self.move_waiting(true),
             Some(RowChoice::PutLast) => self.move_waiting(false),
             Some(RowChoice::Remove) => self.drop_waiting(),
+            Some(RowChoice::Pause) => self.pause_chosen(true),
+            Some(RowChoice::Continue) => self.pause_chosen(false),
             None => return,
         }
         self.show_activity();
+    }
+
+    /// Pauses or continues the selected jobs and vehicles.
+    fn pause_chosen(&self, on: bool) {
+        let next = self.chosen_acts(ActKind::Next);
+        let waiting = self.chosen_acts(ActKind::Waiting);
+        let plans = self.chosen_acts(ActKind::Plan);
+        if !waiting.is_empty() {
+            self.queue.update(|queue| queue.pause(&waiting, on));
+            self.queue_changed();
+        }
+        let numbers: Vec<u32> = self.lineup.with(|jobs| {
+            let chosen = jobs.iter().filter(|job| plans.contains(&plan_id(job)));
+            chosen.map(|job| job.number).collect()
+        });
+        self.pause_jobs(&numbers, on);
+        if on && !next.is_empty() {
+            self.pause_next(&next);
+        }
+        self.fill(&self.ticked());
     }
 
     /// Right-click on the list of events.
@@ -315,19 +377,36 @@ impl Ui {
         }
     }
 
-    fn show_pause_button(&self) {
-        let pause = self.controls.activity.pause;
+    fn show_pause_buttons(&self) {
+        let (pause, pause_all) = {
+            let activity = &self.controls.activity;
+            (activity.pause, activity.pause_all)
+        };
         let (has_queue, is_paused) = self
             .queue
             .with(|queue| (!queue.places.is_empty(), queue.paused));
         pause.enable(has_queue);
         let is_paused = is_paused && has_queue;
         if pause.update_text(t(if is_paused {
-            "Continue queue"
+            "Continue sale queue"
         } else {
-            "Pause queue"
+            "Pause sale queue"
         })) {
             pause.invalidate();
+        }
+        // Without anything to do, no entry has a state.
+        let has_entries = self
+            .activity
+            .acts
+            .with(|acts| acts.iter().any(|act| !act.state.is_empty()));
+        let is_paused = self.all_paused.get();
+        pause_all.enable(is_paused || has_entries);
+        if pause_all.update_text(t(if is_paused {
+            "Continue all"
+        } else {
+            "Pause all"
+        })) {
+            pause_all.invalidate();
         }
     }
 
@@ -338,8 +417,8 @@ impl Ui {
         let acts = self.activities();
         if acts != *self.activity.acts.get() {
             self.activity.is_filling.set(true);
-            let mut chosen = self.chosen_acts(ActKind::Waiting);
-            chosen.extend(self.chosen_acts(ActKind::Plan));
+            let kinds = [ActKind::Next, ActKind::Plan, ActKind::Waiting];
+            let chosen = kinds.map(|kind| (kind, self.chosen_acts(kind)));
             self.activity.acts.set(acts.clone());
             let table = self.controls.activity.table;
             table.resize(acts.len());
@@ -347,14 +426,16 @@ impl Ui {
                 for (column, text) in [&act.task, &act.car, &act.state].into_iter().enumerate() {
                     table.set_cell(row, column, text);
                 }
-                let can_be_chosen = matches!(act.kind, ActKind::Waiting | ActKind::Plan);
-                table.select(row, can_be_chosen && chosen.contains(&act.id));
+                let is_chosen = chosen
+                    .iter()
+                    .any(|(kind, ids)| *kind == act.kind && ids.contains(&act.id));
+                table.select(row, is_chosen);
             }
             table.invalidate();
             self.controls.heads[Section::Activity as usize].invalidate();
             self.activity.is_filling.set(false);
         }
-        self.show_pause_button();
+        self.show_pause_buttons();
     }
 
     /// Removes the selected jobs and vehicles.

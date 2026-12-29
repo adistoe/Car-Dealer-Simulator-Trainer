@@ -17,6 +17,8 @@ pub struct Waiting {
     pub id: String,
     pub options: SaleOptions,
     pub photos: bool,
+    /// The others go first until the player continues it
+    pub paused: bool,
     tries: u32,
     /// Not before, after a failed attempt
     pub retry: Option<Instant>,
@@ -56,7 +58,7 @@ impl Default for SaleQueue {
 }
 
 /// Reads an entry such as "1,4,12500,1,0,1,0,1": position, price range and price, then fixed,
-/// leasing, online, warranty and photos.
+/// leasing, online, warranty, photos and, if it is paused, another 1.
 fn parse(id: &str, entry: &str) -> Option<(i32, Waiting)> {
     let numbers: Vec<i32> = entry
         .split(',')
@@ -81,6 +83,7 @@ fn parse(id: &str, entry: &str) -> Option<(i32, Waiting)> {
         id: id.to_owned(),
         options,
         photos: photos != 0,
+        paused: numbers.get(8).is_some_and(|&paused| paused != 0),
         ..Default::default()
     };
     Some((at, waiting))
@@ -118,10 +121,11 @@ impl SaleQueue {
             ];
             let flags = flags.map(|on| if on { "1" } else { "0" }).join(",");
             let entry = format!(
-                "{},{},{},{flags}",
+                "{},{},{},{flags}{}",
                 index + 1,
                 range.unwrap_or(0),
-                options.own as i32
+                options.own as i32,
+                if waiting.paused { ",1" } else { "" }
             );
             settings.set_value(SECTION, &waiting.id, Some(&entry));
         }
@@ -201,6 +205,16 @@ impl SaleQueue {
             why.clone_into(&mut waiting.why);
             let minutes = waiting.tries.min(MOST_MINUTES);
             waiting.retry = Some(Instant::now() + Duration::from_secs(60) * minutes);
+        }
+    }
+
+    /// Pauses or continues single vehicles.
+    pub fn pause(&mut self, ids: &[String], on: bool) {
+        for waiting in &mut self.waiting {
+            if ids.contains(&waiting.id) {
+                waiting.paused = on;
+                waiting.retry = None;
+            }
         }
     }
 
@@ -354,6 +368,20 @@ mod tests {
         queue.add(&settings, "A1", SaleOptions::default(), true);
         assert!(!queue.paused);
         assert!(!settings.flag(PAUSED, true));
+    }
+
+    #[test]
+    fn pausing_single_vehicles() {
+        let settings = TempSettings::new();
+        let mut queue = queue(&settings, &["A", "B"]);
+        queue.pause(&["B".to_owned()], true);
+        queue.save(&settings);
+        let mut queue = SaleQueue::load(&settings);
+        assert!(!queue.waiting[0].paused);
+        assert!(queue.waiting[1].paused);
+        queue.pause(&["B".to_owned()], false);
+        queue.save(&settings);
+        assert!(!SaleQueue::load(&settings).waiting[1].paused);
     }
 
     #[test]

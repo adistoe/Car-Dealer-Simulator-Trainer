@@ -291,25 +291,34 @@ impl Ui {
             number: self.last_job.get(),
             ids,
             task,
+            paused: false,
         };
-        if !self.is_busy() && self.lineup.with(|jobs| jobs.is_empty()) {
+        let is_paused = self.all_paused.get();
+        if !self.is_busy() && !is_paused && !self.has_next_job() {
             self.run_job(job, false);
             return;
         }
-        let text = tf(
+        let mut text = tf(
             "Lined up: {0}, {1}.",
             &[&self.job_name(&job), &self.job_cars(&job)],
         );
+        if is_paused {
+            text = format!("{text} {}", t("Everything is paused."));
+        }
         self.lineup.update(|jobs| jobs.push_back(job));
         self.status(&text);
         self.show_activity();
     }
 
     pub fn next_job(&self) {
-        if self.is_busy() || self.close_after.get() {
+        if self.is_busy() || self.close_after.get() || self.all_paused.get() {
             return;
         }
-        if let Some(job) = self.lineup.update(|jobs| jobs.pop_front()) {
+        let next = self.lineup.update(|jobs| {
+            let index = jobs.iter().position(|job| !job.paused)?;
+            jobs.remove(index)
+        });
+        if let Some(job) = next {
             self.run_job(job, true);
         }
     }
@@ -446,7 +455,7 @@ impl Ui {
 
     /// Puts a vehicle from the sale queue up for sale.
     pub fn start_queued(&self, id: &str) {
-        if self.is_busy() || !self.lineup.with(|jobs| jobs.is_empty()) {
+        if self.is_busy() || self.all_paused.get() || self.has_next_job() {
             return;
         }
         let waiting = self.queue.with(|queue| {
@@ -467,6 +476,7 @@ impl Ui {
                     number: 0,
                     ids: vec![id.to_owned()],
                     task: Task::Sale(task),
+                    paused: false,
                 },
                 false,
             );

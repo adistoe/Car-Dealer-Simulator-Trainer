@@ -367,6 +367,7 @@ impl Ui {
             run: State::default(),
             lineup: State::default(),
             last_job: Cell::new(0),
+            all_paused: Cell::new(settings.flag("AllPaused", false)),
             held: State::default(),
             menu_rows: State::default(),
             returning_ticks: State::default(),

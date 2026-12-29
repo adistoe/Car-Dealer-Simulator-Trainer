@@ -90,6 +90,7 @@ pub mod id {
     pub const LOG: u16 = 139;
     pub const QUEUE_PAUSE: u16 = 142;
     pub const SHOP: u16 = 143;
+    pub const PAUSE_ALL: u16 = 144;
 
     // The first of several controls of the same kind
     pub const TIMES: u16 = 200;
@@ -301,8 +302,9 @@ pub struct ItemControls {
 pub struct ActivityControls {
     pub table: List,
     pub log: List,
-    /// In the header of the table
+    /// Both in the header of the table
     pub pause: Window,
+    pub pause_all: Window,
 }
 
 pub struct StatusBar {
@@ -847,24 +849,29 @@ impl Builder<'_> {
                 list.insert_column(index, self.theme.scale(58), LVCFMT_LEFT);
             }
         }
+        let [pause, pause_all] = self.pause_buttons(table);
         ActivityControls {
             table,
             log,
-            pause: self.pause_button(table),
+            pause,
+            pause_all,
         }
     }
 
-    /// As a child of the header it is shown and hidden along with the table.
-    fn pause_button(&mut self, table: List) -> Window {
+    /// As children of the header they are shown and hidden along with the table.
+    fn pause_buttons(&mut self, table: List) -> [Window; 2] {
         let header = table.header();
         clip_children(header);
         let section = self.section.take();
         let parent = std::mem::replace(&mut self.parent, header);
-        let pause = self.button("Pause queue", id::QUEUE_PAUSE);
-        self.groups.wells.insert(pause);
+        let buttons = [
+            self.button("Pause sale queue", id::QUEUE_PAUSE),
+            self.button("Pause all", id::PAUSE_ALL),
+        ];
+        self.groups.wells.extend(buttons);
         (self.section, self.parent) = (section, parent);
         subclass(header, on_activity_header);
-        pause
+        buttons
     }
 
     fn status_bar(&mut self, bar: Window) -> StatusBar {

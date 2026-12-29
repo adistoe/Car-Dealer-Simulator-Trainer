@@ -179,8 +179,13 @@ clear it.
 chosen when you clicked. You can start the next job for the same vehicles right away, for example repair
 them and then teleport them. Your jobs go before the sale queue. **Put first**, **Put last** and
 **Remove from the queue** in the right-click menu of the list work for lined up jobs too, and **Cancel** ends
-only the running one. Lined up jobs are lost when you close the trainer, and **Reload** has to wait until no
-job is running.
+only the running one. Lined up and paused jobs are lost when you close or reload the trainer, and **Reload**
+has to wait until no job is running.
+
+**Pause all** in the header of the list stops everything in it: jobs, the sale queue and the automatic
+functions. The vehicle in work is finished first, and new jobs only line up until you click **Continue all**.
+To pause only some entries, select them and choose **Pause** or **Continue** in the right-click menu; the
+others go on meanwhile. Vehicles that come next in the running job then get a paused job of their own.
 
 If **Put up for sale** finds no free space on the front parking, the remaining vehicles go into the **sale
 queue**. They lose their ticks and turn purple. As soon as a space is free, the next vehicle that fits is
@@ -188,18 +193,19 @@ photographed if needed, parked and put up for sale, with the price range and opt
 added.
 
 - **Add** vehicles with **Put up for sale**. This needs the option **Move to the front parking if needed**.
-- **Remove** them with a right-click and **Remove from the queue** or the Del key in the list, by right-clicking them in the
-  vehicle table, or with **Take off sale**. Locking a vehicle removes it too.
+- **Remove** them with a right-click and **Remove from the queue** or the Del key in the list, by
+  right-clicking them in the vehicle table, or with **Take off sale**. Locking a vehicle removes it too.
 - **Put first** and **Put last** in the same right-click menu move the selected vehicles to the top or the end.
-- **Pause queue** in the header of the list stops the queue until you click **Continue queue**.
+- **Pause sale queue** in the header of the list stops only the sale queue until you click **Continue sale
+  queue**.
 - **Change ad** gives waiting vehicles the price and options chosen now.
 - The automatic functions, such as selling to customers, the showroom and the faster transporter, go on during
   jobs. They only leave the vehicles of running and lined up jobs alone.
-- The queue only takes its turn when none of your own jobs is running or lined up.
+- The queue only takes its turn when none of your own jobs is running or ready to run.
 - If a vehicle cannot be put up for sale, for example because you are sitting in it, it stays in the queue,
   the reason is shown and the next attempt follows after a minute or more. The others go first meanwhile.
-- **Cancel** while a vehicle from the queue is being put up for sale pauses the queue; **Continue queue**
-  resumes it.
+- **Cancel** while a vehicle from the queue is being put up for sale pauses the queue; **Continue sale
+  queue** resumes it.
 - The front parking has to be loaded, so the queue waits while you are far away. It is kept when you close
   the trainer.
 

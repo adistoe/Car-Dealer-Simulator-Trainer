@@ -79,7 +79,7 @@ impl Ui {
     /// The vehicles that wait for a sales space, if now is the time to check.
     fn waiting_vehicles(&self) -> Vec<Waiting> {
         let queue = self.queue.get();
-        let is_free = !self.is_busy() && self.lineup.with(|jobs| jobs.is_empty());
+        let is_free = !self.is_busy() && !self.all_paused.get() && !self.has_next_job();
         let is_time = has_passed(self.queue_checked.get(), QUEUE_CHECK);
         if !is_free || queue.places.is_empty() || !is_time {
             return Vec::new();
@@ -91,6 +91,7 @@ impl Ui {
             .map(|waiting| Waiting {
                 id: waiting.id.clone(),
                 ready: !queue.paused
+                    && !waiting.paused
                     && locks.get(&waiting.id) != Some(Lock::Hard)
                     && is_due(waiting.retry),
             })
@@ -104,7 +105,8 @@ impl Ui {
             self.trading.times.get().map(f64::from);
         let is_visible = !self.main.is_minimized();
         // No sales while the limit is being typed
-        let can_sell = !trade.minimum.has_focus();
+        let is_active = !self.all_paused.get();
+        let can_sell = is_active && !trade.minimum.has_focus();
         let reads_items = self.layout.is_open(Section::Items)
             && is_visible
             && has_passed(self.items.read_at.get(), Duration::from_secs(3));
@@ -118,7 +120,7 @@ impl Ui {
             hard_locked: self.locks.with(|locks| locks.hard_ids().cloned().collect()),
             live: is_visible && has_passed(self.poll.updated_at.get(), TWO_SECONDS),
             hold: controls.hold.is_checked(),
-            trucks: extras.trucks.is_checked(),
+            trucks: is_active && extras.trucks.is_checked(),
             transport,
             extras: Extras {
                 fuel: extras.endless_fuel.is_checked(),
@@ -137,12 +139,12 @@ impl Ui {
                 locked: taken.clone(),
             },
             safes: SafeRules {
-                take: extras.safes.is_checked(),
+                take: is_active && extras.safes.is_checked(),
                 keep: extras.lockpicks.is_checked(),
                 instant: extras.unlock.is_checked(),
                 locked: taken.clone(),
             },
-            show: show.keep_full.is_checked().then(|| ShowRules {
+            show: (is_active && show.keep_full.is_checked()).then(|| ShowRules {
                 order: ShowOrder::ALL[show.order.selected().unwrap_or(0)],
                 color: show.color.selected().and_then(|index| index.checked_sub(1)),
                 model: Some(String::clone(&self.show_model.get())).filter(|m| !m.is_empty()),
@@ -173,7 +175,9 @@ impl Ui {
         self.read_numbers();
         let request = self.poll_request(&taken);
         let answer = run_on_main_within(Duration::from_millis(500), || poll(&request));
-        if matches!(answer, Some(None)) && !self.is_busy() && self.is_save_loaded() == Some(false) {
+        let is_working = self.is_busy() && !self.run.with(|run| run.on_hold);
+        if matches!(answer, Some(None)) && !is_working && self.is_save_loaded() == Some(false) {
+            self.finish("Cancelled"); // a paused job belongs to the save
             // Back in the main menu
             self.set_link(Link::NoSave);
             self.show_waiting();
@@ -190,7 +194,9 @@ impl Ui {
             .start_timer(timer::POLL, if report.talk.open { 80 } else { 300 });
         self.show_report(&request, &report);
         self.show_current_vehicle(&report);
-        self.finish_after_garage(&report.on_map, &busy);
+        if !self.all_paused.get() {
+            self.finish_after_garage(&report.on_map, &busy);
+        }
         if let Some(queue) = report.queue {
             self.continue_queue(queue);
         }
