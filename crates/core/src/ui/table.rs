@@ -24,6 +24,7 @@ use super::theme::Theme;
 use super::{NOT_RESPONDING, Ui, with_ui};
 use crate::app::run_on_main;
 use crate::game::types::{Car, Lock, Place, Snapshot};
+use crate::game::vehicles::sort_cars;
 use crate::jobs::start::{has_ad, place_name};
 use crate::lang::{t, tf};
 use crate::log;
@@ -701,11 +702,13 @@ impl Ui {
         filter.fill(FILTERS.map(|(_, name)| t(name)), selected);
     }
 
+    /// Sorts marked vehicles by the chosen columns. The usual order decides between equal ones.
     fn sort(&self, cars: &mut Vec<Car>) {
         enum Value {
             Number(f64),
             Text(String),
         }
+        sort_cars(cars);
         let sort = self.table.sort.get();
         if sort.is_empty() {
             return;
@@ -877,11 +880,7 @@ impl Ui {
             .set("SortDown", if down.is_empty() { "0" } else { &down });
         let keep = self.ticked();
         let mut cars = self.table.snapshot.with(|snapshot| snapshot.cars.clone());
-        if sort.is_empty() {
-            crate::game::vehicles::sort_cars(&mut cars);
-        } else {
-            self.sort(&mut cars);
-        }
+        self.sort(&mut cars);
         self.table.snapshot.update(|snapshot| snapshot.cars = cars);
         self.show_headers();
         self.fill(&keep);

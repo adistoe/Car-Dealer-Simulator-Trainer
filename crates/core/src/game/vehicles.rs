@@ -599,7 +599,8 @@ fn count_photos(cars: &mut [Car]) {
     }
 }
 
-/// Ready vehicles first and the nearest ones at the top.
+/// Ready vehicles first and the nearest ones at the top. The result does not depend on the order
+/// before.
 pub fn sort_cars(cars: &mut [Car]) {
     let rank = |car: &Car| match car {
         car if car.lock != Lock::Free => 3,
@@ -612,6 +613,8 @@ pub fn sort_cars(cars: &mut [Car]) {
         rank(a)
             .cmp(&rank(b))
             .then_with(|| distance(a).total_cmp(&distance(b)))
+            .then_with(|| a.name.cmp(&b.name))
+            .then_with(|| a.id.cmp(&b.id))
     });
 }
 
@@ -756,5 +759,29 @@ mod tests {
         ];
         sort_cars(&mut cars);
         assert_eq!(cars.map(|car| car.id), ["near", "far", "unknown", "sale"]);
+    }
+
+    #[test]
+    fn order_does_not_depend_on_the_order_before() {
+        let car = |name: &str, id: &str, lock| Car {
+            name: name.to_owned(),
+            id: id.to_owned(),
+            lock,
+            garage: true,
+            ..Car::default()
+        };
+        let mut cars = [
+            car("Alpha", "3", Lock::ByUser),
+            car("Beta", "2", Lock::Free),
+            car("Alpha", "4", Lock::Free),
+            car("Alpha", "1", Lock::Free),
+            car("Alpha", "0", Lock::Waiting),
+        ];
+        for _ in 0..cars.len() {
+            cars.rotate_left(1);
+            let mut sorted = cars.clone();
+            sort_cars(&mut sorted);
+            assert_eq!(sorted.map(|car| car.id), ["1", "4", "2", "0", "3"]);
+        }
     }
 }
