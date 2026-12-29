@@ -71,8 +71,10 @@ pub enum Lock {
     InUse,
     NotOnMap,
     Automated,
-    /// Set by the window
+    /// Set by the window: only actions for this one vehicle change it
     ByUser,
+    /// Set by the window: nothing changes it
+    Hard,
     /// Set by the window
     Waiting,
 }
@@ -90,6 +92,7 @@ impl Lock {
             Self::NotOnMap => "not on the map",
             Self::Automated => "automation active - locked",
             Self::ByUser => "locked by you (right-click to unlock)",
+            Self::Hard => "hard-locked by you (right-click to unlock)",
             Self::Waiting => "in the sale queue",
         }
     }
@@ -143,6 +146,8 @@ pub struct Car {
     /// State on the license plate
     pub state: String,
     pub lock: Lock,
+    /// The lock for actions that are meant for just this vehicle: `ByUser` does not count
+    pub base_lock: Lock,
     pub garage: bool,
     /// Tow truck or tow transporter
     pub service: bool,

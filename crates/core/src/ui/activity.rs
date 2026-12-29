@@ -133,7 +133,7 @@ impl Ui {
                 continue;
             }
             let car = snapshot.cars.iter().find(|car| car.id == *id);
-            let lock = car.map_or(Lock::Waiting, |car| car.lock);
+            let lock = car.map_or(Lock::Waiting, |car| car.base_lock);
             let left = waiting
                 .retry
                 .map(|at| at.saturating_duration_since(Instant::now()));

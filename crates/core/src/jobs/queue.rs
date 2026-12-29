@@ -147,11 +147,14 @@ impl SaleQueue {
             .map(|(waiting, at)| (waiting.id.clone(), at))
             .collect();
         for car in cars {
-            car.lock = match (self.places.contains_key(&car.id), car.lock) {
-                (true, Lock::Free) => Lock::Waiting,
-                (false, Lock::Waiting) => Lock::Free,
-                (_, lock) => lock,
-            };
+            let is_waiting = self.places.contains_key(&car.id);
+            for lock in [&mut car.lock, &mut car.base_lock] {
+                *lock = match (is_waiting, *lock) {
+                    (true, Lock::Free) => Lock::Waiting,
+                    (false, Lock::Waiting) => Lock::Free,
+                    (_, lock) => lock,
+                };
+            }
         }
     }
 
@@ -321,6 +324,19 @@ mod tests {
         assert_eq!(queue.places["A1"], 1);
         assert_eq!(queue.position("A1").as_deref(), Some("1/2"));
         assert_eq!(queue.position("unknown"), None);
+    }
+
+    #[test]
+    fn marks_locked_vehicles_below_the_lock() {
+        let settings = TempSettings::new();
+        let mut queue = queue(&settings, &["A1"]);
+        let mut cars = [Car {
+            base_lock: Lock::Free,
+            ..car("A1", Lock::ByUser)
+        }];
+        queue.mark(&mut cars);
+        assert_eq!(cars[0].lock, Lock::ByUser);
+        assert_eq!(cars[0].base_lock, Lock::Waiting);
     }
 
     #[test]

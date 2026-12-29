@@ -182,14 +182,19 @@ impl Ui {
                 if name.is_empty() {
                     t("Current/last vehicle: unknown").to_owned()
                 } else {
-                    tf(
+                    let text = tf(
                         if current.sitting {
                             "Current: {0}"
                         } else {
                             "Last: {0}"
                         },
                         &[&name],
-                    )
+                    );
+                    match self.current_lock() {
+                        Some(Lock::Hard) => format!("{text} – {}", t("hard-locked by you")),
+                        Some(_) => format!("{text} – {}", t("locked by you")),
+                        None => text,
+                    }
                 }
             }
         }

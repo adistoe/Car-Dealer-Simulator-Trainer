@@ -79,7 +79,11 @@ impl Ui {
                 Scope::Current => Some(&car.id) == current.as_ref(),
                 _ => chosen.contains(&car.id),
             };
-            car.lock == Lock::ForSale && is_meant
+            let lock = match self.layout.scope.get() {
+                Scope::Current => car.base_lock,
+                _ => car.lock,
+            };
+            lock == Lock::ForSale && is_meant
         });
         let (Some(car), None) = (cars.next(), cars.next()) else {
             self.status(t("Choose exactly one vehicle that is for sale."));

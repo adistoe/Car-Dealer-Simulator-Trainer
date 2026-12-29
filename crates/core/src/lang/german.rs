@@ -175,7 +175,21 @@ pub const TEXTS: &[(&str, &str)] = &[
         "locked by you (right-click to unlock)",
         "von dir gesperrt (Rechtsklick zum Entsperren)",
     ),
+    (
+        "hard-locked by you (right-click to unlock)",
+        "von dir vollständig gesperrt (Rechtsklick zum Entsperren)",
+    ),
+    ("hard-locked by you", "von dir vollständig gesperrt"),
+    (
+        "Hard-locked by you, cannot be changed",
+        "Von dir vollständig gesperrt, nicht änderbar",
+    ),
+    (
+        "{0} locked by you, left out",
+        "{0} von dir gesperrt, ausgelassen",
+    ),
     ("Lock {0}", "{0} sperren"),
+    ("Hard-lock {0}", "{0} vollständig sperren"),
     ("Unlock {0}", "{0} entsperren"),
     ("Unlock all vehicles", "Alle Fahrzeuge entsperren"),
     (
@@ -183,14 +197,22 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Alle Fahrzeuge sind entsperrt.",
     ),
     (
-        "{0} is locked. Nothing changes it until you unlock it.",
-        "{0} ist gesperrt. Nichts ändert es, bis du es entsperrst.",
+        "{0} is locked. Only its right-click menu and «Current/last vehicle» still change it.",
+        "{0} ist gesperrt. Nur das eigene Rechtsklickmenü und «Aktuelles/letztes Fahrzeug» ändern es noch.",
     ),
     ("{0} is unlocked.", "{0} ist entsperrt."),
     ("{0} are unlocked.", "{0} sind entsperrt."),
     (
-        "{0} are locked. Nothing changes them until you unlock them.",
-        "{0} sind gesperrt. Nichts ändert sie, bis du sie entsperrst.",
+        "{0} are locked. Only their own right-click menu and «Current/last vehicle» still change them.",
+        "{0} sind gesperrt. Nur das eigene Rechtsklickmenü und «Aktuelles/letztes Fahrzeug» ändern sie noch.",
+    ),
+    (
+        "{0} is hard-locked. The mod does not touch it until you unlock it.",
+        "{0} ist vollständig gesperrt. Die Mod rührt es nicht an, bis du es entsperrst.",
+    ),
+    (
+        "{0} are hard-locked. The mod does not touch them until you unlock them.",
+        "{0} sind vollständig gesperrt. Die Mod rührt sie nicht an, bis du sie entsperrst.",
     ),
     ("new vehicle", "Neuwagen"),
     ("New vehicles", "Neuwagen"),

@@ -21,6 +21,7 @@ use crate::game::repair::{Repair, improve};
 use crate::game::safes::SafeRules;
 use crate::game::sale_ads::{QueueReport, SaleOptions, Waiting};
 use crate::game::showroom::{ShowOrder, ShowRules};
+use crate::game::types::Lock;
 use crate::jobs::finish::repair_text;
 use crate::lang::{t, tf};
 use crate::log;
@@ -43,9 +44,10 @@ pub struct PollState {
 }
 
 impl Ui {
-    /// The vehicles that the automatic functions leave alone.
-    fn taken_vehicles(&self) -> BTreeSet<String> {
-        let mut ids = self.locks.with(|locks| locks.ids().clone());
+    /// The vehicles of jobs, and those that nothing may change.
+    fn busy_vehicles(&self) -> BTreeSet<String> {
+        let mut ids: BTreeSet<String> =
+            self.locks.with(|locks| locks.hard_ids().cloned().collect());
         ids.extend(self.held.get().iter().cloned());
         ids.extend(
             self.lineup
@@ -88,7 +90,9 @@ impl Ui {
             .iter()
             .map(|waiting| Waiting {
                 id: waiting.id.clone(),
-                ready: !queue.paused && !locks.contains(&waiting.id) && is_due(waiting.retry),
+                ready: !queue.paused
+                    && locks.get(&waiting.id) != Some(Lock::Hard)
+                    && is_due(waiting.retry),
             })
             .collect()
     }
@@ -111,6 +115,7 @@ impl Ui {
                 selling: trade.selling.is_checked(),
             },
             odometer: extras.odometer.is_checked(),
+            hard_locked: self.locks.with(|locks| locks.hard_ids().cloned().collect()),
             live: is_visible && has_passed(self.poll.updated_at.get(), TWO_SECONDS),
             hold: controls.hold.is_checked(),
             trucks: extras.trucks.is_checked(),
@@ -161,7 +166,10 @@ impl Ui {
         if !is_due(self.poll.next.get()) {
             return;
         }
-        let taken = self.taken_vehicles();
+        let busy = self.busy_vehicles();
+        // The automatic functions leave all locked vehicles alone.
+        let mut taken = busy.clone();
+        taken.extend(self.locks.get().ids().cloned());
         self.read_numbers();
         let request = self.poll_request(&taken);
         let answer = run_on_main_within(Duration::from_millis(500), || poll(&request));
@@ -182,7 +190,7 @@ impl Ui {
             .start_timer(timer::POLL, if report.talk.open { 80 } else { 300 });
         self.show_report(&request, &report);
         self.show_current_vehicle(&report);
-        self.finish_after_garage(&report.on_map, &taken);
+        self.finish_after_garage(&report.on_map, &busy);
         if let Some(queue) = report.queue {
             self.continue_queue(queue);
         }
@@ -250,7 +258,7 @@ impl Ui {
     }
 
     /// Washes and repairs a vehicle that has left the garage, one per check.
-    fn finish_after_garage(&self, on_map: &[String], taken: &BTreeSet<String>) {
+    fn finish_after_garage(&self, on_map: &[String], busy: &BTreeSet<String>) {
         let now = Instant::now();
         let ready = self.pending.update(|pending| {
             let mut ready = None;
@@ -261,7 +269,7 @@ impl Ui {
                 }
                 let seen = *repair.seen.get_or_insert(now);
                 // The game finishes restoring the vehicle first.
-                if now - seen >= Duration::from_secs(10) && !taken.contains(id) && ready.is_none() {
+                if now - seen >= Duration::from_secs(10) && !busy.contains(id) && ready.is_none() {
                     ready = Some((id.clone(), repair.options()));
                 }
             }

@@ -17,7 +17,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Vehicles | |
 |---|---|
 | Vehicle table | Lists all your vehicles with condition, value, color, location and more; search, filter, sort and tick many at once |
-| Lock vehicles | Protects vehicles such as your own car from everything the buttons do |
+| Lock vehicles | Keeps vehicles such as your own car out of jobs for several vehicles, or, with a hard lock, out of everything |
 | Repair | Washes, polishes, repairs bodywork, parts, fluids and tires, up to 100 % |
 | Parts | Keeps the existing parts or installs stock, sport or race parts |
 | Tank, plates, mileage | Fills the tank, replaces the license plates, sets the mileage to 0 |
@@ -143,9 +143,12 @@ home, and new ones come only during the opening hours. It does not work while yo
 - **Colors:** each row has the color of its status, which stands in the last column. Point at a shortened
   status to read all of it.
 - **Lock:** right-click a vehicle and choose **Lock**, for example for your own car or the one you use with
-  the trailer. A locked vehicle (orange) cannot be ticked, does not count as part of **All** and is not
-  changed by any button until you unlock it the same way. If several vehicles are highlighted, all
-  of them are locked or unlocked at once. The extras for driving, such as endless fuel, still work in it.
+  the trailer. A locked vehicle (orange) cannot be ticked, does not count as part of **All** and is left
+  alone by the automatic functions. You can still change it on its own: with its right-click menu, or as the
+  **Current/last vehicle**. Both show that it is locked. If several vehicles are highlighted, the actions
+  leave out the locked ones, but all of them are locked or unlocked at once.
+- **Hard-lock:** also blocks these two ways, endless fuel and the odometer rollback, so the mod does not
+  touch the vehicle at all until you unlock it.
 - **New vehicles** (green) come from the catalog of an authorized dealership. The game sells them at a
   fixed price. It stops treating a vehicle as new once you have driven it and it is further away, or when
   your licence for the brand ends; the color then disappears.
@@ -376,6 +379,7 @@ changed in the save (vehicles, balance, contracts) stays.
 - Vehicles that are for sale, except for changing or removing the ad on request and for the automatic
   sale and the showroom, if you switch them on
 - Vehicles in the sale queue, except for putting them up for sale
+- Vehicles you have hard-locked
 - Vehicles you do not own and customer vehicles
 - Vehicles on the lift, in workshop zones, used by workers or with an automation job
 

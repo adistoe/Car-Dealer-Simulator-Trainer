@@ -196,6 +196,7 @@ impl Ui {
             Lock::ForSale => theme::FOR_SALE,
             Lock::Waiting => theme::WAITING,
             Lock::ByUser => theme::BY_USER,
+            Lock::Hard => theme::HARD,
             _ => theme::LOCKED,
         }
     }

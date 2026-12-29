@@ -15,9 +15,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use super::window::WM_SHAPE_MENUS;
 use super::{Ui, theme};
-use crate::game::types::{Car, Options, PartsMode, Place};
+use crate::game::types::{Car, Lock, Options, PartsMode, Place};
 use crate::game::vehicles::{COLOR_CHOICES, COLORS};
-use crate::jobs::start::has_ad;
 use crate::jobs::{SaleMode, Task};
 use crate::lang::{t, tf};
 use crate::win::common_controls::{DarkMenus, round_corners};
@@ -42,7 +41,7 @@ enum Choice {
     Photos,
     Sale(SaleMode),
     /// Locks or unlocks
-    Lock(bool),
+    Lock(Option<Lock>),
     UnlockAll,
     Unqueue,
 }
@@ -51,6 +50,8 @@ enum Entry {
     /// `None` is gray
     Item(String, Option<Choice>),
     Title(String),
+    /// Below the title: the player has locked the vehicle
+    Warning(String, COLORREF),
     Color(usize, bool),
     Menu(String, Vec<Entry>),
     Line,
@@ -123,6 +124,8 @@ pub struct MenuRow {
     text: String,
     /// The square before the name of a color
     sample: Option<COLORREF>,
+    /// Instead of the usual one
+    text_color: Option<COLORREF>,
     kind: RowKind,
 }
 
@@ -146,11 +149,16 @@ fn build(entries: &[Entry], choices: &mut Vec<Choice>, rows: &mut Vec<MenuRow>) 
         let add = |text: &str, kind, flags, id, sample, rows: &mut Vec<MenuRow>| {
             AppendMenuW(menu, MF_OWNERDRAW | flags, id, rows.len() as *const u16);
             let text = text.to_owned();
-            rows.push(MenuRow { text, sample, kind });
+            rows.push(MenuRow {
+                text,
+                sample,
+                text_color: None,
+                kind,
+            });
         };
         add("", RowKind::Edge, MF_SEPARATOR, 0, None, rows);
         for entry in entries {
-            let mut sample = None;
+            let (mut sample, mut text_color) = (None, None);
             let (text, kind, flags, id) = match entry {
                 Entry::Item(text, Some(choice)) => {
                     choices.push(*choice);
@@ -167,6 +175,10 @@ fn build(entries: &[Entry], choices: &mut Vec<Choice>, rows: &mut Vec<MenuRow>) 
                     }
                 }
                 Entry::Title(text) => (text.as_str(), RowKind::Title, MF_GRAYED, 0),
+                Entry::Warning(text, color) => {
+                    text_color = Some(*color);
+                    (text.as_str(), RowKind::Off, MF_GRAYED, 0)
+                }
                 Entry::Item(text, None) => (text.as_str(), RowKind::Off, MF_GRAYED, 0),
                 Entry::Menu(text, entries) => {
                     let inner = build(entries, choices, rows);
@@ -175,6 +187,9 @@ fn build(entries: &[Entry], choices: &mut Vec<Choice>, rows: &mut Vec<MenuRow>) 
                 Entry::Line => ("", RowKind::Line, MF_SEPARATOR, 0),
             };
             add(text, kind, flags, id, sample, rows);
+            if let Some(row) = rows.last_mut() {
+                row.text_color = text_color;
+            }
         }
         add("", RowKind::Edge, MF_SEPARATOR, 0, None, rows);
         menu
@@ -233,9 +248,12 @@ impl Ui {
     }
 
     fn action_entries(&self, cars: &[Car]) -> Vec<Entry> {
-        let editable = cars.iter().filter(|car| self.is_editable(car)).count();
+        // Vehicles locked by the player are only changed one by one.
+        let is_direct = cars.len() == 1;
+        let editable = cars.iter().filter(|car| self.fits(car, false, is_direct));
+        let editable = editable.count();
         let is_editable = editable > 0;
-        let is_for_sale = cars.iter().any(has_ad);
+        let is_for_sale = cars.iter().any(|car| self.fits(car, true, is_direct));
         let title = names(cars);
         let places = self.places.teleport.entries().into_iter();
         let places = places.map(|(place, name)| {
@@ -257,14 +275,15 @@ impl Ui {
             let is_usable = is_editable && (has_dlc || !parts.needs_dlc());
             Entry::new(t(text), Choice::Repair(options), is_usable)
         });
-        let mut entries = vec![
-            Entry::Title(title),
+        let mut entries = vec![Entry::Title(title)];
+        entries.extend(self.lock_warning(cars));
+        entries.extend([
             Entry::Line,
             Entry::Menu(t("Teleport to").to_owned(), places.collect()),
             Entry::Menu(t("Change color").to_owned(), colors.collect()),
             Entry::Menu(t("Install parts").to_owned(), parts.into()),
             Entry::Line,
-        ];
+        ]);
         entries.extend(
             repairs()
                 .map(|(text, options)| Entry::new(t(text), Choice::Repair(options), is_editable)),
@@ -282,22 +301,47 @@ impl Ui {
         entries
     }
 
-    /// Those of the vehicles that are locked by the player, or those that are not.
-    fn by_lock(&self, cars: &[Car], is_locked: bool) -> Vec<Car> {
-        let fits = |car: &&Car| self.locks.with(|locks| locks.contains(&car.id)) == is_locked;
-        cars.iter().filter(fits).cloned().collect()
+    /// The vehicles whose lock set by the player fits.
+    fn by_lock(&self, cars: &[Car], fits: impl Fn(Option<Lock>) -> bool) -> Vec<Car> {
+        let locks = self.locks.get();
+        let cars = cars.iter().filter(|car| fits(locks.get(&car.id)));
+        cars.cloned().collect()
+    }
+
+    /// Says that the player has locked the vehicle, or that locked ones are left out.
+    fn lock_warning(&self, cars: &[Car]) -> Option<Entry> {
+        let locked = self.by_lock(cars, |lock| lock.is_some());
+        let first = locked.first()?;
+        let is_hard = self.locks.with(|locks| locks.get(&first.id)) == Some(Lock::Hard);
+        Some(match cars {
+            [_] if is_hard => {
+                let text = t("Hard-locked by you, cannot be changed");
+                Entry::Warning(text.to_owned(), theme::HARD)
+            }
+            [_] => Entry::Warning(t("Locked by you").to_owned(), theme::BY_USER),
+            _ => {
+                let text = tf("{0} locked by you, left out", &[&locked.len()]);
+                Entry::Warning(text, theme::BY_USER)
+            }
+        })
     }
 
     fn lock_entries(&self, car: &Car, cars: &[Car]) -> Vec<Entry> {
-        let (free, locked) = (self.by_lock(cars, false), self.by_lock(cars, true));
+        let free = self.by_lock(cars, |lock| lock.is_none());
+        let not_hard = self.by_lock(cars, |lock| lock != Some(Lock::Hard));
+        let locked = self.by_lock(cars, |lock| lock.is_some());
         let mut entries = Vec::new();
         if !free.is_empty() {
             let text = tf("Lock {0}", &[&names(&free)]);
-            entries.push(Entry::new(&text, Choice::Lock(true), true));
+            entries.push(Entry::new(&text, Choice::Lock(Some(Lock::ByUser)), true));
+        }
+        if !not_hard.is_empty() {
+            let text = tf("Hard-lock {0}", &[&names(&not_hard)]);
+            entries.push(Entry::new(&text, Choice::Lock(Some(Lock::Hard)), true));
         }
         if !locked.is_empty() {
             let text = tf("Unlock {0}", &[&names(&locked)]);
-            entries.push(Entry::new(&text, Choice::Lock(false), true));
+            entries.push(Entry::new(&text, Choice::Lock(None), true));
             if self.locks.with(|locks| locks.ids().len() > locked.len()) {
                 let text = t("Unlock all vehicles");
                 entries.push(Entry::new(text, Choice::UnlockAll, true));
@@ -320,22 +364,36 @@ impl Ui {
                 self.status(&tf("{0} is no longer in the sale queue.", &[&car.name]));
                 return;
             }
-            Choice::Lock(on) => {
-                let cars = self.by_lock(cars, !on);
-                cars.iter().for_each(|car| self.lock(&car.id, on));
-                let text = match (on, &cars[..]) {
-                    (true, [_]) => "{0} is locked. Nothing changes it until you unlock it.",
-                    (true, _) => "{0} are locked. Nothing changes them until you unlock them.",
-                    (false, [_]) => "{0} is unlocked.",
-                    (false, _) => "{0} are unlocked.",
+            Choice::Lock(new) => {
+                let cars = self.by_lock(cars, |old| match new {
+                    Some(Lock::Hard) => old != new,
+                    Some(_) => old.is_none(),
+                    None => old.is_some(),
+                });
+                cars.iter().for_each(|car| self.lock(&car.id, new));
+                let text = match (new, &cars[..]) {
+                    (Some(Lock::Hard), [_]) => {
+                        "{0} is hard-locked. The mod does not touch it until you unlock it."
+                    }
+                    (Some(Lock::Hard), _) => {
+                        "{0} are hard-locked. The mod does not touch them until you unlock them."
+                    }
+                    (Some(_), [_]) => {
+                        "{0} is locked. Only its right-click menu and «Current/last vehicle» still change it."
+                    }
+                    (Some(_), _) => {
+                        "{0} are locked. Only their own right-click menu and «Current/last vehicle» still change them."
+                    }
+                    (None, [_]) => "{0} is unlocked.",
+                    (None, _) => "{0} are unlocked.",
                 };
                 tf(text, &[&names(&cars)])
             }
             Choice::UnlockAll => {
                 // Only those of this save
                 for car in &self.table.snapshot.get().cars {
-                    if self.locks.with(|locks| locks.contains(&car.id)) {
-                        self.lock(&car.id, false);
+                    if self.locks.with(|locks| locks.get(&car.id).is_some()) {
+                        self.lock(&car.id, None);
                     }
                 }
                 t("All vehicles are unlocked.").to_owned()
@@ -346,10 +404,13 @@ impl Ui {
         self.status(&text);
     }
 
-    fn lock(&self, id: &str, on: bool) {
-        self.locks.update(|locks| locks.set(&self.settings, id, on));
-        if on {
+    fn lock(&self, id: &str, lock: Option<Lock>) {
+        self.locks
+            .update(|locks| locks.set(&self.settings, id, lock));
+        if lock.is_some() {
             self.unqueue(id);
+            self.pending
+                .update(|pending| pending.remove(&self.settings, id));
             self.drop_from_jobs(id);
         }
     }
@@ -454,11 +515,11 @@ impl Ui {
         }
         let _font = canvas.select(self.row_font(row.kind));
         canvas.set_transparent();
-        canvas.set_text_color(match row.kind {
+        canvas.set_text_color(row.text_color.unwrap_or(match row.kind {
             RowKind::Off => theme::TEXT_OFF,
             RowKind::Title => theme::MUTED,
             _ => theme::TEXT,
-        });
+        }));
         let format = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
         canvas.text_in(area, &row.text, format);
         if row.kind == RowKind::Menu {

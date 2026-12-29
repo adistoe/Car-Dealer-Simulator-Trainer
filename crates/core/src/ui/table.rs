@@ -204,7 +204,7 @@ pub struct VehicleTable {
     highlighted: State<BTreeSet<String>>,
     anchor: RefCell<Anchor>,
     /// What the third choice of "Apply to" shows
-    shown_current: RefCell<(bool, String)>,
+    shown_current: RefCell<(bool, String, Option<Lock>)>,
 }
 
 impl VehicleTable {
@@ -346,10 +346,20 @@ impl Ui {
     /// Shows the current vehicle on the third choice of "Apply to".
     pub fn show_current(&self) {
         let current = self.current.get();
-        let shown = (current.sitting, self.name_by_id(&current.id) + &current.id);
+        let shown = (
+            current.sitting,
+            self.name_by_id(&current.id) + &current.id,
+            self.current_lock(),
+        );
         if self.table.shown_current.replace(shown.clone()) != shown {
             self.controls.edit.scope[2].invalidate();
         }
+    }
+
+    /// The player's own lock of the current vehicle.
+    pub fn current_lock(&self) -> Option<Lock> {
+        let current = self.current.get();
+        self.locks.with(|locks| locks.get(&current.id))
     }
 
     /// The ticked vehicles in the table.
@@ -393,7 +403,11 @@ impl Ui {
                 format!("{}, {}", for_sale(), t("new vehicle"))
             }
             Lock::ForSale if car.ad.price > 0.0 => for_sale(),
-            Lock::ByUser if car.ad.price > 0.0 => format!("{}, {lock}", for_sale()),
+            Lock::ByUser | Lock::Hard if car.ad.price > 0.0 => format!("{}, {lock}", for_sale()),
+            Lock::ByUser => match self.results.with(|results| results.get(&car.id).cloned()) {
+                Some(result) => format!("{result}, {lock}"),
+                None => lock.to_owned(),
+            },
             Lock::Free => {
                 let result = self.results.with(|results| results.get(&car.id).cloned());
                 result.unwrap_or_else(|| {
@@ -432,7 +446,11 @@ impl Ui {
                 "service vehicle"
             }
             Lock::ForSale => "for sale",
-            Lock::ByUser => "locked by you",
+            Lock::ByUser => {
+                let result = self.results.with(|results| results.get(&car.id).cloned());
+                return result.unwrap_or_else(|| t("locked by you").to_owned());
+            }
+            Lock::Hard => "hard-locked by you",
             Lock::InUse => "in use",
             Lock::Customer => "customer vehicle",
             Lock::Automated => "automation active",
@@ -580,9 +598,12 @@ impl Ui {
             Filter::Editable => car.lock == Lock::Free,
             Filter::New => car.fresh,
             Filter::ForSale => for_sale,
-            Filter::ByUser => car.lock == Lock::ByUser,
+            Filter::ByUser => matches!(car.lock, Lock::ByUser | Lock::Hard),
             Filter::Locked => {
-                !matches!(car.lock, Lock::Free | Lock::ByUser | Lock::Waiting) && !for_sale
+                !matches!(
+                    car.lock,
+                    Lock::Free | Lock::ByUser | Lock::Hard | Lock::Waiting
+                ) && !for_sale
             }
             Filter::InGarage => car.garage,
             Filter::WithSafe => car.safes > 0,
@@ -752,8 +773,14 @@ impl Ui {
     /// Marks the vehicles that the player has locked and those in the sale queue.
     fn mark(&self, cars: &mut [Car]) {
         let locks = self.locks.get();
-        for car in cars.iter_mut().filter(|car| locks.contains(&car.id)) {
-            car.lock = Lock::ByUser;
+        for car in cars.iter_mut() {
+            car.base_lock = car.lock;
+            if let Some(lock) = locks.get(&car.id) {
+                car.lock = lock;
+            }
+            if car.lock == Lock::Hard {
+                car.base_lock = Lock::Hard;
+            }
         }
         self.queue.update(|queue| queue.mark(cars));
     }
@@ -926,7 +953,10 @@ impl Ui {
     pub fn show_for_sale(&self, id: &str, price: f64) {
         self.table.snapshot.update(|snapshot| {
             if let Some(car) = snapshot.cars.iter_mut().find(|car| car.id == id) {
-                car.lock = Lock::ForSale;
+                car.base_lock = Lock::ForSale;
+                if car.lock != Lock::ByUser {
+                    car.lock = Lock::ForSale;
+                }
                 car.ad.price = price;
             }
         });

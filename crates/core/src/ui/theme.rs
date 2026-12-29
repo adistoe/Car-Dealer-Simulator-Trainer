@@ -51,6 +51,8 @@ pub const FULL: COLORREF = rgb(255, 107, 98);
 pub const FOR_SALE: COLORREF = rgb(130, 196, 255);
 pub const NEW: COLORREF = rgb(61, 220, 151);
 pub const BY_USER: COLORREF = rgb(255, 184, 92);
+/// Hard-locked by the player
+pub const HARD: COLORREF = rgb(255, 128, 88);
 pub const LOCKED: COLORREF = rgb(143, 149, 156);
 pub const WAITING: COLORREF = rgb(190, 165, 255);
 

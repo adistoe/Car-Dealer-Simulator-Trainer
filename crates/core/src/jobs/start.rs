@@ -18,9 +18,13 @@ use crate::ui::{Ui, timer};
 
 const NO_ADS: &str = "None of the chosen vehicles is for sale.";
 
+fn is_ad(lock: Lock) -> bool {
+    matches!(lock, Lock::ForSale | Lock::Waiting)
+}
+
 /// The vehicle is for sale or waits for a space.
 pub fn has_ad(car: &Car) -> bool {
-    matches!(car.lock, Lock::ForSale | Lock::Waiting)
+    is_ad(car.lock)
 }
 
 impl Ui {
@@ -28,10 +32,20 @@ impl Ui {
         self.run.with(|run| run.job.is_some())
     }
 
-    /// The running job uses it only for a moment.
     pub fn is_editable(&self, car: &Car) -> bool {
+        self.fits(car, false, false)
+    }
+
+    /// Whether a job can change the vehicle, or its ad. `is_direct`: the job is meant for just this
+    /// vehicle, so the simple lock of the player does not count.
+    pub fn fits(&self, car: &Car, ads: bool, is_direct: bool) -> bool {
+        let lock = if is_direct { car.base_lock } else { car.lock };
+        if ads {
+            return is_ad(lock);
+        }
+        // The running job uses it only for a moment.
         let is_held = || self.held.with(|held| held.contains(&car.id));
-        car.lock == Lock::Free || (car.lock == Lock::InUse && is_held())
+        lock == Lock::Free || (lock == Lock::InUse && is_held())
     }
 
     /// Vehicles for sale can be ticked too, but only for changing or removing their ads. Everything
@@ -82,14 +96,8 @@ impl Ui {
             return None;
         }
         let snapshot = self.table.snapshot.get();
-        let fits = |car: &&Car| {
-            if ads {
-                has_ad(car)
-            } else {
-                self.is_editable(car)
-            }
-        };
         let scope = self.layout.scope.get();
+        let fits = |car: &&Car| self.fits(car, ads, scope == Scope::Current);
         let ids: Vec<String> = match scope {
             Scope::Current => {
                 let Some(id) = self.current_id() else {
@@ -102,13 +110,13 @@ impl Ui {
                     self.status(t("The last vehicle no longer exists in this save."));
                     return None;
                 };
-                if ads && car.lock == Lock::Free {
+                if ads && car.base_lock == Lock::Free {
                     self.status(t(NO_ADS));
                     return None;
                 }
                 if !fits(&car) {
                     self.status(
-                        &(t("This vehicle is not touched: ").to_owned() + t(car.lock.text())),
+                        &(t("This vehicle is not touched: ").to_owned() + t(car.base_lock.text())),
                     );
                     return None;
                 }
@@ -251,14 +259,11 @@ impl Ui {
         }
         let ads = matches!(&task, Task::Sale(sale) if sale.mode != SaleMode::New);
         let snapshot = self.table.snapshot.get();
-        let cars = snapshot.cars.iter().filter(|car| {
-            ids.contains(&car.id)
-                && if ads {
-                    has_ad(car)
-                } else {
-                    self.is_editable(car)
-                }
-        });
+        let is_direct = ids.len() == 1;
+        let cars = snapshot
+            .cars
+            .iter()
+            .filter(|car| ids.contains(&car.id) && self.fits(car, ads, is_direct));
         let ids: Vec<String> = cars.map(|car| car.id.clone()).collect();
         if ids.is_empty() {
             self.status(t(if ads {

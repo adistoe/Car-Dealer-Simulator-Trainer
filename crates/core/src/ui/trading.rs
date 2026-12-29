@@ -212,7 +212,7 @@ impl Ui {
             return;
         }
         let keep: BTreeSet<String> = self.table.snapshot.with(|snapshot| {
-            let kept = |lock| matches!(lock, Lock::ByUser | Lock::Waiting);
+            let kept = |lock| matches!(lock, Lock::ByUser | Lock::Hard | Lock::Waiting);
             let cars = snapshot.cars.iter().filter(|car| kept(car.lock));
             cars.map(|car| car.id.clone()).collect()
         });

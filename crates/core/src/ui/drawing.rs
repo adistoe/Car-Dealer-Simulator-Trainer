@@ -25,6 +25,7 @@ use super::layout::Scope;
 use super::rows::on_table_head;
 use super::sections::Section;
 use super::{Ui, theme, with_ui};
+use crate::game::types::Lock;
 use crate::lang::t;
 use crate::win::Window;
 use crate::win::common_controls::Message;
@@ -209,7 +210,14 @@ impl Ui {
         } else {
             &self.theme.font
         });
-        canvas.set_text_color(text_color);
+        let lock = self
+            .current_lock()
+            .filter(|_| scope == Some(Scope::Current));
+        canvas.set_text_color(match lock {
+            Some(Lock::Hard) => theme::HARD,
+            Some(_) => theme::BY_USER,
+            None => text_color,
+        });
         let text = scope.map_or_else(|| button.text(), |scope| self.scope_text(scope));
         let margin = if rect.right - rect.left < self.s(60) {
             2

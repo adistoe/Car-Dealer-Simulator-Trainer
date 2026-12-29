@@ -1,5 +1,6 @@
 //! Regular check, a few times per second.
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use super::area_loading::{release_area_tick, release_tick};
@@ -26,6 +27,8 @@ pub struct PollRequest {
     pub talk: TalkRules,
     /// Help with the odometer mini game
     pub odometer: bool,
+    /// Vehicles that not even the extras for driving may change
+    pub hard_locked: BTreeSet<String>,
     /// Keep the vehicle list up to date
     pub live: bool,
     /// Offers do not run out
@@ -131,13 +134,24 @@ pub fn poll(request: &PollRequest) -> Option<PollReport> {
     }
     release_area_tick();
     release_tick(&world);
-    report.money = extras_tick(&world, pawn, &request.extras);
+    let is_hard_locked = |holder: Obj, name: &str| {
+        let info = holder.get_obj(name);
+        info.is_some_and(|info| request.hard_locked.contains(&car_id(info)))
+    };
+    let mut extras = request.extras;
+    extras.fuel &= !pawn.is_some_and(|pawn| {
+        pawn.is_a("BP_VehicleBase_C") && is_hard_locked(pawn, "VehicleInfoObject")
+    });
+    report.money = extras_tick(&world, pawn, &extras);
     report.shop_open = shop::is_open(&world);
     report.offers = deal_tick(&world, request.hold);
     if let Some(pawn) = pawn {
         if pawn.is_a("BP_VehicleBase_C") {
             report.current = pawn.get_obj("VehicleInfoObject").map(car_id);
-        } else if request.odometer && pawn.is_a("BP_OdometerFraud_C") {
+        } else if request.odometer
+            && pawn.is_a("BP_OdometerFraud_C")
+            && !is_hard_locked(pawn, "VehicleObject")
+        {
             report.odometer = help_with_odometer(pawn).is_some();
         }
     }
