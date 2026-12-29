@@ -51,7 +51,7 @@ impl Ui {
             return false;
         }
         let can_hold = self.run.with(|run| {
-            let has_more = matches!(job.task, Task::Spawn { .. } | Task::Fulfill(_))
+            let has_more = matches!(job.task, Task::Spawn { .. } | Task::Fulfill { .. })
                 || !run.queue.is_empty()
                 || !run.photos.waiting.is_empty();
             has_more

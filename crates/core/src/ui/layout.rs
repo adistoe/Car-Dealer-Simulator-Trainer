@@ -738,10 +738,14 @@ impl<'a> Arrangement<'a> {
                 self.button(button, x + self.s(426), line, self.s(68));
             }
         }
-        let number = deals.len() as i32;
-        let (x, line) = place(number);
-        self.check(self.ui.controls.hold, x, line, column - self.s(10));
-        line + self.s(ROW)
+        let mut bottom = y;
+        let checks = [self.ui.controls.hold, self.ui.controls.force];
+        for (check, index) in checks.into_iter().zip(deals.len() as i32..) {
+            let (x, line) = place(index);
+            self.check(check, x, line, column - self.s(10));
+            bottom = line + self.s(ROW);
+        }
+        bottom
     }
 
     fn extras(&self, mut y: i32) -> i32 {

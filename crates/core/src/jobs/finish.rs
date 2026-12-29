@@ -84,7 +84,7 @@ impl Ui {
             jobs.iter_mut()
                 .for_each(|job| job.ids.retain(|other| other != id));
             jobs.retain(|job| {
-                matches!(job.task, Task::Spawn { .. } | Task::Fulfill(_)) || !job.ids.is_empty()
+                matches!(job.task, Task::Spawn { .. } | Task::Fulfill { .. }) || !job.ids.is_empty()
             });
         });
         self.returning_ticks.update(|ticks| ticks.remove(id));
@@ -161,7 +161,7 @@ impl Ui {
                 read_again = 7000;
                 self.status(head);
             }
-            Task::Fulfill(_) => {
+            Task::Fulfill { .. } => {
                 // Otherwise the result is already shown.
                 if changed == 0 {
                     self.status(head);

@@ -11,7 +11,7 @@ use crate::game::auto_sell::Sale;
 use crate::game::contracts::{
     Deal, DealChange, MINUTE, Offers, TimedOffer, change_deal, deal_tick,
 };
-use crate::game::deliveries::{CHANGED, Selection, fulfill, select_cars};
+use crate::game::deliveries::{CHANGED, Order, Selection, fulfill, select_cars};
 use crate::game::extras::set_money;
 use crate::game::safes::SafeReport;
 use crate::game::trucks::TruckReport;
@@ -92,17 +92,38 @@ fn offer_text(offer: &TimedOffer) -> String {
     tf(text, &[&(minutes / 1440), &time])
 }
 
-fn missing_text(name: &str, selection: &Selection) -> String {
-    let missing: Vec<String> = selection
+fn missing_cars(selection: &Selection) -> String {
+    let names = selection
         .missing
         .iter()
-        .map(|(kind, color)| format!("{} ({})", t(kind), t(color)))
-        .collect();
-    let found = selection.cars.len();
+        .map(|(kind, color)| format!("{} ({})", t(kind), t(color)));
+    names.collect::<Vec<_>>().join(", ")
+}
+
+fn missing_text(name: &str, selection: &Selection) -> String {
     tf(
         "{0}: only {1} of {2} vehicles found. Missing: {3}",
-        &[&name, &found, &(found + missing.len()), &missing.join(", ")],
+        &[
+            &name,
+            &selection.cars.len(),
+            &selection.wanted.len(),
+            &missing_cars(selection),
+        ],
     )
+}
+
+/// The question before a contract is completed although vehicles are missing.
+fn force_text(name: &str, selection: &Selection) -> String {
+    let missing = tf(
+        "Missing: {0}\n\nThe game pays nothing for missing vehicles.",
+        &[&missing_cars(selection)],
+    );
+    let question = if selection.cars.is_empty() {
+        tf("{0}: fulfill it without any vehicles?", &[&name])
+    } else {
+        handover_text(name, selection)
+    };
+    format!("{question}\n\n{missing}")
 }
 
 fn handover_text(name: &str, selection: &Selection) -> String {
@@ -213,8 +234,12 @@ impl Ui {
 
     /// Vehicles that will not fit a contract any more once the jobs are done.
     fn cars_taken_by_jobs(&self) -> BTreeSet<String> {
-        let takes =
-            |job: &Job| matches!(job.task, Task::Sale(_) | Task::Paint(_) | Task::Fulfill(_));
+        let takes = |job: &Job| {
+            matches!(
+                job.task,
+                Task::Sale(_) | Task::Paint(_) | Task::Fulfill { .. }
+            )
+        };
         let lineup = self.lineup.get();
         let jobs = lineup.iter().filter(|job| takes(job));
         let mut ids: BTreeSet<String> = jobs.flat_map(|job| job.ids.iter().cloned()).collect();
@@ -228,13 +253,9 @@ impl Ui {
     /// running and lined up jobs.
     pub fn fulfill_contract(&self, index: usize) {
         let (deal, name) = (Deal::ALL[index], t(DEAL_NAMES[index]));
-        let task = Task::Fulfill(index);
-        let is_known = self
-            .lineup
-            .with(|jobs| jobs.iter().any(|job| job.task == task))
-            || self
-                .run
-                .with(|run| run.job.as_ref().is_some_and(|job| job.task == task));
+        let is_same = |job: &Job| matches!(job.task, Task::Fulfill { deal, .. } if deal == index);
+        let is_known = self.lineup.with(|jobs| jobs.iter().any(is_same))
+            || self.run.with(|run| run.job.as_deref().is_some_and(is_same));
         if is_known {
             self.status(&tf("Lined up: {0}, {1}.", &[&t("Fulfill"), &name]));
             return;
@@ -249,40 +270,50 @@ impl Ui {
             Some(Err(error)) => return self.refuse_contract(deal, &error),
             Some(Ok(selection)) => selection,
         };
-        if !selection.missing.is_empty() {
+        let missing = selection.missing.len();
+        if missing > 0 && !self.controls.force.is_checked() {
             self.report(&missing_text(name, &selection));
             return;
         }
-        if !self.ask(TITLE, &handover_text(name, &selection), Suggested::Yes) {
+        let question = if missing > 0 {
+            force_text(name, &selection)
+        } else {
+            handover_text(name, &selection)
+        };
+        if !self.ask(TITLE, &question, Suggested::Yes) {
             return;
         }
+        let order = Order {
+            wanted: selection.wanted,
+            missing,
+        };
         let ids: Vec<String> = selection.cars.into_iter().map(|car| car.id).collect();
         if self.is_busy() || self.has_next_job() {
-            self.line_up(ids, task);
+            self.line_up(ids, Task::Fulfill { deal: index, order });
         } else {
-            self.hand_over(index, &ids);
+            self.hand_over(index, &order, &ids);
         }
     }
 
     /// The turn of a lined up contract. The player has already confirmed the vehicles.
-    pub fn fulfill_step(&self, index: usize, ids: &[String]) {
+    pub fn fulfill_step(&self, index: usize, order: &Order, ids: &[String]) {
         self.run.update(|run| run.changed = 1);
         if self.refresh(true) {
             let keep = self.kept_cars();
             if ids.iter().any(|id| keep.contains(id)) {
                 self.refuse_contract(Deal::ALL[index], &CHANGED.into());
             } else {
-                self.hand_over(index, ids);
+                self.hand_over(index, order, ids);
             }
         }
         self.finish("Finished");
     }
 
-    fn hand_over(&self, index: usize, ids: &[String]) {
+    fn hand_over(&self, index: usize, order: &Order, ids: &[String]) {
         let (deal, name) = (Deal::ALL[index], t(DEAL_NAMES[index]));
-        let chosen = ids.to_vec();
+        let (order, chosen) = (order.clone(), ids.to_vec());
         let answer = run_on_main(move || {
-            let result = fulfill(deal, &chosen);
+            let result = fulfill(deal, &order, &chosen);
             (
                 result,
                 World::find().ok().map(|world| deal_tick(&world, false)),

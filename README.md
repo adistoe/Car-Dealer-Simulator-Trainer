@@ -341,6 +341,10 @@ still run, or when the next one arrives.
   - The reward is the same as from the wholesaler: the value of the vehicles, plus fame for B2B contracts,
     and it counts towards the wholesaler level.
   - Vehicles for sale, in use, in the sale queue, in the underground garage or locked by you are not used.
+- **Force fulfill** (off by default): **Fulfill** also works when vehicles are missing, even with none at all.
+  Vehicles that fit are still handed over and paid; lock those you want to keep. The missing ones are skipped
+  and the game pays nothing for them, but the contract counts as completed, with the full fame of a B2B
+  contract. No vehicles are created for it. The trainer lists what is missing and asks first.
 - **Hold the time:** open offers do not run out while this is on and the mod is running.
 
 ### Player and extras

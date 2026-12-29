@@ -228,6 +228,7 @@ impl Ui {
             extras.strong_wash,
             extras.full_speed,
             controls.hold,
+            controls.force,
             extras.tablet,
             extras.trucks,
             extras.safes,

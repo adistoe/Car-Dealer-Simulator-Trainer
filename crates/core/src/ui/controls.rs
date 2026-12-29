@@ -323,6 +323,8 @@ pub struct Controls {
     pub deals: [DealControls; Deal::COUNT],
     /// Open offers do not run out
     pub hold: Window,
+    /// Fulfill contracts although vehicles are missing
+    pub force: Window,
     pub ads: AdControls,
     pub show: ShowroomControls,
     pub sale: SaleButtons,
@@ -917,6 +919,7 @@ impl Controls {
         let trade = b.trade_controls(minimum);
         let deals = std::array::from_fn(|index| b.deal_controls(index));
         let hold = b.check("Hold the time (open offers do not run out)");
+        let force = b.check("Force fulfill (missing vehicles are skipped)");
         let ads = b.ad_controls();
         let show = b.showroom_controls();
         let sale = b.sale_buttons();
@@ -933,6 +936,7 @@ impl Controls {
             trade,
             deals,
             hold,
+            force,
             ads,
             show,
             sale,
@@ -950,7 +954,7 @@ impl Controls {
     }
 
     /// The check boxes with their keys in the settings and their first state.
-    pub fn stored_checks(&self) -> [(Window, &'static str, bool); 28] {
+    pub fn stored_checks(&self) -> [(Window, &'static str, bool); 29] {
         let Self {
             edit,
             trade,
@@ -971,6 +975,7 @@ impl Controls {
             (extras.strong_wash, "StrongWash", false),
             (extras.full_speed, "InstantAcceleration", false),
             (self.hold, "HoldOffers", false),
+            (self.force, "ForceFulfill", false),
             (extras.tablet, "TabletApps", true),
             (extras.safes, "TakeSafes", false),
             (extras.lockpicks, "KeepLockpicks", false),

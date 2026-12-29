@@ -1,7 +1,8 @@
 //! Fulfills dealer and B2B contracts from anywhere.
 //!
 //! The wholesaler checks the vehicles on the transporter, completes the contract and then deletes
-//! them. This does the same with fitting vehicles, wherever they are parked.
+//! them. This does the same with fitting vehicles, wherever they are parked. Only the check needs all
+//! vehicles: without it, the game completes the contract with those it gets and pays only for them.
 
 use std::collections::BTreeSet;
 
@@ -31,7 +32,7 @@ const ANY_COLOR: usize = 19;
 
 /// A vehicle that a contract asks for.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Wanted {
+pub struct Wanted {
     kind: u8,
     color: usize,
     /// Only B2B contracts ask for a brand
@@ -160,9 +161,26 @@ pub struct Delivery {
 
 pub const CHANGED: &str = "The contract or a vehicle has changed. Try again";
 
+/// What the player has agreed to.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Order {
+    /// What the contract asked for at that time
+    pub wanted: Vec<Wanted>,
+    /// How many vehicles may be missing
+    pub missing: usize,
+}
+
+impl Order {
+    /// Whether it still applies to a contract if `found` of `chosen` vehicles fit.
+    fn allows(&self, wanted: &[Wanted], chosen: usize, found: usize) -> bool {
+        self.wanted == wanted && found == chosen && found + self.missing == wanted.len()
+    }
+}
+
 /// The vehicles found for a contract.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Selection {
+    pub wanted: Vec<Wanted>,
     pub cars: Vec<Delivery>,
     /// Body type and color of those that were not found
     pub missing: Vec<(&'static str, &'static str)>,
@@ -278,7 +296,10 @@ impl Contract {
 pub fn select_cars(deal: Deal, keep: &BTreeSet<String>) -> Result<Selection> {
     let contract = Contract::open(deal)?;
     let cars = contract.candidates(|id| !keep.contains(id))?;
-    let mut selection = Selection::default();
+    let mut selection = Selection {
+        wanted: contract.wanted.clone(),
+        ..Selection::default()
+    };
     let color_name = |color: usize| COLORS.get(color).map_or("?", |color| color.name);
     for (chosen, wanted) in contract.assign(&cars).into_iter().zip(&contract.wanted) {
         match chosen.map(|index| &cars[index]) {
@@ -297,11 +318,11 @@ pub fn select_cars(deal: Deal, keep: &BTreeSet<String>) -> Result<Selection> {
 }
 
 /// Hands over these vehicles and completes the contract. Returns what the game pays.
-pub fn fulfill(deal: Deal, ids: &[String]) -> Result<f64> {
+pub fn fulfill(deal: Deal, order: &Order, ids: &[String]) -> Result<f64> {
     let contract = Contract::open(deal)?;
     let mut cars = contract.candidates(|id| ids.iter().any(|chosen| chosen == id))?;
-    let is_complete = contract.assign(&cars).iter().all(Option::is_some);
-    if cars.len() != ids.len() || cars.len() != contract.wanted.len() || !is_complete {
+    let found = contract.assign(&cars).iter().flatten().count();
+    if cars.len() != found || !order.allows(&contract.wanted, ids.len(), found) {
         return Err(CHANGED.into());
     }
     // The game takes the first entry that fits, so vehicles with the least choice go first.
@@ -310,12 +331,14 @@ pub fn fulfill(deal: Deal, ids: &[String]) -> Result<f64> {
         fitting.count()
     });
     let vehicles: Vec<Option<Obj>> = cars.iter().map(|car| Some(car.vehicle)).collect();
-    let is_accepted: bool = Call::new(contract.delivery, "VerifyContractRequirements")
-        .arg("ContractType", contract.kind())
-        .array("LoadedVehicles", &vehicles)
-        .run()?
-        .out("ReturnValue")?;
-    if !is_accepted {
+    let missing = order.missing;
+    if missing == 0
+        && !Call::new(contract.delivery, "VerifyContractRequirements")
+            .arg("ContractType", contract.kind())
+            .array("LoadedVehicles", &vehicles)
+            .run()?
+            .out::<bool>("ReturnValue")?
+    {
         return Err("The game does not accept these vehicles".into());
     }
 
@@ -355,7 +378,7 @@ pub fn fulfill(deal: Deal, ids: &[String]) -> Result<f64> {
         log!("contract {deal:?}: {error}");
     }
     let value = cars.iter().map(|car| car.value).sum();
-    log!("contract {deal:?}: fulfilled for {value:.0} with {ids:?}");
+    log!("contract {deal:?}: fulfilled for {value:.0} with {ids:?}, {missing} missing");
     Ok(value)
 }
 
@@ -421,6 +444,24 @@ mod tests {
         chosen.sort_unstable();
         assert_eq!(chosen, [Some(0), Some(1)]);
         assert_eq!(assign(&[WANTED; 2], &[CAR]), [Some(0), None]);
+    }
+
+    #[test]
+    fn only_the_agreed_number_may_be_missing() {
+        let order = |missing| Order {
+            wanted: vec![WANTED; 2],
+            missing,
+        };
+        assert!(order(0).allows(&[WANTED; 2], 2, 2));
+        assert!(!order(0).allows(&[WANTED; 2], 1, 1));
+        assert!(order(1).allows(&[WANTED; 2], 1, 1));
+        assert!(order(2).allows(&[WANTED; 2], 0, 0));
+        // A chosen vehicle no longer fits or was taken out
+        assert!(!order(0).allows(&[WANTED; 2], 2, 1));
+        assert!(!order(1).allows(&[WANTED; 2], 0, 0));
+        // Another contract
+        let other = Wanted { color: 4, ..WANTED };
+        assert!(!order(2).allows(&[WANTED, other], 0, 0));
     }
 
     #[test]

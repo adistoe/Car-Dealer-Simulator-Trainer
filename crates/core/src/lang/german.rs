@@ -796,6 +796,10 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Hold the time (open offers do not run out)",
         "Laufzeit anhalten (offene Aufträge laufen nicht ab)",
     ),
+    (
+        "Force fulfill (missing vehicles are skipped)",
+        "Erfüllen erzwingen (fehlende Fahrzeuge werden übergangen)",
+    ),
     ("{0} d {1} left", "noch {0} T {1}"),
     ("new in {0} d {1}", "neu in {0} T {1}"),
     ("not unlocked", "nicht freigeschaltet"),
@@ -810,6 +814,14 @@ pub const TEXTS: &[(&str, &str)] = &[
     (
         "{0}: hand over these {1} vehicles for {2} $?\n\n{3}\n\nThey are gone afterwards. To keep one of them, lock it in the vehicle table.",
         "{0}: Diese {1} Fahrzeuge für {2} $ abgeben?\n\n{3}\n\nSie sind danach weg. Willst du eines behalten, sperre es in der Fahrzeugtabelle.",
+    ),
+    (
+        "{0}: fulfill it without any vehicles?",
+        "{0}: Ganz ohne Fahrzeuge erfüllen?",
+    ),
+    (
+        "Missing: {0}\n\nThe game pays nothing for missing vehicles.",
+        "Es fehlen: {0}\n\nFür fehlende Fahrzeuge zahlt das Spiel nichts.",
     ),
     (
         "{0} fulfilled: {1} vehicles for {2} $.",

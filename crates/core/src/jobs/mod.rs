@@ -14,6 +14,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use crate::game::deliveries::Order;
 use crate::game::sale_ads::SaleOptions;
 use crate::game::types::{Options, Outcome, Place};
 use crate::lang::t;
@@ -60,8 +61,12 @@ pub enum Task {
         color: Option<usize>,
         place: Place,
     },
-    /// Hands the vehicles over for a contract, given by its position in `Deal::ALL`
-    Fulfill(usize),
+    /// Hands the vehicles over for a contract
+    Fulfill {
+        /// The position in `Deal::ALL`
+        deal: usize,
+        order: Order,
+    },
 }
 
 /// A task for some vehicles. Jobs that are started while another one is running are lined up and

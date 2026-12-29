@@ -79,14 +79,14 @@ impl Ui {
                 options: Some(_), ..
             } => t("Care and repair").to_owned(),
             Task::Repair { options: None, .. } => t("Take photos").to_owned(),
-            Task::Fulfill(_) => t("Fulfill").to_owned(),
+            Task::Fulfill { .. } => t("Fulfill").to_owned(),
         }
     }
 
     pub fn job_cars(&self, job: &Job) -> String {
         match (&job.task, &job.ids[..]) {
             (Task::Spawn { model, .. }, _) => model_name(*model),
-            (Task::Fulfill(deal), _) => t(DEAL_NAMES[*deal]).to_owned(),
+            (Task::Fulfill { deal, .. }, _) => t(DEAL_NAMES[*deal]).to_owned(),
             (_, [id]) => self.name_by_id(id),
             (_, ids) => tf("{0} vehicles", &[&ids.len()]),
         }
@@ -186,7 +186,7 @@ impl Ui {
         let job = Rc::new(job);
         // The vehicles of a contract are handed over together.
         let queue: VecDeque<String> = match job.task {
-            Task::Fulfill(_) => VecDeque::new(),
+            Task::Fulfill { .. } => VecDeque::new(),
             _ => job.ids.iter().cloned().collect(),
         };
         let total = queue.len();
@@ -257,7 +257,7 @@ impl Ui {
             Task::Repair { options, photos } => {
                 log!("Start: {number} vehicles, photos {photos}, {options:?}");
             }
-            Task::Fulfill(deal) => log!("Fulfill: {}", DEAL_NAMES[*deal]),
+            Task::Fulfill { deal, .. } => log!("Fulfill: {}", DEAL_NAMES[*deal]),
         }
     }
 
