@@ -159,7 +159,6 @@ impl Ui {
     /// Shows or hides what belongs to a running job.
     pub(super) fn show_busy(&self) {
         let is_busy = self.is_busy();
-        self.controls.title.reload.enable(!is_busy);
         self.controls.bar.cancel.set_visible(is_busy);
         self.controls.bar.progress.set_visible(is_busy);
         self.arrange_bar();

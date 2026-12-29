@@ -374,6 +374,7 @@ impl Ui {
             results: State::default(),
             painted: State::default(),
             close_after: Cell::new(false),
+            reload_after: Cell::new(false),
             queue: State::new(SaleQueue::load(&settings)),
             queue_checked: Cell::new(None),
             pending: State::new(PendingRepairs::load(&settings)),
@@ -539,6 +540,7 @@ impl Ui {
             self.main.post(WM_CLOSE, 0);
             return;
         }
+        self.reload_when_done();
         let is_new = self.is_new.get();
         match number {
             timer::STEP => self.step(),

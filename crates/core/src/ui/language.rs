@@ -118,6 +118,7 @@ impl Ui {
         self.show_sell_hint();
         self.show_balance();
         self.show_shop();
+        self.show_reload(self.reload_after.get());
         self.results.update(BTreeMap::clear);
         self.arrange();
         self.redraw_heads();

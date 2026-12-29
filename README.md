@@ -182,8 +182,8 @@ list then shows what they wait for, for example "paused by the tablet".
 chosen when you clicked. You can start the next job for the same vehicles right away, for example repair
 them and then teleport them. Your jobs go before the sale queue. **Put first**, **Put last** and
 **Remove from the queue** in the right-click menu of the list work for lined up jobs too, and **Cancel** ends
-only the running one. Lined up and paused jobs are lost when you close or reload the trainer, and **Reload**
-has to wait until no job is running.
+only the running one. **Reload** waits until the running and lined up jobs are done, and asks first
+if paused ones would be lost. Closing the trainer ends all jobs.
 
 **Pause all** in the header of the list stops everything in it: jobs, the sale queue and the automatic
 functions. The vehicle in work is finished first, and new jobs only line up until you click **Continue all**.

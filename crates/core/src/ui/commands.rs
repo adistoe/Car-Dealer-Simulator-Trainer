@@ -91,10 +91,7 @@ impl Ui {
             id::SHOP => self.toggle_shop(),
             id::RESET => self.reset_all(),
             id::DIAGNOSTICS => self.run_diagnostics(),
-            id::RELOAD => {
-                self.status(t("Reloading mod …"));
-                request_reload();
-            }
+            id::RELOAD => self.reload(),
             id::LANGUAGE if event == CBN_SELCHANGE => self.change_language(),
             id::CANCEL_JOB => self.cancel_job(),
             ENTER => self.on_enter(),
@@ -304,6 +301,46 @@ impl Ui {
         );
         self.apply_language();
         self.refresh(false);
+    }
+
+    /// Reloads the mod, after the running and lined up jobs.
+    fn reload(&self) {
+        self.reload_after.set(true);
+        self.show_reload(true);
+        self.status(t("The mod reloads as soon as the jobs are done."));
+        self.reload_when_done();
+    }
+
+    pub fn show_reload(&self, is_waiting: bool) {
+        let button = self.controls.title.reload;
+        button.set_text(t(if is_waiting {
+            "Reloading …"
+        } else {
+            "Reload"
+        }));
+        if is_waiting {
+            button.enable(false);
+        }
+        button.invalidate();
+    }
+
+    /// Paused jobs never end by themselves, so it asks before they are lost.
+    pub fn reload_when_done(&self) {
+        let is_working = self.is_busy() && !self.run.with(|run| run.on_hold);
+        if !self.reload_after.get() || is_working || self.has_next_job() {
+            return;
+        }
+        self.reload_after.set(false);
+        let has_paused = self.is_busy() || !self.lineup.with(|jobs| jobs.is_empty());
+        let question = t("Paused jobs are lost when the mod reloads. Reload anyway?");
+        if has_paused && !self.ask(t("Reload"), question, Suggested::Yes) {
+            self.show_reload(false);
+            self.controls.title.reload.enable(true);
+            self.status("");
+            return;
+        }
+        self.status(t("Reloading mod …"));
+        request_reload();
     }
 
     fn cancel_job(&self) {

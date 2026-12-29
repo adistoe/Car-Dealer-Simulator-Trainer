@@ -321,6 +321,7 @@ impl Ui {
         let is_free = !is_mouse_held
             && !self.items.is_editing()
             && !self.close_after.get()
+            && !self.reload_after.get()
             && self.main.is_enabled();
         if let Some(id) = report.next.filter(|_| is_free) {
             self.start_queued(&id);

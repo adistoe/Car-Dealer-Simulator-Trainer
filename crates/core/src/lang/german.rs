@@ -638,6 +638,15 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("No", "Nein"),
     ("Diagnostics", "Diagnose"),
     ("Reload", "Neu laden"),
+    ("Reloading …", "Lädt neu …"),
+    (
+        "The mod reloads as soon as the jobs are done.",
+        "Die Mod wird neu geladen, sobald die Aufträge fertig sind.",
+    ),
+    (
+        "Paused jobs are lost when the mod reloads. Reload anyway?",
+        "Pausierte Aufträge gehen beim Neuladen verloren. Trotzdem neu laden?",
+    ),
     (
         "Unlimited odometer rollback (needle stays at zero)",
         "Tacho unbegrenzt zurückdrehen (Zeiger bleibt auf null)",

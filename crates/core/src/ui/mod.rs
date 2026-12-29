@@ -161,6 +161,8 @@ pub struct Ui {
     pub painted: State<BTreeMap<String, Instant>>,
     /// Close the window as soon as the photo studio is done
     pub close_after: Cell<bool>,
+    /// Reload as soon as the jobs are done
+    pub reload_after: Cell<bool>,
 
     pub queue: State<SaleQueue>,
     /// When the sale queue was checked or the last job was finished
