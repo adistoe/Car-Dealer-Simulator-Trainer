@@ -32,6 +32,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Trading | |
 |---|---|
 | Put up for sale | Posts ads with the best price for the level of interest you choose |
+| Sell now | Sells vehicles at once for the price in their ad, without waiting for a customer |
 | Remove vehicles | Deletes vehicles you no longer want from the save |
 | Sale queue | Vehicles without a free sales space wait and go up for sale on their own as soon as there is one |
 | Showroom | Fills free spaces of the showroom with your vehicles for sale, the ones you prefer first |
@@ -134,7 +135,7 @@ home, and new ones come only during the opening hours. It does not work while yo
   actions in between and leaves the ticks alone. The buttons below the table ignore it.
 - **Right-click** the highlighted vehicles to run a single action on them: teleport, change the color,
   install parts, one of the repairs or its [opposite](#undo-care-and-repair), set the mileage, take photos, put them up for sale with the price and options from
-  the window, or [remove them](#remove-vehicles). The menu shows only what is possible
+  the window, [sell them at once](#sell-now-and-remove) or remove them. The menu shows only what is possible
   right now. Vehicles that cannot be edited are left out. Ticks and highlights stay, so you can choose
   the next action right away.
 - **Tick current/last:** ticks and highlights the vehicle you are sitting in or sat in last and scrolls to
@@ -203,7 +204,8 @@ queue**. They lose their ticks and turn purple. As soon as a space is free, the 
 photographed if needed, parked and put up for sale, with the price range and options chosen when it was
 added.
 
-- **Add** vehicles with **Put up for sale**.
+- **Add** vehicles with **Put up for sale** or **Sell now**. Those added with **Sell now** go before the
+  others and are sold as soon as they have a space.
 - **Remove** them with a right-click and **Remove from the queue** or the Del key in the list, by
   right-clicking them in the vehicle table, or with **Take off sale**. Locking a vehicle removes it too.
 - **Put first** and **Put last** in the same right-click menu move the selected vehicles to the top or the end.
@@ -318,10 +320,14 @@ showroom, like the dialog at the turntables. As in the game, only vehicles with 
   vehicles locked by you. Vehicles that a customer is only on his way to are taken last.
 - It waits while you stand on the free space. The showroom has to be loaded, so you have to be near it.
 
-### Remove vehicles
+### Sell now and remove
 
-This is in the right-click menu of the vehicle table, asks first and cannot be undone.
+Both are in the right-click menu of the vehicle table, ask first and cannot be undone.
 
+- **Sell now …** sells a vehicle for the full price in its ad, without a customer and without the fee of the
+  website. A vehicle without an ad goes through everything under [Put up for sale](#put-up-for-sale) first:
+  photos, a free sales space and an ad with the price and options chosen there. Without a free space, it
+  waits at the front of the sale queue. If the ad offers a warranty, the game holds back a part of the money as usual.
 - **Remove for good …** deletes a vehicle from the save, with its photos and everything in its trunk. You get
   no money for it. It also works in the underground garage. Vehicles for sale have to be taken off sale
   first. The tow vehicles and vehicles needed for a quest cannot be removed.

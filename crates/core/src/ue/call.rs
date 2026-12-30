@@ -135,6 +135,18 @@ impl Call {
         })
     }
 
+    /// Fills one member of a structure in a parameter. The others stay zero.
+    pub fn member<T: Plain>(self, name: &str, member: &str, value: T) -> Self {
+        self.and_then(|call| {
+            let param = call.param(name)?;
+            param
+                .member(Mem::of(&mut call.params), member)
+                .ok_or_else(|| call.error("Missing member", member))?
+                .set(value);
+            Ok(())
+        })
+    }
+
     /// Copies a whole structure into a parameter with the same size.
     pub fn structure(self, name: &str, data: Mem, size: usize) -> Self {
         self.and_then(|call| {

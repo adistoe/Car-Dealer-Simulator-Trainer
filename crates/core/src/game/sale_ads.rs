@@ -16,8 +16,8 @@ use super::vehicles::{
 use crate::log;
 use crate::ue::{Call, Error, FArray, FName, FString, MapView, Obj, Plain, Result, object_at};
 
-const NOT_READABLE: &str = "The sales data is not readable";
-const NOT_FOR_SALE: &str = "This vehicle is not for sale";
+pub(super) const NOT_READABLE: &str = "The sales data is not readable";
+pub(super) const NOT_FOR_SALE: &str = "This vehicle is not for sale";
 const AREA_NOT_LOADED: &str = "The sales space is not loaded right now. Go closer to it";
 
 /// The reputation levels at which the game offers these options
@@ -101,7 +101,7 @@ impl<E: Into<Error>> From<E> for SaleError {
     }
 }
 
-type SaleResult<T> = std::result::Result<T, SaleError>;
+pub type SaleResult<T> = std::result::Result<T, SaleError>;
 
 /// What `put_up_for_sale` has done.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -393,7 +393,7 @@ fn is_at_car_meet(space: &str) -> bool {
 }
 
 /// Checks whether an ad can be changed right now. Returns its space.
-fn check_ad(world: &World, ad: Obj, vehicle: Option<Obj>) -> SaleResult<Obj> {
+pub(super) fn check_ad(world: &World, ad: Obj, vehicle: Option<Obj>) -> SaleResult<Obj> {
     let space = ad
         .get::<FString>("ParkingSlotID")
         .ok_or(NOT_READABLE)?

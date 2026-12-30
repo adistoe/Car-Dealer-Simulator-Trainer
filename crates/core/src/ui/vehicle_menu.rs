@@ -14,12 +14,13 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::dialog::Suggested;
+use super::format::number;
 use super::window::WM_SHAPE_MENUS;
 use super::{Ui, theme};
 use crate::game::types::{Car, Lock, Options, PartsMode, Place};
 use crate::game::vehicles::{COLOR_CHOICES, COLORS};
 use crate::game::wear::Wear;
-use crate::jobs::{SaleMode, Task};
+use crate::jobs::{SaleMode, SaleTask, Task};
 use crate::lang::{t, tf};
 use crate::win::common_controls::{DarkMenus, round_corners};
 use crate::win::gdi::{Canvas, Object, WindowCanvas, draw_edge, rgb, shrink};
@@ -252,6 +253,7 @@ impl Ui {
                 options: None,
                 photos: true,
             }),
+            Choice::Sale(SaleMode::Sell) => self.ask_sell(&cars),
             Choice::Sale(mode) => self.sale_task(mode).map(Task::Sale),
             Choice::Remove => self.ask_remove(&cars),
             Choice::Lock(_) | Choice::UnlockAll | Choice::Unqueue => {
@@ -271,6 +273,43 @@ impl Ui {
         self.ask_number(t("Set mileage"), &text, 0, 6)
     }
 
+    /// Asks before vehicles are sold at once.
+    fn ask_sell(&self, cars: &[Car]) -> Option<Task> {
+        let is_direct = cars.len() == 1;
+        let new = cars.iter().filter(|car| self.can_trade(car, is_direct));
+        let new = new.count();
+        let ads: Vec<&Car> = cars
+            .iter()
+            .filter(|car| self.fits(car, true, is_direct))
+            .collect();
+        // Only new ads need a price.
+        let mode = if new > 0 {
+            SaleMode::New
+        } else {
+            SaleMode::Sell
+        };
+        let task = self.sale_task(mode)?;
+        let question = match (cars, &ads[..]) {
+            ([car], [ad]) if ad.ad.price > 0.0 => tf(
+                "Sell {0} for {1} $? This cannot be undone.",
+                &[&car.name, &number(ad.ad.price)],
+            ),
+            ([car], _) => tf(
+                "Sell {0} at once? It gets an ad with the price chosen under «Put up for sale» and is sold for it. This cannot be undone.",
+                &[&car.name],
+            ),
+            _ => tf(
+                "Sell {0} vehicles at once? Those without an ad get one with the price chosen under «Put up for sale», the others are sold for the price in their ad. This cannot be undone.",
+                &[&(new + ads.len())],
+            ),
+        };
+        self.ask(t("Sell now"), &question, Suggested::No)
+            .then_some(Task::Sale(SaleTask {
+                mode: SaleMode::Sell,
+                ..task
+            }))
+    }
+
     /// Asks before vehicles are removed.
     fn ask_remove(&self, cars: &[Car]) -> Option<Task> {
         let is_direct = cars.len() == 1;
@@ -284,7 +323,7 @@ impl Ui {
             .then_some(Task::Remove)
     }
 
-    /// Whether a vehicle without an ad can be removed.
+    /// Whether a vehicle without an ad can be sold or removed.
     fn can_trade(&self, car: &Car, is_direct: bool) -> bool {
         !car.service && self.fits(car, false, is_direct)
     }
@@ -358,6 +397,7 @@ impl Ui {
 
         let sales = [
             ("Put up for sale", SaleMode::New, can_trade),
+            ("Sell now …", SaleMode::Sell, can_trade || is_for_sale),
             ("Change ad", SaleMode::Edit, is_for_sale),
             ("Take off sale", SaleMode::Remove, is_for_sale),
         ];

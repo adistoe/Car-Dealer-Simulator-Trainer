@@ -21,6 +21,7 @@ pub mod repair;
 mod rows;
 pub mod safes;
 pub mod sale_ads;
+pub mod sell_now;
 pub mod shop;
 pub mod showroom;
 pub mod snapshot;

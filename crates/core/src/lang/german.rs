@@ -512,6 +512,34 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Put up for sale", "Zum Verkauf anbieten"),
     ("Change ad", "Inserat anpassen"),
     ("Take off sale", "Vom Verkauf nehmen"),
+    ("Sell now", "Sofort verkaufen"),
+    ("Sell now …", "Sofort verkaufen …"),
+    (
+        "Sell {0} for {1} $? This cannot be undone.",
+        "{0} für {1} $ verkaufen? Das lässt sich nicht rückgängig machen.",
+    ),
+    (
+        "Sell {0} at once? It gets an ad with the price chosen under «Put up for sale» and is sold for it. This cannot be undone.",
+        "{0} sofort verkaufen? Das Fahrzeug bekommt ein Inserat mit dem Preis, der unter «Zum Verkauf anbieten» gewählt ist, und wird dafür verkauft. Das lässt sich nicht rückgängig machen.",
+    ),
+    (
+        "Sell {0} vehicles at once? Those without an ad get one with the price chosen under «Put up for sale», the others are sold for the price in their ad. This cannot be undone.",
+        "{0} Fahrzeuge sofort verkaufen? Fahrzeuge ohne Inserat bekommen eines mit dem Preis, der unter «Zum Verkauf anbieten» gewählt ist, die anderen werden zum Preis in ihrem Inserat verkauft. Das lässt sich nicht rückgängig machen.",
+    ),
+    ("Sell {0} vehicles?", "{0} Fahrzeuge verkaufen?"),
+    (
+        "{0}: {1} vehicles sold for {2} $, {3} not.",
+        "{0}: {1} Fahrzeuge für {2} $ verkauft, {3} nicht.",
+    ),
+    ("not sold: ", "nicht verkauft: "),
+    (
+        "Sold from the queue: {0}.",
+        "Aus der Warteschlange verkauft: {0}.",
+    ),
+    (
+        "The game did not sell the vehicle",
+        "Das Spiel hat das Fahrzeug nicht verkauft",
+    ),
     ("Remove for good", "Endgültig entfernen"),
     ("Remove for good …", "Endgültig entfernen …"),
     (
@@ -1133,6 +1161,7 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("being put up for sale", "wird zum Verkauf angeboten"),
     ("ad is being changed", "Inserat wird angepasst"),
     ("being taken off sale", "wird vom Verkauf genommen"),
+    ("being sold", "wird verkauft"),
     ("being removed", "wird entfernt"),
     ("comes next", "folgt"),
     ("photos follow", "Fotos folgen"),

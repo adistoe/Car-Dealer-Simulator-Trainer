@@ -32,6 +32,15 @@ pub enum SaleMode {
     New,
     Edit,
     Remove,
+    /// Posts the ad if there is none, and sells the vehicle for its price at once
+    Sell,
+}
+
+impl SaleMode {
+    /// Whether vehicles without an ad get one.
+    pub fn posts(self) -> bool {
+        matches!(self, Self::New | Self::Sell)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -87,9 +96,9 @@ impl Job {
         matches!(&self.task, Task::Sale(sale) if sale.automatic)
     }
 
-    /// Whether the job puts vehicles up for sale.
+    /// Whether the job puts vehicles up for sale or sells them.
     pub fn sells(&self) -> bool {
-        matches!(&self.task, Task::Sale(sale) if sale.mode == SaleMode::New)
+        matches!(&self.task, Task::Sale(sale) if sale.mode.posts())
     }
 
     pub fn takes_photos(&self) -> bool {
@@ -122,11 +131,14 @@ pub struct PhotoRun {
 #[derive(Clone, Debug)]
 pub struct Selling {
     pub id: String,
+    pub options: SaleOptions,
     pub since: Instant,
     pub shot: bool,
     /// The photos are taken before parking
     pub photos_first: bool,
     pub parked: bool,
+    /// It got its ad and is only being sold
+    pub posted: bool,
 }
 
 /// The running job.
@@ -140,6 +152,7 @@ pub struct Run {
     pub changed: usize,
     pub skipped: usize,
     pub failed: usize,
+    /// Of all repaired vehicles, or what the sold ones have brought in
     pub value_change: f64,
     /// The destination is loaded
     pub area_ready: bool,

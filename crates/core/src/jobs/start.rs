@@ -98,6 +98,7 @@ impl Ui {
                 SaleMode::New => "Put up for sale",
                 SaleMode::Edit => "Change ad",
                 SaleMode::Remove => "Take off sale",
+                SaleMode::Sell => "Sell now",
             })
             .to_owned(),
             Task::Teleport(place) => format!("{}: {}", t("Teleport"), place_name(*place)),
@@ -308,18 +309,25 @@ impl Ui {
         if !self.refresh(true) {
             return;
         }
-        let ads = matches!(&task, Task::Sale(sale) if sale.mode != SaleMode::New);
+        let mode = match &task {
+            Task::Sale(sale) => Some(sale.mode),
+            _ => None,
+        };
+        let ads = mode.is_some_and(|mode| mode != SaleMode::New);
+        let others = mode.is_none_or(SaleMode::posts);
+        let leaves_service = mode.is_some_and(SaleMode::posts) || matches!(task, Task::Remove);
         let snapshot = self.table.snapshot.get();
         let is_direct = ids.len() == 1;
-        let fits =
-            |car: &Car| self.fits(car, ads, is_direct) && !(car.service && task == Task::Remove);
+        let fits = |car: &Car| {
+            (ads && self.fits(car, true, is_direct)) || (others && self.fits(car, false, is_direct))
+        };
         let cars = snapshot
             .cars
             .iter()
-            .filter(|car| ids.contains(&car.id) && fits(car));
+            .filter(|car| ids.contains(&car.id) && fits(car) && !(leaves_service && car.service));
         let ids: Vec<String> = cars.map(|car| car.id.clone()).collect();
         if ids.is_empty() {
-            self.status(t(if ads {
+            self.status(t(if !others {
                 NO_ADS
             } else {
                 "No editable vehicle found."
@@ -463,7 +471,7 @@ impl Ui {
         let ads = &self.controls.ads;
         let range = PriceRange::ALL[ads.range.selected()?];
         let own = self.controls.sale.price.text().parse().unwrap_or(0.0);
-        if mode != SaleMode::Remove && range == PriceRange::Own && own < 1.0 {
+        if matches!(mode, SaleMode::New | SaleMode::Edit) && range == PriceRange::Own && own < 1.0 {
             self.status(t("Enter a price first"));
             self.controls.sale.price.focus();
             return None;
@@ -495,6 +503,7 @@ impl Ui {
                 SaleMode::New => "Put {0} vehicles up for sale?",
                 SaleMode::Edit => "Change the ads of {0} vehicles?",
                 SaleMode::Remove => "Take {0} vehicles off sale?",
+                SaleMode::Sell => "Sell {0} vehicles?",
             };
             tf(question, &[&number])
         });
@@ -508,12 +517,14 @@ impl Ui {
         if self.is_busy() || self.all_paused.get() || self.has_next_job() {
             return;
         }
-        let waiting = self
-            .queue
-            .with(|queue| queue.find(id).map(|waiting| waiting.options));
-        if let Some(options) = waiting {
+        let waiting = self.queue.with(|queue| {
+            queue
+                .find(id)
+                .map(|waiting| (waiting.options, waiting.sells))
+        });
+        if let Some((options, sells)) = waiting {
             let task = SaleTask {
-                mode: SaleMode::New,
+                mode: if sells { SaleMode::Sell } else { SaleMode::New },
                 options,
                 automatic: true,
             };

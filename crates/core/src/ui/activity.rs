@@ -73,6 +73,7 @@ fn now_text(run: &Run, job: &Job) -> &'static str {
             SaleMode::New => "being put up for sale",
             SaleMode::Edit => "ad is being changed",
             SaleMode::Remove => "being taken off sale",
+            SaleMode::Sell => "being sold",
         },
         Task::Teleport(_) => "being teleported",
         Task::Paint(_) => "being painted",

@@ -9,7 +9,7 @@ use crate::game::area_loading::release_area_later;
 use crate::game::repair::{Repair, Repaired};
 use crate::game::vehicles::COLORS;
 use crate::lang::{t, tf};
-use crate::ui::format::signed;
+use crate::ui::format::{number, signed};
 use crate::ui::{Ui, timer};
 
 /// What a repair has done, for the table.
@@ -169,6 +169,17 @@ impl Ui {
                     &report
                 });
             }
+            Task::Sale(sale) if sale.mode == SaleMode::Sell => {
+                let mut text = tf(
+                    "{0}: {1} vehicles sold for {2} $, {3} not.",
+                    &[&head, &changed, &number(run.value_change), &failed],
+                );
+                if run.queued > 0 {
+                    text += " ";
+                    text += &tf("Waiting for a free space: {0}.", &[&run.queued]);
+                }
+                self.report(&(text + &self.first_problem(&job, "not sold: ")));
+            }
             Task::Remove => {
                 let text = tf(
                     "{0}: {1} vehicles removed, {2} not.",
@@ -178,7 +189,7 @@ impl Ui {
             }
             Task::Sale(sale) => {
                 let (text, prefix) = match sale.mode {
-                    SaleMode::New => (
+                    SaleMode::New | SaleMode::Sell => (
                         "{0}: {1} vehicles put up for sale, {2} not.",
                         "not for sale: ",
                     ),

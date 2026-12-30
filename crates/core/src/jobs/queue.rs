@@ -16,6 +16,8 @@ const MOST_MINUTES: u32 = 10;
 pub struct Waiting {
     pub id: String,
     pub options: SaleOptions,
+    /// Sells the vehicle as soon as it has an ad
+    pub sells: bool,
     /// The others go first until the player continues it
     pub paused: bool,
     tries: u32,
@@ -57,7 +59,8 @@ impl Default for SaleQueue {
 }
 
 /// Reads an entry such as "1,4,12500,1,0,1,0,1": position, price range and price, then fixed,
-/// leasing, online, warranty, a 1 that older versions need and, if it is paused, another 1.
+/// leasing, online, warranty, a 1 that older versions need, paused and to be sold at once. The last two
+/// can be missing.
 fn parse(id: &str, entry: &str) -> Option<(i32, Waiting)> {
     let numbers: Vec<i32> = entry
         .split(',')
@@ -70,6 +73,7 @@ fn parse(id: &str, entry: &str) -> Option<(i32, Waiting)> {
     if range == PriceRange::Keep {
         return None;
     }
+    let is_on = |index: usize| numbers.get(index).is_some_and(|&flag| flag != 0);
     let options = SaleOptions {
         range,
         own: own.into(),
@@ -81,7 +85,8 @@ fn parse(id: &str, entry: &str) -> Option<(i32, Waiting)> {
     let waiting = Waiting {
         id: id.to_owned(),
         options,
-        paused: numbers.get(8).is_some_and(|&paused| paused != 0),
+        sells: is_on(9),
+        paused: is_on(8),
         ..Default::default()
     };
     Some((at, waiting))
@@ -116,14 +121,15 @@ impl SaleQueue {
                 options.online,
                 options.warranty,
                 true,
+                waiting.paused,
+                waiting.sells,
             ];
             let flags = flags.map(|on| if on { "1" } else { "0" }).join(",");
             let entry = format!(
-                "{},{},{},{flags}{}",
+                "{},{},{},{flags}",
                 index + 1,
                 range.unwrap_or(0),
-                options.own as i32,
-                if waiting.paused { ",1" } else { "" }
+                options.own as i32
             );
             settings.set_value(SECTION, &waiting.id, Some(&entry));
         }
@@ -170,21 +176,29 @@ impl SaleQueue {
         }
     }
 
-    /// Adds a vehicle or changes the options of its ad. A new queue starts running.
-    pub fn add(&mut self, settings: &Settings, id: &str, options: SaleOptions) {
+    /// Adds a vehicle or changes the options of its ad. Those to be sold at once go before the
+    /// others. A new queue starts running.
+    pub fn add(&mut self, settings: &Settings, id: &str, options: SaleOptions, sells: bool) {
         if self.places.is_empty() && self.paused {
             self.set_paused(settings, false);
         }
-        if let Some(waiting) = self.find_mut(id) {
-            waiting.options = options;
-        } else {
-            let id = id.to_owned();
-            self.waiting.push(Waiting {
-                id,
-                options,
-                ..Default::default()
-            });
+        let mut added = Waiting {
+            id: id.to_owned(),
+            ..Default::default()
+        };
+        let mut at = self.waiting.len();
+        if let Some(old) = self.waiting.iter().position(|waiting| waiting.id == id) {
+            added = self.waiting.remove(old);
+            at = old;
         }
+        if sells && !added.sells {
+            let first = self.waiting.iter().position(|waiting| !waiting.sells);
+            at = first.map_or(at, |first| first.min(at));
+            added.retry = None;
+        }
+        added.options = options;
+        added.sells = sells;
+        self.waiting.insert(at, added);
     }
 
     /// Returns whether the vehicle was in the queue.
@@ -246,7 +260,7 @@ mod tests {
     fn queue(settings: &Settings, ids: &[&str]) -> SaleQueue {
         let mut queue = SaleQueue::default();
         for id in ids {
-            queue.add(settings, id, SaleOptions::default());
+            queue.add(settings, id, SaleOptions::default(), false);
         }
         queue
     }
@@ -271,12 +285,15 @@ mod tests {
             warranty: false,
         };
         let mut queue = SaleQueue::default();
-        queue.add(&settings, "B2", options);
-        queue.add(&settings, "A1", SaleOptions::default());
+        queue.add(&settings, "B2", options, true);
+        queue.add(&settings, "A1", SaleOptions::default(), false);
         queue.save(&settings);
         let queue = SaleQueue::load(&settings);
         assert_eq!(ids(&queue), ["B2", "A1"]); // order of adding, not of the names
         assert_eq!(queue.waiting[0].options, options);
+        assert!(queue.waiting[0].sells);
+        assert!(!queue.waiting[1].sells);
+        assert!(!queue.waiting[1].paused);
     }
 
     #[test]
@@ -286,6 +303,14 @@ mod tests {
         settings.set_value(SECTION, "RANGE", Some("1,99,0,0,0,0,0,0"));
         settings.set_value(SECTION, "GOOD", Some("2,0,0,0,0,0,0,1"));
         assert_eq!(ids(&SaleQueue::load(&settings)), ["GOOD"]);
+    }
+
+    #[test]
+    fn reads_entries_of_older_versions() {
+        let read = |entry| parse("A1", entry).map(|(_, waiting)| (waiting.paused, waiting.sells));
+        assert_eq!(read("1,1,0,0,0,0,0,0"), Some((false, false)));
+        assert_eq!(read("1,1,0,0,0,0,0,1,1"), Some((true, false)));
+        assert_eq!(read("1,1,0,0,0,0,0,1,0,1"), Some((false, true)));
     }
 
     #[test]
@@ -299,9 +324,26 @@ mod tests {
                 own: 900.0,
                 ..Default::default()
             },
+            true,
         );
         assert_eq!(ids(&queue), ["A1"]);
         assert_eq!(queue.waiting[0].options.own, 900.0);
+        assert!(queue.waiting[0].sells);
+    }
+
+    #[test]
+    fn selling_goes_before_the_others() {
+        let settings = TempSettings::new();
+        let mut queue = queue(&settings, &["A", "B", "C"]);
+        let mut add = |id, sells| {
+            queue.add(&settings, id, SaleOptions::default(), sells);
+            ids(&queue).concat()
+        };
+        assert_eq!(add("D", true), "DABC");
+        assert_eq!(add("E", true), "DEABC");
+        assert_eq!(add("C", true), "DECAB");
+        assert_eq!(add("C", true), "DECAB");
+        assert_eq!(add("A", false), "DECAB");
     }
 
     #[test]
@@ -357,7 +399,7 @@ mod tests {
         let mut queue = SaleQueue::default();
         queue.set_paused(&settings, true);
         assert!(settings.flag(PAUSED, false));
-        queue.add(&settings, "A1", SaleOptions::default());
+        queue.add(&settings, "A1", SaleOptions::default(), true);
         assert!(!queue.paused);
         assert!(!settings.flag(PAUSED, true));
     }
