@@ -202,6 +202,13 @@ pub struct Car {
     pub distance: Option<f64>,
 }
 
+impl Car {
+    /// Whether it has an ad, even if the player has locked it.
+    pub fn is_for_sale(&self) -> bool {
+        self.lock == Lock::ForSale || self.ad.price > 0.0
+    }
+}
+
 /// The sales ad of a vehicle.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Ad {

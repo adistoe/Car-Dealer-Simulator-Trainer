@@ -603,6 +603,7 @@ fn count_photos(cars: &mut [Car]) {
 /// does not depend on the order before.
 pub fn sort_cars(cars: &mut [Car]) {
     let rank = |car: &Car| match car {
+        car if car.is_for_sale() => 5,
         car if matches!(car.lock, Lock::ByUser | Lock::Hard) => 0,
         car if car.lock != Lock::Free => 4,
         Car { service: true, .. } => 3,
@@ -759,11 +760,28 @@ mod tests {
             car("near", Lock::Free, Some(5.0)),
             car("locked", Lock::ByUser, Some(90.0)),
             car("hard", Lock::Hard, Some(80.0)),
+            car("in use", Lock::InUse, Some(70.0)),
+            Car {
+                ad: Ad {
+                    price: 9000.0,
+                    ..Ad::default()
+                },
+                ..car("locked sale", Lock::ByUser, Some(2.0))
+            },
         ];
         sort_cars(&mut cars);
         assert_eq!(
             cars.map(|car| car.id),
-            ["hard", "locked", "near", "far", "unknown", "sale"]
+            [
+                "hard",
+                "locked",
+                "near",
+                "far",
+                "unknown",
+                "in use",
+                "sale",
+                "locked sale"
+            ]
         );
     }
 

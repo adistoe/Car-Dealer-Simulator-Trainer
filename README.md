@@ -114,7 +114,8 @@ home, and new ones come only during the opening hours. It does not work while yo
 
 - **Sort:** click a column title once for ascending, twice for descending, a third time for the usual
   order (vehicles locked by you, then the nearest ones). With Shift, the next column is added, so that you
-  can sort by type, then by color, and so on; the numbers in the titles show the order.
+  can sort by type, then by color, and so on; the numbers in the titles show the order. Vehicles for sale
+  always stay at the end.
 - **Columns:** right-click a column title to show or hide columns.
 - **Search:** shows only the vehicles that contain all words you type: name, type, color, plates,
   number, year, parts, location or status (`suv red front`). Ctrl+F jumps there, Esc clears it.

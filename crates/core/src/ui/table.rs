@@ -174,7 +174,7 @@ const FILTERS: [(Filter, &str); 9] = [
 
 /// Sorting by a column title: the first click is ascending, the second descending, the third back
 /// to the usual order (free vehicles first, nearest on top). Shift+click adds a column that decides
-/// between rows that are the same so far.
+/// between rows that are the same so far. Vehicles for sale always stay at the end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SortKey {
     column: Column,
@@ -592,7 +592,7 @@ impl Ui {
     }
 
     fn passes(&self, car: &Car, filter: Filter) -> bool {
-        let for_sale = car.lock == Lock::ForSale || car.ad.price > 0.0;
+        let for_sale = car.is_for_sale();
         match filter {
             Filter::All => true,
             Filter::Editable => car.lock == Lock::Free,
@@ -768,6 +768,7 @@ impl Ui {
                 .unwrap_or(Ordering::Equal)
         });
         *cars = keyed.into_iter().map(|(_, car)| car).collect();
+        cars.sort_by_key(Car::is_for_sale);
     }
 
     /// Marks the vehicles that the player has locked and those in the sale queue.
@@ -857,9 +858,10 @@ impl Ui {
                 .zip(0..)
                 .map(|(car, at)| (car.id.as_str(), at))
                 .collect();
-            snapshot
-                .cars
-                .sort_by_key(|car| places.get(car.id.as_str()).copied().unwrap_or(usize::MAX));
+            snapshot.cars.sort_by_key(|car| {
+                let place = places.get(car.id.as_str()).copied();
+                (car.is_for_sale(), place.unwrap_or(usize::MAX))
+            });
         } else {
             self.sort(&mut snapshot.cars);
         }
