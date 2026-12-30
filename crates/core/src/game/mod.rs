@@ -2,6 +2,7 @@
 
 pub mod area_loading;
 pub mod auto_sell;
+pub mod car_offers;
 pub mod contracts;
 pub mod deliveries;
 pub mod device_apps;

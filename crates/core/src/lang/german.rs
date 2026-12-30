@@ -285,6 +285,66 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Sell to online customers automatically",
         "Online automatisch verkaufen",
     ),
+    (
+        "Buy from customers automatically",
+        "Von Kunden automatisch kaufen",
+    ),
+    (
+        "Exchange with customers automatically",
+        "Mit Kunden automatisch tauschen",
+    ),
+    ("Accepted: {0} of {1}", "Angenommen: {0} von {1}"),
+    (
+        "Ticked: accepted automatically. Not ticked: rejected automatically.",
+        "Markiert: wird automatisch angenommen. Nicht markiert: wird automatisch abgelehnt.",
+    ),
+    ("Mark all", "Alle markieren"),
+    ("Unmark all", "Alle Markierungen aufheben"),
+    (
+        "While switched on, vehicles that are not ticked in the list are rejected automatically. If money or space is missing, the customer is left to you.",
+        "Ist der Schalter an, werden nicht markierte Fahrzeuge automatisch abgelehnt. Fehlt Geld oder Platz, bleibt der Kunde bei dir.",
+    ),
+    (
+        "Bought from a customer: {0} for {1} $.",
+        "Von einem Kunden gekauft: {0} für {1} $.",
+    ),
+    (
+        "Customer turned down: wanted to sell {0} for {1} $.",
+        "Kunde abgewiesen: wollte {0} für {1} $ verkaufen.",
+    ),
+    (
+        "Exchanged with a customer: {0} for {1} and {2} $.",
+        "Mit einem Kunden getauscht: {0} gegen {1} und {2} $.",
+    ),
+    (
+        "Customer turned down: wanted to exchange {0}.",
+        "Kunde abgewiesen: wollte {0} tauschen.",
+    ),
+    (
+        "A customer with {0} is left to you: {1}.",
+        "Ein Kunde mit {0} bleibt bei dir: {1}.",
+    ),
+    ("the model is unknown", "das Modell ist unbekannt"),
+    ("the price is not readable", "der Preis ist nicht lesbar"),
+    ("not enough money", "nicht genug Geld"),
+    (
+        "the vehicle limit is reached",
+        "das Fahrzeuglimit ist erreicht",
+    ),
+    (
+        "your vehicle is not readable",
+        "dein Fahrzeug ist nicht lesbar",
+    ),
+    (
+        "you are sitting in your vehicle",
+        "du sitzt in deinem Fahrzeug",
+    ),
+    (
+        "your vehicle is locked or in use",
+        "dein Fahrzeug ist gesperrt oder in Gebrauch",
+    ),
+    ("automatic purchase", "automatischer Ankauf"),
+    ("automatic exchange", "automatischer Tausch"),
     ("Haggling:", "Feilschen:"),
     ("Get the best price", "Besten Preis aushandeln"),
     ("Accept the first offer", "Erstes Angebot annehmen"),

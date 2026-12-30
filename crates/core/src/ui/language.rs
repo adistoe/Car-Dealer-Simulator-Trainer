@@ -135,6 +135,7 @@ impl Ui {
         let names = LANGUAGES.iter().map(|language| language.name);
         language.fill(std::iter::once(t("As in game")).chain(names), selected);
         self.show_sell_hint();
+        self.show_model_counts();
         self.show_balance();
         self.show_shop();
         self.show_reload(self.reload_after.get());

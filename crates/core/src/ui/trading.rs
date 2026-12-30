@@ -5,9 +5,12 @@ use std::collections::BTreeSet;
 
 use super::dialog::Suggested;
 use super::format::number;
+use super::model_menu::MODEL_KEYS;
+use super::state::State;
 use super::{NOT_RESPONDING, TITLE, Ui};
 use crate::app::run_on_main;
 use crate::game::auto_sell::Sale;
+use crate::game::car_offers::{Answer, CarOffer, OfferKind, models_from};
 use crate::game::contracts::{
     Deal, DealChange, MINUTE, Offers, TimedOffer, change_deal, deal_tick,
 };
@@ -51,6 +54,8 @@ pub struct Trading {
     pub offers: Cell<Offers>,
     /// The lowest price in percent of the vehicle value
     pub minimum: Cell<i32>,
+    /// The models to accept from customers, in the order of `OfferKind::ALL`
+    pub models: [State<BTreeSet<u8>>; OfferKind::ALL.len()],
     /// The player knows that there is no space for safes
     told_full: Cell<bool>,
 }
@@ -62,6 +67,7 @@ impl Trading {
             balance: Cell::new(None),
             offers: Cell::default(),
             minimum: Cell::new(settings.int("SellMinimum", 90).clamp(1, 300)),
+            models: MODEL_KEYS.map(|key| State::new(models_from(&settings.text(key)))),
             told_full: Cell::new(false),
         }
     }
@@ -371,6 +377,31 @@ impl Ui {
             (false, _) => "Customer turned down: {1} $ for {0} ({2} % of the value).",
         };
         self.report(&tf(text, &[&sale.name, &number(sale.price), &percent]));
+    }
+
+    pub fn show_car_offer(&self, offer: &CarOffer) {
+        let CarOffer { name, own, .. } = offer;
+        let price = number(offer.price);
+        self.report(&match (offer.kind, offer.answer) {
+            (OfferKind::Sale, Answer::Accepted) => {
+                tf("Bought from a customer: {0} for {1} $.", &[name, &price])
+            }
+            (OfferKind::Sale, Answer::TurnedDown) => tf(
+                "Customer turned down: wanted to sell {0} for {1} $.",
+                &[name, &price],
+            ),
+            (OfferKind::Exchange, Answer::Accepted) => tf(
+                "Exchanged with a customer: {0} for {1} and {2} $.",
+                &[own, name, &price],
+            ),
+            (OfferKind::Exchange, Answer::TurnedDown) => {
+                tf("Customer turned down: wanted to exchange {0}.", &[name])
+            }
+            (_, Answer::Left(reason)) => tf(
+                "A customer with {0} is left to you: {1}.",
+                &[name, &t(reason)],
+            ),
+        });
     }
 
     pub fn show_trucks(&self, trucks: &TruckReport) {

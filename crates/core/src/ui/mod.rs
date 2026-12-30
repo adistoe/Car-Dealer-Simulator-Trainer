@@ -12,6 +12,7 @@ pub(crate) mod format;
 mod items;
 mod language;
 pub(crate) mod layout;
+mod model_menu;
 mod notifications;
 mod panel;
 mod places;
@@ -52,6 +53,7 @@ use controls::Controls;
 use dialog::Dialog;
 use items::ItemTable;
 use layout::Layout;
+use model_menu::ModelMenu;
 use places::PlaceLists;
 use polling::PollState;
 use state::State;
@@ -123,6 +125,7 @@ pub struct Ui {
     /// The title of a table under the mouse: the header and the column
     pub hot_title: Cell<Option<(Window, usize)>>,
     pub column_menu: ColumnMenu,
+    pub model_menu: ModelMenu,
     pub dialog: Dialog,
     pub layout: Layout,
     /// The vehicles were not read yet

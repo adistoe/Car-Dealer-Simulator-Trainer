@@ -14,6 +14,7 @@ use super::trading::{FACTORS, TIMES, times};
 use super::{Ui, timer};
 use crate::app::{run_on_main, run_on_main_within};
 use crate::game::auto_sell::SellRules;
+use crate::game::car_offers::OfferRules;
 use crate::game::extras::Extras;
 use crate::game::negotiation::TalkRules;
 use crate::game::poll::{PollReport, PollRequest, poll};
@@ -141,6 +142,16 @@ impl Ui {
                 minimum: self.trading.minimum.get(),
                 locked: taken.clone(),
             },
+            car_offers: OfferRules {
+                accepted: [
+                    (trade.buy_cars, &self.trading.models[0]),
+                    (trade.exchange_cars, &self.trading.models[1]),
+                ]
+                .map(|(check, models)| {
+                    (is_active && check.is_checked()).then(|| models.with(BTreeSet::clone))
+                }),
+                locked: taken.clone(),
+            },
             safes: SafeRules {
                 take: is_active && extras.safes.is_checked(),
                 keep: extras.lockpicks.is_checked(),
@@ -218,6 +229,10 @@ impl Ui {
         if let Some(sale) = &report.sale {
             self.refresh(true);
             self.show_sale(sale);
+        }
+        if let Some(offer) = &report.car_offer {
+            self.refresh(true);
+            self.show_car_offer(offer);
         }
         self.show_trucks(&report.trucks);
         self.show_safes(&report.safes);

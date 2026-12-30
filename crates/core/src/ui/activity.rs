@@ -247,6 +247,16 @@ impl Ui {
                 menu.unwrap_or("waiting for customers"),
             ),
             (
+                trade.buy_cars,
+                "Buy from customers automatically",
+                menu.unwrap_or("waiting for customers"),
+            ),
+            (
+                trade.exchange_cars,
+                "Exchange with customers automatically",
+                menu.unwrap_or("waiting for customers"),
+            ),
+            (
                 self.controls.show.keep_full,
                 "Keep the showroom full",
                 "waiting for a free space",

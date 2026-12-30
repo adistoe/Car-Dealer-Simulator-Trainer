@@ -104,6 +104,8 @@ pub mod id {
     pub const SCOPE: u16 = 240;
     pub const SECTION: u16 = 250;
     pub const STORE: u16 = 260;
+    /// The lists of the models to accept from customers
+    pub const MODELS: u16 = 270;
 }
 
 /// Controls that are treated alike.
@@ -200,6 +202,11 @@ pub struct TradeControls {
     pub minimum_unit: Window,
     pub minimum: Window,
     pub sell_hint: Window,
+    pub buy_cars: Window,
+    pub exchange_cars: Window,
+    /// Open the lists of the models to accept, in the order of `OfferKind::ALL`
+    pub models: [Window; 2],
+    pub offer_hint: Window,
     pub balance: Window,
     /// The new balance
     pub money: Window,
@@ -683,6 +690,13 @@ impl Builder<'_> {
                 let hint = self.text("", SS_ENDELLIPSIS);
                 self.muted(hint)
             },
+            buy_cars: self.check("Buy from customers automatically"),
+            exchange_cars: self.check("Exchange with customers automatically"),
+            models: [0, 1].map(|index| self.plain_button("", id::MODELS + index)),
+            offer_hint: self.hint(
+                "While switched on, vehicles that are not ticked in the list are rejected automatically. If money or space is missing, the customer is left to you.",
+                SS_ENDELLIPSIS,
+            ),
             balance: self.text("", SS_LEFT),
             money: self.edit(&amount, ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL, id::MONEY, 9),
             set_money: self.button("Set balance", id::SET_MONEY),
@@ -962,7 +976,7 @@ impl Controls {
     }
 
     /// The check boxes with their keys in the settings and their first state.
-    pub fn stored_checks(&self) -> [(Window, &'static str, bool); 30] {
+    pub fn stored_checks(&self) -> [(Window, &'static str, bool); 32] {
         let Self {
             edit,
             trade,
@@ -993,6 +1007,8 @@ impl Controls {
             (self.show.keep_full, "KeepShowroomFull", false),
             (trade.sell_on_site, "SellOnSite", false),
             (trade.sell_online, "SellOnline", false),
+            (trade.buy_cars, "BuyFromCustomers", false),
+            (trade.exchange_cars, "ExchangeWithCustomers", false),
             (trade.buying, "NegotiateBuying", true),
             (trade.selling, "NegotiateSelling", true),
             (ads.fixed, "SaleFixed", false),

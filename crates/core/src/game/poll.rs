@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use super::area_loading::{release_area_tick, release_tick};
 use super::auto_sell::{Sale, SellRules, sell_tick};
+use super::car_offers::{CarOffer, OfferRules, offer_tick};
 use super::contracts::{Offers, deal_tick};
 use super::extras::{Extras, extras_tick};
 use super::items::{CatalogItem, ItemList, Store, read_catalog, read_items};
@@ -43,6 +44,8 @@ pub struct PollRequest {
     pub transport: f64,
     pub extras: Extras,
     pub sell: SellRules,
+    /// Customers who sell or exchange their vehicle
+    pub car_offers: OfferRules,
     pub safes: SafeRules,
     pub show: Option<ShowRules>,
     /// Vehicles waiting to be put up for sale
@@ -76,6 +79,7 @@ pub struct PollReport {
     pub menu: Option<OpenMenu>,
     pub offers: Offers,
     pub sale: Option<Sale>,
+    pub car_offer: Option<CarOffer>,
     pub trucks: TruckReport,
     pub safes: SafeReport,
     /// The vehicle that was put into the showroom
@@ -115,6 +119,9 @@ pub fn poll(request: &PollRequest) -> Option<PollReport> {
     if is_quiet {
         if request.sell.on_site || request.sell.online {
             report.sale = sell_tick(&world, &request.sell);
+        }
+        if request.car_offers.is_active() && report.sale.is_none() {
+            report.car_offer = offer_tick(&world, &request.car_offers);
         }
         report.shown = request
             .show

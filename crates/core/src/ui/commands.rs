@@ -77,6 +77,8 @@ impl Ui {
             self.on_times_typed(index, event);
         } else if let Some(index) = index_in(id, id::TIMES_STEP, 2 * TIMES.len()) {
             self.step_times(index / 2, if index % 2 == 1 { 1 } else { -1 });
+        } else if let Some(index) = index_in(id, id::MODELS, self.trading.models.len()) {
+            self.open_model_menu(index);
         } else if let Some(index) = index_in(id, id::STORE, 2) {
             self.choose_store([Store::Inventory, Store::Storage][index]);
         } else {
@@ -236,6 +238,8 @@ impl Ui {
             extras.unlock,
             trade.sell_on_site,
             trade.sell_online,
+            trade.buy_cars,
+            trade.exchange_cars,
             controls.show.keep_full,
             edit.photos,
             edit.mileage,

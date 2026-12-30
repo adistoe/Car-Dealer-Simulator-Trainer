@@ -127,6 +127,12 @@ impl Ui {
         if trade.sell_on_site.is_checked() || trade.sell_online.is_checked() {
             parts.push(t("automatic sale").to_owned());
         }
+        if trade.buy_cars.is_checked() {
+            parts.push(t("automatic purchase").to_owned());
+        }
+        if trade.exchange_cars.is_checked() {
+            parts.push(t("automatic exchange").to_owned());
+        }
         parts.join(" · ")
     }
 

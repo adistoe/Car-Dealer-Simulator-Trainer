@@ -696,6 +696,28 @@ impl<'a> Arrangement<'a> {
         line + self.s(LINE)
     }
 
+    /// Customers who sell or exchange their vehicle, in one line or two. Returns the bottom.
+    fn car_offers(&self, y: i32) -> i32 {
+        let trade = &self.ui.controls.trade;
+        let is_wide = self.width >= self.s(1000);
+        let mut line = y;
+        for ((check, button), index) in [trade.buy_cars, trade.exchange_cars]
+            .into_iter()
+            .zip(trade.models)
+            .zip(0..)
+        {
+            let mut x = self.left;
+            if is_wide {
+                x += index * self.width / 2;
+            } else {
+                line = y + index * self.s(LINE);
+            }
+            self.check(check, x, line, self.s(280));
+            self.button(button, x + self.s(290), line, self.s(180));
+        }
+        line + self.s(LINE)
+    }
+
     fn trade(&self, mut y: i32) -> i32 {
         let trade = &self.ui.controls.trade;
         let left = self.left;
@@ -711,6 +733,8 @@ impl<'a> Arrangement<'a> {
         }
         y = self.auto_sell(y + self.s(LINE));
         y = self.hint(trade.sell_hint, y);
+        y = self.car_offers(y);
+        y = self.hint(trade.offer_hint, y);
         self.text(trade.balance, left, y, self.s(250));
         self.field(trade.money, left + self.s(254), y, self.s(140));
         self.button(trade.set_money, left + self.s(402), y, self.s(170));

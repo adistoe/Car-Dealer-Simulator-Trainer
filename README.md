@@ -39,6 +39,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Shop sign | Shows at the top whether your shop is open and opens or closes it with a click |
 | Contracts and offers | Shows and changes the time left, fetches the next one right away, or hands over the vehicles for a contract with a click |
 | Automatic sale | Sells to customers on site or online on its own, at the best price they accept or above your limit |
+| Automatic purchase and exchange | Accepts or turns down customers who want to sell or exchange their vehicle, by your list of vehicles |
 | Balance | Sets your money to any amount |
 
 | Player and extras | |
@@ -180,7 +181,7 @@ The list on the left shows the running job, the vehicles that come next, the sal
 functions that are waiting for something. The list on the right shows the latest results; right-click it to
 clear it.
 
-Selling to customers and taking safes wait while the tablet, the PC or another menu of the game is open. The
+Serving customers and taking safes wait while the tablet, the PC or another menu of the game is open. The
 list then shows what they wait for, for example "paused by the tablet".
 
 **Jobs line up:** if you start a job while another one is running, it runs afterwards, with the options
@@ -332,8 +333,8 @@ vehicles cannot be spawned.
   changes nothing, "Range × 2" doubles the usual range, "Every price is accepted" has no limit. Enter
   your price and make the offer as usual; the customer then agrees to exactly that price.
 - **Sell automatically:** serves customers who want to buy, separately for those waiting on site and for
-  online offers. It waits while a menu, the tablet or the computer is open. Leasing requests and trades
-  are left to you, and vehicles you have locked are never sold.
+  online offers. It waits while a menu, the tablet or the computer is open. Leasing requests are left to
+  you, and vehicles you have locked are never sold.
 - **Haggling:** what happens when a customer wants to negotiate.
   - **Get the best price** makes the usual number of offers, each just below the customer's hidden limit.
     This follows the rules of the game and does not use the setting under **Negotiations**. Customers
@@ -346,6 +347,15 @@ vehicles cannot be spawned.
     offer before the talk has started.
 - **Sell from … % of the market value:** customers who pay less are turned down; the vehicle stays for sale. The
   value is the one in the vehicle table. For online offers, the fee of the website is deducted first.
+- **Buy from customers automatically** and **Exchange with customers automatically:** answer customers who
+  come in to sell or exchange their vehicle. The button next to each option opens its own list of vehicles:
+  while the option is on, ticked ones are accepted and **all others are rejected automatically**, so the
+  customer leaves. **Mark all** and **Unmark all** change the whole
+  list; at first, everything is ticked.
+  - Vehicles are bought at the price the customer asks for, and exchanged for the amount the customer
+    offers on top, without haggling.
+  - The customer is left to you if you do not have enough money, the vehicle limit is reached, or the vehicle
+    they want in exchange is locked, in use or the one you are sitting in.
 - **Set balance:** sets your money to the amount you enter, after a confirmation.
 
 ### Contracts and offers

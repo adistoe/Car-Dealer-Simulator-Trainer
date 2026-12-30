@@ -50,7 +50,7 @@ use super::state::State;
 use super::table::VehicleTable;
 use super::theme::Theme;
 use super::trading::Trading;
-use super::{CurrentVehicle, Setup, TITLE, UI, Ui, dialog, panel, timer, with_ui};
+use super::{CurrentVehicle, Setup, TITLE, UI, Ui, dialog, model_menu, panel, timer, with_ui};
 use crate::app::{
     game_window, is_in_game, run_on_main_within, set_window_position, window_position,
 };
@@ -77,6 +77,7 @@ pub const WM_SHAPE_MENUS: u32 = WM_APP + 0x3B1;
 const MAIN_CLASS: PCWSTR = w!("CDSTrainerWnd");
 const PANEL_CLASS: PCWSTR = w!("CDSTrainerPanel");
 pub const MENU_CLASS: PCWSTR = w!("CDSTrainerMenu");
+pub const MODELS_CLASS: PCWSTR = w!("CDSTrainerModels");
 pub const DIALOG_CLASS: PCWSTR = w!("CDSTrainerDialog");
 
 /// The main window, for other threads
@@ -167,12 +168,19 @@ impl Classes {
         class(MAIN_CLASS, Some(main_proc));
         class(PANEL_CLASS, Some(panel::panel_proc));
         class(MENU_CLASS, Some(column_menu::menu_proc));
+        class(MODELS_CLASS, Some(model_menu::models_proc));
         class(DIALOG_CLASS, Some(dialog::dialog_proc));
         Self(instance)
     }
 
     fn unregister(instance: HINSTANCE) {
-        for name in [MAIN_CLASS, PANEL_CLASS, MENU_CLASS, DIALOG_CLASS] {
+        for name in [
+            MAIN_CLASS,
+            PANEL_CLASS,
+            MENU_CLASS,
+            MODELS_CLASS,
+            DIALOG_CLASS,
+        ] {
             // SAFETY: The name is zero-terminated. Windows keeps classes that still have windows.
             unsafe { UnregisterClassW(name, instance) };
         }
@@ -349,6 +357,7 @@ impl Ui {
             hot: Cell::new(None),
             hot_title: Cell::new(None),
             column_menu: Default::default(),
+            model_menu: Default::default(),
             dialog: Default::default(),
             layout: Layout::load(&settings),
             is_new: Cell::new(true),
