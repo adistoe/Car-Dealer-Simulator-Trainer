@@ -512,6 +512,8 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Das Spiel hat das Inserat nicht entfernt",
     ),
     ("Tick unrepaired", "Unreparierte markieren"),
+    ("Tick current/last", "Aktuelles/letztes mark."),
+    ("{0} ticked.", "{0} markiert."),
     ("below", "unter"),
     (
         "{0} vehicles with a condition below {1} % ticked.",

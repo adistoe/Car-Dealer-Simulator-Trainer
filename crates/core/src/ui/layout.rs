@@ -313,7 +313,7 @@ impl<'a> Arrangement<'a> {
         y + self.s(ROW + 6)
     }
 
-    /// The search, the filter and the button for unrepaired vehicles. They get a line of their own
+    /// The search, the filter and the buttons that tick vehicles. They get a line of their own
     /// in a narrow window.
     fn table_filter(&self, y: i32, is_wide: bool) {
         let list = &self.ui.controls.list;
@@ -327,7 +327,7 @@ impl<'a> Arrangement<'a> {
         let filter_width = self.s(180);
         let (x, line, filter) = if is_wide {
             let filter = search - self.s(8) - filter_width;
-            (filter - self.s(284), y, filter)
+            (filter - self.s(452), y, filter)
         } else {
             let line = y + self.s(LINE);
             (self.left, line, self.right() - filter_width)
@@ -337,6 +337,7 @@ impl<'a> Arrangement<'a> {
         self.text(list.limit_label, x + self.s(168), line, self.s(42));
         self.field(list.limit, x + self.s(212), line, self.s(40));
         self.text(list.limit_unit, x + self.s(256), line, self.s(16));
+        self.button(list.tick_current, x + self.s(284), line, self.s(160));
 
         let end = if is_wide { x } else { search };
         let count = end - self.s(8) - self.left - title;
@@ -346,7 +347,7 @@ impl<'a> Arrangement<'a> {
     fn vehicle_table(&self, y: i32, table_height: i32, cards: &mut Vec<Card>) -> i32 {
         let list = &self.ui.controls.list;
         let margin = self.s(MARGIN);
-        let is_wide = self.width >= self.s(1180);
+        let is_wide = self.width >= self.s(1350);
         let head = self.s(if is_wide { 36 } else { 36 + LINE });
         let screen = WindowCanvas::new(self.ui.content);
         let legend = self.ui.legend(screen.canvas, self.width, false);

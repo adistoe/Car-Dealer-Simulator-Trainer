@@ -133,6 +133,8 @@ home, and new ones come only during the opening hours. It does not work while yo
   install parts, one of the repairs or its [opposite](#undo-care-and-repair), set the mileage, take photos, or put them up for sale with the price and options from
   the window. Vehicles that cannot be edited are left out. Ticks and highlights stay, so you can choose
   the next action right away.
+- **Tick current/last:** ticks and highlights the vehicle you are sitting in or sat in last and scrolls to
+  it. Other ticks stay. If the search or the filter hides it, they are cleared.
 - **Tick unrepaired:** ticks all vehicles in the list whose condition is below the percentage next to
   it; 100 means everything that is not perfect.
 - **While a job is running** everything stays usable, see [Activity and sale queue](#activity-and-sale-queue).

@@ -984,6 +984,50 @@ impl Ui {
         }
     }
 
+    /// Shows all vehicles again, without the search and the filter.
+    pub fn show_all_rows(&self) {
+        self.controls.list.filter.select(0);
+        self.controls.list.search.set_text("");
+        self.fill(&self.ticked());
+    }
+
+    /// Ticks and highlights the vehicle that the player sits in or sat in last. Other ticks stay.
+    pub fn tick_current(&self) {
+        let Some(id) = self.current_id() else {
+            self.status(t(
+                "No vehicle known yet. Get into the vehicle once while the trainer is running.",
+            ));
+            return;
+        };
+        if !self.refresh(true) {
+            return;
+        }
+        let find = || {
+            let rows = self.table.rows.with(Vec::len);
+            (0..rows).find_map(|row| Some((row, self.table.car(row).filter(|car| car.id == id)?)))
+        };
+        let found = find().or_else(|| {
+            self.show_all_rows();
+            find()
+        });
+        let Some((row, car)) = found else {
+            self.status(t("The last vehicle no longer exists in this save."));
+            return;
+        };
+        let table = self.controls.list.table;
+        table.select_none();
+        table.focus_row(row);
+        table.show_row(row);
+        table.focus();
+        if !self.is_tickable(&car) {
+            self.refuse_tick(&car);
+            return;
+        }
+        table.tick(row, true);
+        self.set_scope(Scope::Ticked);
+        self.status(&tf("{0} ticked.", &[&car.name]));
+    }
+
     /// Remembers which vehicles are highlighted.
     pub fn keep_highlights(&self) {
         let rows = self.controls.list.table.selected_rows();

@@ -112,12 +112,11 @@ impl Ui {
         let is_selected = event == CBN_SELCHANGE;
         match id {
             id::WORN => self.tick_worn(),
+            id::TICK_CURRENT => self.tick_current(),
             id::FILTER if is_selected => self.fill(&self.ticked()),
             id::SEARCH if event == EN_CHANGE => self.fill(&self.ticked()),
             id::CLEAR => {
-                controls.list.filter.select(0);
-                controls.list.search.set_text("");
-                self.fill(&self.ticked());
+                self.show_all_rows();
                 controls.list.search.focus();
             }
             id::TICK_ALL => {

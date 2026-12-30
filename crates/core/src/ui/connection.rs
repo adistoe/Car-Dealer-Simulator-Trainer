@@ -88,6 +88,7 @@ impl Ui {
             controls.trade.set_money,
             controls.items.add,
             controls.list.worn,
+            controls.list.tick_current,
             controls.list.tick_all,
         ];
         let deals = controls

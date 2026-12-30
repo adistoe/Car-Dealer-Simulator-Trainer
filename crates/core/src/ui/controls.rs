@@ -91,6 +91,7 @@ pub mod id {
     pub const QUEUE_PAUSE: u16 = 142;
     pub const SHOP: u16 = 143;
     pub const PAUSE_ALL: u16 = 144;
+    pub const TICK_CURRENT: u16 = 145;
 
     // The first of several controls of the same kind
     pub const TIMES: u16 = 200;
@@ -143,6 +144,7 @@ pub struct ListControls {
     pub clear: Window,
     pub filter: Combo,
     pub worn: Window,
+    pub tick_current: Window,
     pub limit_label: Window,
     pub limit_unit: Window,
     /// The condition for "Tick unrepaired"
@@ -552,6 +554,7 @@ impl Builder<'_> {
         let clear = self.plain_button("×", id::CLEAR);
         let filter = self.combo(id::FILTER);
         let worn = self.button("Tick unrepaired", id::WORN);
+        let tick_current = self.button("Tick current/last", id::TICK_CURRENT);
         let limit_label = self.styled_label("below", SS_RIGHT);
         let limit_unit = self.text("%", SS_LEFT);
         let limit = self
@@ -585,6 +588,7 @@ impl Builder<'_> {
             clear,
             filter,
             worn,
+            tick_current,
             limit_label,
             limit_unit,
             limit,
