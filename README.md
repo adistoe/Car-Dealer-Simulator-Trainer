@@ -153,8 +153,9 @@ home, and new ones come only during the opening hours. It does not work while yo
   line up the next job for the same vehicles or tick others meanwhile. Only vehicles that you put up
   for sale lose their ticks.
 - **Free spaces:** the line above the table shows the free and the total number of spaces of every parking
-  area, the showroom, the underground garage and the Tow Transporter; a red 0 means it is full. An area that
-  is too far away to be loaded keeps the last known numbers in gray.
+  area, the showroom, the underground garage and the Tow Transporter, with the DLC also of the hand-back
+  parking; a red 0 means it is full. An area that is too far away to be loaded keeps the last known numbers in
+  gray.
 - **Colors:** each row has the color of its status, which stands in the last column. Point at a shortened
   status to read all of it.
 - **Lock:** right-click a vehicle and choose **Lock**, for example for your own car or the one you use with

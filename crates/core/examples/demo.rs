@@ -125,21 +125,23 @@ fn vehicles() -> Vec<Car> {
 }
 
 fn take_snapshot() -> Snapshot {
+    let dlc = env::var_os("NO_DLC").is_none();
+    let hand_back = dlc.then(|| Area::new(Place::HAND_BACK, 4, 4));
+    let areas = [
+        Area::new(Place::FRONT, 14, 5),
+        Area::new(Place::SIDE, 8, 6),
+        Area::new(Place::TUNING_AREA, 6, 0),
+        Area::new(Place::WAREHOUSE, 10, 7),
+        Area::new(Place::SHOWROOM, 5, 4),
+        Area::new(Place::OFFICE, 1, 1),
+        Area::new(Place::WHOLESALER, 1, 0),
+        Area::new(Place::GARAGE, 50, 49),
+        Area::new(Place::TRANSPORTER, 7, 7),
+    ];
     Snapshot {
-        dlc: env::var_os("NO_DLC").is_none(),
+        dlc,
         cars: vehicles(),
-        areas: vec![
-            Area::new(Place::FRONT, 14, 5),
-            Area::new(Place::SIDE, 8, 6),
-            Area::new(Place::TUNING_AREA, 6, 0),
-            Area::new(Place::WAREHOUSE, 10, 7),
-            Area::new(Place::SHOWROOM, 5, 4),
-            Area::new(Place::OFFICE, 1, 1),
-            Area::new(Place::WHOLESALER, 1, 0),
-            Area::new(Place::GARAGE, 50, 49),
-            Area::new(Place::TRANSPORTER, 7, 7),
-            Area::new(Place::HAND_BACK, 4, 4),
-        ],
+        areas: areas.into_iter().chain(hand_back).collect(),
         ..Snapshot::default()
     }
 }

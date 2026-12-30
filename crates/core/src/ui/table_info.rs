@@ -27,6 +27,7 @@ fn space_name(place: Place) -> String {
     let name = match place {
         Place::GARAGE => t("underground garage"),
         Place::SHOWROOM => t("showroom"),
+        Place::HAND_BACK => t("hand-back parking"),
         _ => place_name(place),
     };
     let mut letters = name.chars();
@@ -132,9 +133,9 @@ impl Ui {
         } else {
             &snapshot.areas[..]
         };
-        let spaces: Vec<Space> = areas
+        let mut spaces: Vec<Space> = areas
             .iter()
-            .filter(|area| !area.place.is_truck_zone() && area.place != Place::HAND_BACK)
+            .filter(|area| !area.place.is_truck_zone())
             .map(|area| {
                 let is_known = area.total > 0 || area.place == Place::TRANSPORTER;
                 let last = old.iter().find(|space| space.area.place == area.place);
@@ -142,6 +143,7 @@ impl Ui {
                 Space { area, is_known }
             })
             .collect();
+        spaces.sort_by_key(|space| space.area.place == Place::HAND_BACK);
         if spaces == *old {
             return;
         }
