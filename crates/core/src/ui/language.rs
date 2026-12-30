@@ -9,6 +9,7 @@ use super::items::KIND_NAMES;
 use super::{TITLE, Ui};
 use crate::app::{VERSION, run_on_main_within};
 use crate::game::tuning::PartKind;
+use crate::game::tuning_orders::OrderMode;
 use crate::game::vehicles::{COLOR_CHOICES, COLORS};
 use crate::game::world::game_language;
 use crate::lang::{self, LANGUAGES, t, tf};
@@ -41,6 +42,14 @@ const HAGGLING: [&str; 4] = [
     "Accept the first offer",
     "I negotiate myself",
     "Enforce the ad price",
+];
+
+/// In the order of `OrderMode::ALL`
+const TUNING_ORDERS: [&str; OrderMode::ALL.len()] = [
+    "Leave them to me",
+    "Turn all down",
+    "Accept all",
+    "Accept, tune and hand back",
 ];
 
 impl Ui {
@@ -107,6 +116,7 @@ impl Ui {
             .collect();
         self.translate_list(controls.tuning.kind, &kinds, "TuningKind", 0);
         self.fill_tuning_parts();
+        self.translate_list(controls.tuning.orders, &TUNING_ORDERS, "TuningOrders", 0);
         let ranges = ["1.5", "2", "3", "5", "10"].map(|range| tf("Range × {0}", &[&range]));
         let mut talk = vec![t("As in game").to_owned()];
         talk.extend(ranges);

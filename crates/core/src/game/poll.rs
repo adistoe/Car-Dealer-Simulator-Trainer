@@ -20,6 +20,7 @@ use super::showroom::{ShowRules, showroom_tick};
 use super::tow_transporter::transport_tick;
 use super::tracker;
 use super::trucks::{TruckReport, truck_tick};
+use super::tuning_orders::{OrderReport, OrderRules, order_tick};
 use super::types::{Lock, OpenMenu, Snapshot, World};
 use super::vehicles::{Reader, car_id, find_infos};
 use crate::sync::Shared;
@@ -46,6 +47,8 @@ pub struct PollRequest {
     pub sell: SellRules,
     /// Customers who sell or exchange their vehicle
     pub car_offers: OfferRules,
+    /// Customers who want their vehicle tuned
+    pub orders: OrderRules,
     pub safes: SafeRules,
     pub show: Option<ShowRules>,
     /// Vehicles waiting to be put up for sale
@@ -80,6 +83,7 @@ pub struct PollReport {
     pub offers: Offers,
     pub sale: Option<Sale>,
     pub car_offer: Option<CarOffer>,
+    pub order: Option<OrderReport>,
     pub trucks: TruckReport,
     pub safes: SafeReport,
     /// The vehicle that was put into the showroom
@@ -122,6 +126,9 @@ pub fn poll(request: &PollRequest) -> Option<PollReport> {
         }
         if request.car_offers.is_active() && report.sale.is_none() {
             report.car_offer = offer_tick(&world, &request.car_offers);
+        }
+        if report.sale.is_none() && report.car_offer.is_none() {
+            report.order = order_tick(&world, &request.orders);
         }
         report.shown = request
             .show

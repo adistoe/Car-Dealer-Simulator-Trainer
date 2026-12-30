@@ -96,6 +96,7 @@ pub mod id {
     pub const TUNING_PART: u16 = 147;
     pub const TUNE: u16 = 148;
     pub const RESET_TUNING: u16 = 149;
+    pub const TUNING_ORDERS: u16 = 150;
 
     // The first of several controls of the same kind
     pub const TIMES: u16 = 200;
@@ -278,6 +279,10 @@ pub struct TuningControls {
     pub part: Combo,
     pub tune_now: Window,
     pub reset: Window,
+    pub orders_title: Window,
+    /// What to do with customers, in the order of `OrderMode::ALL`
+    pub orders: Combo,
+    pub orders_hint: Window,
 }
 
 /// A number field with minus and plus.
@@ -807,6 +812,12 @@ impl Builder<'_> {
             part: self.combo(id::TUNING_PART),
             tune_now: self.button("Tune now", id::TUNE),
             reset: self.button("Remove all tuning", id::RESET_TUNING),
+            orders_title: self.heading("Tuning customers"),
+            orders: self.combo(id::TUNING_ORDERS),
+            orders_hint: self.hint(
+                "The automatic service also finishes orders you accepted yourself.",
+                SS_ENDELLIPSIS,
+            ),
         }
     }
 

@@ -1,8 +1,10 @@
 //! The section for the "UP 2 YOU" DLC.
 
 use super::Ui;
+use super::format::number;
 use super::sections::Section;
 use crate::game::tuning::{PartKind, Tuning};
+use crate::game::tuning_orders::{OrderEvent, OrderMode, OrderReport};
 use crate::lang::{t, tf};
 
 /// The name of a part, which is a number or a color in the game.
@@ -59,7 +61,16 @@ impl Ui {
             };
             return t(text).to_owned();
         }
-        self.scope_text(self.layout.scope.get())
+        let mut text = self.scope_text(self.layout.scope.get());
+        if self.order_mode() != OrderMode::ByPlayer {
+            let orders = self.controls.tuning.orders.selected_text();
+            text += &format!(
+                " · {} {}",
+                t("Tuning customers:"),
+                orders.unwrap_or_default()
+            );
+        }
+        text
     }
 
     fn chosen_kind(&self) -> Option<PartKind> {
@@ -84,5 +95,31 @@ impl Ui {
             }
             None => Tuning::Everything,
         }
+    }
+
+    /// What to do with customers, nothing without the DLC.
+    pub fn order_mode(&self) -> OrderMode {
+        let selected = self.controls.tuning.orders.selected();
+        selected
+            .filter(|_| self.has_dlc())
+            .and_then(|index| OrderMode::ALL.get(index).copied())
+            .unwrap_or_default()
+    }
+
+    pub fn show_order(&self, order: &OrderReport) {
+        let name = &order.name;
+        self.report(&match &order.event {
+            OrderEvent::Accepted => tf("Tuning order accepted: {0}.", &[name]),
+            OrderEvent::TurnedDown => tf("Tuning customer turned down: {0}.", &[name]),
+            OrderEvent::Tuned => tf("Tuned for a customer: {0}.", &[name]),
+            OrderEvent::HandedBack(price) => tf(
+                "Handed back to the customer: {0} for {1} $.",
+                &[name, &number(*price)],
+            ),
+            OrderEvent::Left(reason) => tf(
+                "The tuning order for {0} is left to you: {1}.",
+                &[name, &t(reason)],
+            ),
+        });
     }
 }

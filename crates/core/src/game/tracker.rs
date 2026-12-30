@@ -40,9 +40,11 @@ pub enum Manager {
     Dealership,
     Warranty,
     Delivery,
+    /// The customers who want their vehicle tuned
+    TuningCustomers,
 }
 
-const CLASSES: [(&str, Kind); 22] = [
+const CLASSES: [(&str, Kind); 23] = [
     ("BP_ParkingSlot_Automation_C", Kind::Slot),
     ("BP_PhotoZone_C", Kind::PhotoZone),
     ("BP_EconomySystem_C", Kind::Manager(Manager::Economy)),
@@ -73,6 +75,10 @@ const CLASSES: [(&str, Kind); 22] = [
     ("BPS_Warranty_Subsystem_C", Kind::Manager(Manager::Warranty)),
     ("BP_OfficeComputer_C", Kind::Computer),
     ("BP_DeliveryManager_C", Kind::Manager(Manager::Delivery)),
+    (
+        "BP_HotDealDrivingClientManager_C",
+        Kind::Manager(Manager::TuningCustomers),
+    ),
     ("BP_ParkingSlot_Base_C", Kind::Place),
     ("BP_InteractableZone_C", Kind::Place),
     ("BP_PaintZone_C", Kind::Place),

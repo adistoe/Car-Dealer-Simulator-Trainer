@@ -21,6 +21,7 @@ const VEHICLE_TYPE: u8 = 4;
 pub const CAB_AHEAD: f64 = 1300.0;
 
 /// A parking space.
+#[derive(Clone)]
 pub struct Slot {
     pub obj: Obj,
     pub place: Place,
@@ -234,6 +235,13 @@ pub fn find_slots(world: &World, ignore: Option<Obj>) -> Vec<Slot> {
         .filter_map(|slot| read_slot(slot, ignore, &cars))
         .collect();
     slots.sort_by(|a, b| (a.place, a.order, &a.id).cmp(&(b.place, b.order, &b.id)));
+    slots
+}
+
+/// The spaces where customers pick up their tuned vehicles.
+pub fn hand_back_slots(world: &World) -> Vec<Slot> {
+    let mut slots = find_slots(world, None);
+    slots.retain(|slot| slot.place == Place::HAND_BACK);
     slots
 }
 

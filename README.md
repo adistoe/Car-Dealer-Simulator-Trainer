@@ -48,6 +48,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 |---|---|
 | Add tuning | Installs one part of your choice or random parts of every kind, free of charge |
 | Remove tuning | Turns a tuned vehicle back into an ordinary one |
+| Tuning customers | Turns them down, accepts them, or does the whole job: accept, tune, park and hand back |
 
 | Player and extras | |
 |---|---|
@@ -65,7 +66,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 
 | Trainer | |
 |---|---|
-| Safe by default | Never touches customer vehicles or vehicles in use, and leaves vehicles for sale alone |
+| Safe by default | Never touches customer vehicles (except for tuning orders, if you want) or vehicles in use, and leaves vehicles for sale alone |
 | Activity | Shows what the trainer is doing, what comes next, what it is waiting for and what happened lately |
 | Live update | Loads a new version while the game is running |
 | Reset all | Switches every option off with one click |
@@ -364,6 +365,18 @@ This section needs the UP 2 YOU DLC and is gray without it.
 - Vehicles in the underground garage have to be driven out first. As in the workshop, vehicles in special colors
   cannot be tuned.
 
+**Tuning customers** are the ones who want their vehicle tuned:
+
+| Choice | What happens |
+|---|---|
+| Leave them to me | Nothing |
+| Turn all down | They are sent away |
+| Accept all | Their orders are accepted, the work is up to you |
+| Accept, tune and hand back | Installs random parts of the kinds the customer wants, parks the vehicle on the hand-back parking and hands it back for the full price once the customer is there |
+
+The last one also finishes orders you accepted yourself. Vehicles you are sitting in are left alone. If the vehicle
+limit is reached, a customer is left to you. Everything waits while a menu of the game is open.
+
 ### Trading and balance
 
 - **Negotiations:** how far the customer goes along with your price, in person or online. **Buying**
@@ -481,7 +494,7 @@ changed in the save (vehicles, balance, contracts) stays.
   sale and the showroom, if you switch them on
 - Vehicles in the sale queue, except for putting them up for sale
 - Vehicles you have hard-locked
-- Vehicles you do not own and customer vehicles
+- Vehicles you do not own and customer vehicles, except for tuning orders if you choose **Accept, tune and hand back**
 - Vehicles on the lift, in workshop zones, used by workers or with an automation job
 
 This is checked again right before every change. If the status cannot be read, the vehicle stays locked.

@@ -22,6 +22,7 @@ use crate::game::repair::{Repair, improve};
 use crate::game::safes::SafeRules;
 use crate::game::sale_ads::{QueueReport, SaleOptions, Waiting};
 use crate::game::showroom::{ShowOrder, ShowRules};
+use crate::game::tuning_orders::{OrderMode, OrderRules};
 use crate::game::types::{Lock, OpenMenu};
 use crate::jobs::finish::repair_text;
 use crate::lang::{t, tf};
@@ -152,6 +153,14 @@ impl Ui {
                 }),
                 locked: taken.clone(),
             },
+            orders: OrderRules {
+                mode: if is_active {
+                    self.order_mode()
+                } else {
+                    OrderMode::ByPlayer
+                },
+                locked: taken.clone(),
+            },
             safes: SafeRules {
                 take: is_active && extras.safes.is_checked(),
                 keep: extras.lockpicks.is_checked(),
@@ -233,6 +242,10 @@ impl Ui {
         if let Some(offer) = &report.car_offer {
             self.refresh(true);
             self.show_car_offer(offer);
+        }
+        if let Some(order) = &report.order {
+            self.refresh(true);
+            self.show_order(order);
         }
         self.show_trucks(&report.trucks);
         self.show_safes(&report.safes);

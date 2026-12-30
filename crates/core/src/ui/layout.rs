@@ -670,12 +670,16 @@ impl<'a> Arrangement<'a> {
         line + self.s(ROW)
     }
 
+    /// Two parts, side by side if there is room.
     fn tuning(&self, y: i32) -> i32 {
         let tuning = &self.ui.controls.tuning;
         let gap = self.s(12);
         let (list, tune, reset) = (self.s(200), self.s(150), self.s(190));
         let one_line = 2 * list + tune + reset + 3 * gap;
-        self.put(tuning.parts_title, self.left, y, self.width, self.s(TEXT));
+        let is_wide = self.width >= self.s(1280);
+        let parts = if is_wide { one_line } else { self.width };
+
+        self.put(tuning.parts_title, self.left, y, parts, self.s(TEXT));
         let line = y + self.s(20);
         self.combo(tuning.kind, self.left, line, list, 480);
         self.combo(tuning.part, self.left + list + gap, line, list, 480);
@@ -687,8 +691,21 @@ impl<'a> Arrangement<'a> {
         self.button(tuning.tune_now, x, line, tune);
         self.button(tuning.reset, x + tune + gap, line, reset);
         let hint = line + self.s(LINE);
-        self.put(tuning.parts_hint, self.left, hint, self.width, self.s(TEXT));
-        hint + self.s(TEXT)
+        self.put(tuning.parts_hint, self.left, hint, parts, self.s(TEXT));
+        let bottom = hint + self.s(TEXT);
+
+        let (x, y) = if is_wide {
+            (self.left + parts + self.s(24), y)
+        } else {
+            (self.left, bottom + self.s(10))
+        };
+        let width = self.right() - x;
+        self.put(tuning.orders_title, x, y, width, self.s(TEXT));
+        let line = y + self.s(20);
+        self.combo(tuning.orders, x, line, width.min(2 * list + gap), 300);
+        let hint = line + self.s(LINE);
+        self.put(tuning.orders_hint, x, hint, width, self.s(TEXT));
+        bottom.max(hint + self.s(TEXT))
     }
 
     /// Automatic selling, in one line or two. Returns the bottom.

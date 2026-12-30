@@ -9,6 +9,7 @@ use super::Ui;
 use super::sections::Section;
 use super::state::State;
 use super::vehicle_menu::Entry;
+use crate::game::tuning_orders::OrderMode;
 use crate::game::types::{Lock, OpenMenu};
 use crate::jobs::{Job, Run, SaleMode, Task};
 use crate::lang::{t, tf};
@@ -279,6 +280,14 @@ impl Ui {
             if check.is_checked() {
                 add(task, String::new(), state);
             }
+        }
+        if self.order_mode() != OrderMode::ByPlayer {
+            let mode = self.controls.tuning.orders.selected_text();
+            add(
+                "Tuning customers",
+                mode.unwrap_or_default(),
+                menu.unwrap_or("waiting for customers"),
+            );
         }
     }
 

@@ -90,6 +90,14 @@ impl PartKind {
         }
     }
 
+    /// The kind of a requirement of the game, such as "TuningDefinition_Hood".
+    pub fn from_type(name: &str) -> Option<Self> {
+        let name = name.strip_prefix("TuningDefinition_")?;
+        Self::ALL
+            .into_iter()
+            .find(|kind| format!("{kind:?}") == name)
+    }
+
     /// What the names of the parts start with.
     fn prefix(self) -> &'static str {
         match self {
@@ -344,6 +352,11 @@ impl Plan {
             }
             Tuning::Part(kind, variant) => Self::with_parts(vec![(kind, variant)], false),
         }
+    }
+
+    /// Random parts of these kinds.
+    pub fn random(kinds: &[PartKind]) -> Self {
+        Self::with_parts(kinds.iter().map(|&kind| (kind, None)).collect(), false)
     }
 
     /// Does the next step. Returns whether the vehicle is done; otherwise call it again a little
@@ -628,6 +641,16 @@ fn rebuild(world: &World, info: Info, id: &str, old: Obj) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kinds_of_requirements() {
+        for kind in PartKind::ALL {
+            let name = format!("TuningDefinition_{kind:?}");
+            assert_eq!(PartKind::from_type(&name), Some(kind));
+        }
+        assert_eq!(PartKind::from_type("TuningDefinition_Body"), None);
+        assert_eq!(PartKind::from_type("Hood"), None);
+    }
 
     #[test]
     fn names_of_parts() {

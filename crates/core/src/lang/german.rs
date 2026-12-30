@@ -1419,6 +1419,19 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Remove all tuning", "Tuning entfernen"),
     ("Remove all tuning …", "Tuning entfernen …"),
     ("Remove tuning", "Tuning entfernen"),
+    ("Tuning customers:", "Tuning-Kunden:"),
+    ("Tuning customers", "Tuning-Kunden"),
+    (
+        "The automatic service also finishes orders you accepted yourself.",
+        "Die Automatik erledigt auch Aufträge, die du selbst angenommen hast.",
+    ),
+    ("Leave them to me", "Mir überlassen"),
+    ("Turn all down", "Alle ablehnen"),
+    ("Accept all", "Alle annehmen"),
+    (
+        "Accept, tune and hand back",
+        "Annehmen, tunen und zurückgeben",
+    ),
     ("Random parts of every kind", "Zufällige Teile jeder Art"),
     ("Paint finish", "Lackart"),
     ("Hood", "Motorhaube"),
@@ -1469,6 +1482,26 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("being tuned", "wird getunt"),
     ("tuning is being removed", "Tuning wird entfernt"),
     (
+        "Tuning order accepted: {0}.",
+        "Tuning-Auftrag angenommen: {0}.",
+    ),
+    (
+        "Tuning customer turned down: {0}.",
+        "Tuning-Kunde abgelehnt: {0}.",
+    ),
+    (
+        "Tuned for a customer: {0}.",
+        "Für einen Kunden getunt: {0}.",
+    ),
+    (
+        "Handed back to the customer: {0} for {1} $.",
+        "Dem Kunden zurückgegeben: {0} für {1} $.",
+    ),
+    (
+        "The tuning order for {0} is left to you: {1}.",
+        "Der Tuning-Auftrag für {0} bleibt dir überlassen: {1}.",
+    ),
+    (
         "The UP 2 YOU DLC is not available",
         "Der DLC UP 2 YOU ist nicht vorhanden",
     ),
@@ -1507,5 +1540,22 @@ pub const TEXTS: &[(&str, &str)] = &[
     (
         "The game does not allow tuning for this vehicle",
         "Das Spiel erlaubt für dieses Fahrzeug kein Tuning",
+    ),
+    (
+        "the game does not accept the parts",
+        "das Spiel akzeptiert die Teile nicht",
+    ),
+    (
+        "the hand-back space does not accept the vehicle",
+        "der Rückgabe-Parkplatz nimmt das Fahrzeug nicht an",
+    ),
+    (
+        "the customer did not take the vehicle back",
+        "der Kunde hat das Fahrzeug nicht zurückgenommen",
+    ),
+    ("the vehicle is in use", "das Fahrzeug ist in Benutzung"),
+    (
+        "the wish of the customer is unknown",
+        "der Wunsch des Kunden ist unbekannt",
     ),
 ];

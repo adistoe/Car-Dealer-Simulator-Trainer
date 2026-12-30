@@ -172,6 +172,10 @@ impl Ui {
             id::TUNING_PART if is_selected => self.store_choice(tuning.part, "TuningPart"),
             id::TUNE => self.start_tuning(),
             id::RESET_TUNING => self.start_tuning_reset(),
+            id::TUNING_ORDERS if is_selected => {
+                self.store_choice(tuning.orders, "TuningOrders");
+                self.controls.heads[Section::Tuning as usize].invalidate();
+            }
             _ => return false,
         }
         true
@@ -273,6 +277,8 @@ impl Ui {
         extras.times.iter().for_each(|row| row.field.set_text("1"));
         self.trading.times.set([1; TIMES.len()]);
         self.poll.typed_at.set(None);
+        controls.tuning.orders.select(0);
+        self.settings.set("TuningOrders", 0);
         trade.talk.select(0);
         self.settings.set("Negotiation", 0);
         edit.parts.select(0);
