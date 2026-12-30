@@ -201,7 +201,7 @@ queue**. They lose their ticks and turn purple. As soon as a space is free, the 
 photographed if needed, parked and put up for sale, with the price range and options chosen when it was
 added.
 
-- **Add** vehicles with **Put up for sale**. This needs the option **Move to the front parking if needed**.
+- **Add** vehicles with **Put up for sale**.
 - **Remove** them with a right-click and **Remove from the queue** or the Del key in the list, by
   right-clicking them in the vehicle table, or with **Take off sale**. Locking a vehicle removes it too.
 - **Put first** and **Put last** in the same right-click menu move the selected vehicles to the top or the end.
@@ -291,8 +291,10 @@ special one.
 - **Put up for sale** posts the same ad as the office computer. It uses all photos of the vehicle and
   sets the highest price at which the game's bar still shows the chosen color (blue, green, yellow or
   red). **Own price** takes the amount you enter.
-- Vehicles have to stand on a sales space (front parking or showroom) and need photos; the last two
-  options take care of that. The photos are taken first if possible, then the vehicle is parked. Without a
+- Vehicles have to stand on a sales space (front parking or showroom) and need photos of all sides. Both are
+  taken care of: a vehicle that is not on a sales space moves to the front parking, and if a side is missing,
+  the studio takes all photos again, which replace the old ones. The photos are taken first if possible, then
+  the vehicle is parked. Without a
   free space, it waits in the [sale queue](#activity-and-sale-queue).
 - Leasing needs reputation level 12, online sale level 10 and warranty the level the game asks for; an
   option that is not available yet is left out. New vehicles from the authorized dealer always get the

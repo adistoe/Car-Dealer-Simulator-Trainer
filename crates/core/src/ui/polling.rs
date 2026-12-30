@@ -354,9 +354,9 @@ impl Ui {
         });
     }
 
-    pub fn enqueue(&self, id: &str, options: SaleOptions, photos: bool) {
+    pub fn enqueue(&self, id: &str, options: SaleOptions) {
         self.queue
-            .update(|queue| queue.add(&self.settings, id, options, photos));
+            .update(|queue| queue.add(&self.settings, id, options));
         self.queue_changed();
     }
 

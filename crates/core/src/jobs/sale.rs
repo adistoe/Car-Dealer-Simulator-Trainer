@@ -1,7 +1,7 @@
 //! The steps of a sales job.
 //!
 //! One vehicle after another: take photos, park it on a sales space, post the ad; each only if
-//! needed and allowed.
+//! needed.
 
 use std::time::{Duration, Instant};
 
@@ -83,7 +83,7 @@ impl Ui {
             self.sale_done(sale, id, Some(&problem(result).unwrap_or_default()));
             return;
         }
-        self.enqueue(id, sale.options, sale.photos);
+        self.enqueue(id, sale.options);
         self.run.update(|run| {
             run.queued += 1;
             run.selling = None;
@@ -217,7 +217,7 @@ impl Ui {
                 options.range = old.range;
                 options.own = old.own;
             }
-            self.enqueue(&id, options, sale.photos);
+            self.enqueue(&id, options);
             self.queue
                 .update(|queue| queue.find_mut(&id).map(|waiting| waiting.retry = None));
         }
@@ -235,8 +235,8 @@ impl Ui {
                     self.step_in(250);
                 }
             }
-            SaleError::NeedsParking => self.park_for_sale(sale, selling, why),
-            SaleError::NeedsPhotos if sale.photos && !selling.shot => {
+            SaleError::NeedsParking => self.park_for_sale(sale, selling),
+            SaleError::NeedsPhotos if !selling.shot => {
                 self.update_selling(|selling| selling.shot = true);
                 self.status(&tf("Photographing {0} …", &[&self.name_by_id(id)]));
                 match run_on_main(|| begin_photos(id)) {
@@ -276,7 +276,7 @@ impl Ui {
         false
     }
 
-    fn park_for_sale(&self, sale: &SaleTask, selling: &Selling, why: &str) {
+    fn park_for_sale(&self, sale: &SaleTask, selling: &Selling) {
         let id = selling.id.as_str();
         if selling.parked || (selling.shot && !selling.photos_first) {
             // Just put there: the space needs a moment to notice it.
@@ -288,14 +288,10 @@ impl Ui {
             }
             return;
         }
-        if !sale.park {
-            self.sale_done(sale, id, Some(why));
-            return;
-        }
         if !self.run.with(|run| run.area_ready) && !self.is_front_ready(sale, id, false) {
             return;
         }
-        if sale.photos && !selling.shot {
+        if !selling.shot {
             // If this is not possible from here, the photos are taken after parking.
             let begun = run_on_main(|| {
                 can_shoot_first(id, Place::FRONT) && begin_photos(id) == Ok(Outcome::Done)

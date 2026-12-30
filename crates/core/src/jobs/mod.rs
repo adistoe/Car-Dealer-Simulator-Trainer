@@ -38,10 +38,6 @@ pub enum SaleMode {
 pub struct SaleTask {
     pub mode: SaleMode,
     pub options: SaleOptions,
-    /// Move the vehicle to the front parking if needed
-    pub park: bool,
-    /// Take photos if there are none
-    pub photos: bool,
     /// The job comes from the sale queue
     pub automatic: bool,
 }

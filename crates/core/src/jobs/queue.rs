@@ -16,7 +16,6 @@ const MOST_MINUTES: u32 = 10;
 pub struct Waiting {
     pub id: String,
     pub options: SaleOptions,
-    pub photos: bool,
     /// The others go first until the player continues it
     pub paused: bool,
     tries: u32,
@@ -58,13 +57,13 @@ impl Default for SaleQueue {
 }
 
 /// Reads an entry such as "1,4,12500,1,0,1,0,1": position, price range and price, then fixed,
-/// leasing, online, warranty, photos and, if it is paused, another 1.
+/// leasing, online, warranty, a 1 that older versions need and, if it is paused, another 1.
 fn parse(id: &str, entry: &str) -> Option<(i32, Waiting)> {
     let numbers: Vec<i32> = entry
         .split(',')
         .map_while(|n| n.trim().parse().ok())
         .collect();
-    let [at, range, own, fixed, leasing, online, warranty, photos, ..] = numbers[..] else {
+    let [at, range, own, fixed, leasing, online, warranty, _, ..] = numbers[..] else {
         return None;
     };
     let range = *PriceRange::ALL.get(usize::try_from(range).ok()?)?;
@@ -82,7 +81,6 @@ fn parse(id: &str, entry: &str) -> Option<(i32, Waiting)> {
     let waiting = Waiting {
         id: id.to_owned(),
         options,
-        photos: photos != 0,
         paused: numbers.get(8).is_some_and(|&paused| paused != 0),
         ..Default::default()
     };
@@ -117,7 +115,7 @@ impl SaleQueue {
                 options.leasing,
                 options.online,
                 options.warranty,
-                waiting.photos,
+                true,
             ];
             let flags = flags.map(|on| if on { "1" } else { "0" }).join(",");
             let entry = format!(
@@ -173,19 +171,17 @@ impl SaleQueue {
     }
 
     /// Adds a vehicle or changes the options of its ad. A new queue starts running.
-    pub fn add(&mut self, settings: &Settings, id: &str, options: SaleOptions, photos: bool) {
+    pub fn add(&mut self, settings: &Settings, id: &str, options: SaleOptions) {
         if self.places.is_empty() && self.paused {
             self.set_paused(settings, false);
         }
         if let Some(waiting) = self.find_mut(id) {
             waiting.options = options;
-            waiting.photos = photos;
         } else {
             let id = id.to_owned();
             self.waiting.push(Waiting {
                 id,
                 options,
-                photos,
                 ..Default::default()
             });
         }
@@ -250,7 +246,7 @@ mod tests {
     fn queue(settings: &Settings, ids: &[&str]) -> SaleQueue {
         let mut queue = SaleQueue::default();
         for id in ids {
-            queue.add(settings, id, SaleOptions::default(), true);
+            queue.add(settings, id, SaleOptions::default());
         }
         queue
     }
@@ -275,14 +271,12 @@ mod tests {
             warranty: false,
         };
         let mut queue = SaleQueue::default();
-        queue.add(&settings, "B2", options, false);
-        queue.add(&settings, "A1", SaleOptions::default(), true);
+        queue.add(&settings, "B2", options);
+        queue.add(&settings, "A1", SaleOptions::default());
         queue.save(&settings);
         let queue = SaleQueue::load(&settings);
         assert_eq!(ids(&queue), ["B2", "A1"]); // order of adding, not of the names
         assert_eq!(queue.waiting[0].options, options);
-        assert!(!queue.waiting[0].photos);
-        assert!(queue.waiting[1].photos);
     }
 
     #[test]
@@ -305,11 +299,9 @@ mod tests {
                 own: 900.0,
                 ..Default::default()
             },
-            false,
         );
         assert_eq!(ids(&queue), ["A1"]);
         assert_eq!(queue.waiting[0].options.own, 900.0);
-        assert!(!queue.waiting[0].photos);
     }
 
     #[test]
@@ -365,7 +357,7 @@ mod tests {
         let mut queue = SaleQueue::default();
         queue.set_paused(&settings, true);
         assert!(settings.flag(PAUSED, false));
-        queue.add(&settings, "A1", SaleOptions::default(), true);
+        queue.add(&settings, "A1", SaleOptions::default());
         assert!(!queue.paused);
         assert!(!settings.flag(PAUSED, true));
     }

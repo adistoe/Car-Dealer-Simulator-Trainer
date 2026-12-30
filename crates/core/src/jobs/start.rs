@@ -478,8 +478,6 @@ impl Ui {
                 online: ads.online.is_checked(),
                 warranty: ads.warranty.is_checked(),
             },
-            park: ads.park.is_checked(),
-            photos: ads.photos.is_checked(),
             automatic: false,
         })
     }
@@ -506,17 +504,13 @@ impl Ui {
         if self.is_busy() || self.all_paused.get() || self.has_next_job() {
             return;
         }
-        let waiting = self.queue.with(|queue| {
-            queue
-                .find(id)
-                .map(|waiting| (waiting.options, waiting.photos))
-        });
-        if let Some((options, photos)) = waiting {
+        let waiting = self
+            .queue
+            .with(|queue| queue.find(id).map(|waiting| waiting.options));
+        if let Some(options) = waiting {
             let task = SaleTask {
                 mode: SaleMode::New,
                 options,
-                park: true,
-                photos,
                 automatic: true,
             };
             self.run_job(

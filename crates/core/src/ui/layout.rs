@@ -598,14 +598,7 @@ impl<'a> Arrangement<'a> {
             self.button(button, x, y, width);
             x += width + gap;
         }
-        let checks = [
-            ads.fixed,
-            ads.leasing,
-            ads.online,
-            ads.warranty,
-            ads.park,
-            ads.photos,
-        ];
+        let checks = [ads.fixed, ads.leasing, ads.online, ads.warranty];
         y = self.check_grid(&checks, y + self.s(LINE), SALE_CHECK);
         self.showroom(y + self.s(4))
     }

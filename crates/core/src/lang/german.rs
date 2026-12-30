@@ -630,11 +630,6 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Garantie anbieten (nicht bei Neuwagen)",
     ),
     (
-        "Move to the front parking if needed",
-        "Bei Bedarf auf den vorderen Parkplatz stellen",
-    ),
-    ("Take photos if there are none", "Fehlende Fotos aufnehmen"),
-    (
         "{0}: {1} vehicles put up for sale, {2} not.",
         "{0}: {1} Fahrzeuge zum Verkauf angeboten, {2} nicht.",
     ),
@@ -664,7 +659,7 @@ pub const TEXTS: &[(&str, &str)] = &[
         "It is not on a sales space (front parking or showroom)",
         "Es steht nicht auf einem Verkaufsplatz (vorderer Parkplatz oder Showroom)",
     ),
-    ("It has no photos", "Es hat keine Fotos"),
+    ("Its photos are incomplete", "Die Fotos sind unvollständig"),
     (
         "This price range cannot be reached",
         "Dieser Preisbereich ist nicht erreichbar",

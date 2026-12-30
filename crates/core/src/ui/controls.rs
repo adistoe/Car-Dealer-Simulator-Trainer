@@ -231,8 +231,6 @@ pub struct AdControls {
     pub leasing: Window,
     pub online: Window,
     pub warranty: Window,
-    pub park: Window,
-    pub photos: Window,
 }
 
 pub struct ShowroomControls {
@@ -733,8 +731,6 @@ impl Builder<'_> {
             leasing: self.check("Allow leasing (from level 12)"),
             online: self.check("Available for online sale (from level 10)"),
             warranty: self.check("Offer warranty (not for new vehicles)"),
-            park: self.check("Move to the front parking if needed"),
-            photos: self.check("Take photos if there are none"),
         }
     }
 
@@ -976,7 +972,7 @@ impl Controls {
     }
 
     /// The check boxes with their keys in the settings and their first state.
-    pub fn stored_checks(&self) -> [(Window, &'static str, bool); 32] {
+    pub fn stored_checks(&self) -> [(Window, &'static str, bool); 30] {
         let Self {
             edit,
             trade,
@@ -1015,8 +1011,6 @@ impl Controls {
             (ads.leasing, "SaleLeasing", false),
             (ads.online, "SaleOnline", false),
             (ads.warranty, "SaleWarranty", false),
-            (ads.park, "SaleParking", true),
-            (ads.photos, "SalePhotos", true),
         ]
     }
 }

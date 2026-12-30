@@ -77,7 +77,7 @@ pub struct SaleOptions {
 pub enum SaleError {
     /// It has to be parked on a sales space first
     NeedsParking,
-    /// It has no photos
+    /// It has no photos, or not of all sides
     NeedsPhotos,
     /// The sales space has to be loaded first
     NeedsArea,
@@ -88,7 +88,7 @@ impl SaleError {
     pub fn text(&self) -> &str {
         match self {
             Self::NeedsParking => "It is not on a sales space (front parking or showroom)",
-            Self::NeedsPhotos => "It has no photos",
+            Self::NeedsPhotos => "Its photos are incomplete",
             Self::NeedsArea => AREA_NOT_LOADED,
             Self::Other(error) => error.as_str(),
         }
@@ -241,6 +241,18 @@ impl Photos {
         }
         Ok(photos)
     }
+
+    /// Whether they show every side that the game counts. Pictures from the studio always do.
+    fn are_complete(&self, info: Obj) -> bool {
+        let sides = info.get::<i32>("CapturedPointsMax").unwrap_or(0);
+        !self.paths.is_empty() && (self.is_from_studio || self.views.len() as i32 >= sides)
+    }
+}
+
+/// Whether a vehicle has to be photographed before it can be put up for sale.
+pub(super) fn needs_photos(world: &World, info: Obj, id: &str) -> Result<bool> {
+    let economy = tracker::manager(Manager::Economy).ok_or(NOT_READABLE)?;
+    Ok(!Photos::read(world, economy, id)?.are_complete(info))
 }
 
 /// The old ad when it is changed.
@@ -471,7 +483,7 @@ fn post(
     } else {
         Photos::read(world, economy, id)?
     };
-    if !edit && photos.paths.is_empty() {
+    if !edit && !photos.are_complete(info) {
         return Err(SaleError::NeedsPhotos);
     }
     let terms = Terms::read(info, economy, dealership, options)?;

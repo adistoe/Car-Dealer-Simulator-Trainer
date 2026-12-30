@@ -3,6 +3,7 @@
 use std::time::{Duration, Instant};
 
 use super::parking::{check_movable, find_space, ground_below, move_vehicle};
+use super::sale_ads::needs_photos;
 use super::teleport::teleport;
 use super::tracker::{self, Manager};
 use super::types::{Lock, Outcome, Place, World};
@@ -357,8 +358,8 @@ fn try_begin(id: &str) -> Result<Outcome> {
     Ok(Outcome::Done)
 }
 
-/// Whether the pictures can be taken before the vehicle is put on a parking area: only if it has
-/// none yet and a space is free.
+/// Whether the pictures can be taken before the vehicle is put on a parking area: only if it
+/// needs some and a space is free.
 pub fn can_shoot_first(id: &str, place: Place) -> bool {
     let Some((world, info)) = World::find()
         .ok()
@@ -367,15 +368,15 @@ pub fn can_shoot_first(id: &str, place: Place) -> bool {
         return false;
     };
     tracker::ensure();
-    let count = photo_count(id).unwrap_or(-1);
+    let needs_photos = needs_photos(&world, info.obj, id).unwrap_or(false);
     let vehicle = info.vehicle();
-    if vehicle.is_none() || count != 0 {
+    if vehicle.is_none() || !needs_photos {
         let place = match vehicle {
             _ if info.garage => "in the garage",
             Some(_) => "on the map",
             None => "not on the map",
         };
-        log!("  parked first: {place}, {count} pictures");
+        log!("  parked first: {place}, needs pictures: {needs_photos}");
         return false;
     }
     find_space(
