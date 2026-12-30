@@ -1,5 +1,7 @@
 //! Changes the color of a vehicle.
 
+use std::hash::{BuildHasher, RandomState};
+
 use super::types::{Lock, Outcome};
 use super::vehicles::{
     COLOR_CHOICES, ColorFields, FIRST_SPECIAL_COLOR, color_of, find_target, is_service_vehicle,
@@ -9,13 +11,21 @@ use crate::ue::{Call, FString, Obj, Result};
 
 const NOT_READABLE: &str = "The color cannot be read";
 
+/// Any color except the special ones and the one to avoid.
+pub fn random_color(avoid: Option<usize>) -> usize {
+    let mut colors: Vec<usize> = (0..FIRST_SPECIAL_COLOR).collect();
+    colors.retain(|&color| Some(color) != avoid);
+    // Every `RandomState` has other keys.
+    colors[(RandomState::new().hash_one(0) % colors.len() as u64) as usize]
+}
+
 /// Paints a vehicle the way the game's paint shop does, with the same limits: no tuned vehicles,
-/// special colors only in top condition.
-pub fn repaint(id: &str, color: usize) -> Result<Outcome> {
+/// special colors only in top condition. Without a color, it gets another one at random.
+pub fn repaint(id: &str, color: Option<usize>) -> Result<Outcome> {
     try_repaint(id, color).inspect_err(|error| log!("  paint: {error}"))
 }
 
-fn try_repaint(id: &str, color: usize) -> Result<Outcome> {
+fn try_repaint(id: &str, color: Option<usize>) -> Result<Outcome> {
     let (_, info, lock) = find_target(id)?;
     if lock != Lock::Free {
         return Ok(Outcome::Locked(lock));
@@ -24,9 +34,11 @@ fn try_repaint(id: &str, color: usize) -> Result<Outcome> {
     if is_service_vehicle(id, vehicle) {
         return Err("The tow vehicles have paints of their own".into());
     }
-    let now = color_of(info.obj)
-        .filter(|_| color < COLOR_CHOICES)
-        .ok_or(NOT_READABLE)?;
+    let now = color_of(info.obj).ok_or(NOT_READABLE)?;
+    let color = color.unwrap_or_else(|| random_color(Some(now)));
+    if color >= COLOR_CHOICES {
+        return Err(NOT_READABLE.into());
+    }
     if now == color {
         return Ok(Outcome::Unchanged);
     }
@@ -73,4 +85,17 @@ fn score(info: Obj) -> Result<f64> {
         sum += Call::new(info, function).run()?.out::<f64>("Score")?;
     }
     Ok(sum / ratings.len() as f64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn random_colors_vary_but_are_never_special() {
+        let colors: Vec<usize> = (0..1000).map(|_| random_color(Some(3))).collect();
+        assert!(colors.iter().all(|&c| c < FIRST_SPECIAL_COLOR && c != 3));
+        assert!(colors.iter().any(|&color| color != colors[0]));
+        assert!((0..1000).any(|_| random_color(None) == 3));
+    }
 }

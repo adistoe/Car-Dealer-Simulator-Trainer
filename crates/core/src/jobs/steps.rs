@@ -166,7 +166,7 @@ impl Ui {
         })
     }
 
-    fn paint_step(&self, color: usize) {
+    fn paint_step(&self, color: Option<usize>) {
         let Some((id, _)) = self.next_vehicle() else {
             return;
         };

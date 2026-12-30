@@ -37,7 +37,8 @@ const SAMPLE: i32 = 22;
 pub enum Choice {
     Teleport(Place),
     /// An index of `COLORS`
-    Paint(usize),
+    /// `None` is a random color
+    Paint(Option<usize>),
     Repair(Options),
     /// Asks for the number first
     Mileage,
@@ -274,7 +275,9 @@ impl Ui {
             Entry::new(&name, Choice::Teleport(place), is_editable && fits)
         });
         let colors = (0..COLOR_CHOICES)
-            .map(|color| Entry::Color(color, is_editable.then_some(Choice::Paint(color))));
+            .map(|color| Entry::Color(color, is_editable.then_some(Choice::Paint(Some(color)))));
+        let random = Entry::new(t("Random"), Choice::Paint(None), is_editable);
+        let colors = std::iter::once(random).chain(colors);
         let has_dlc = self.table.snapshot.with(|snapshot| snapshot.dlc);
         let parts = [
             ("Stock parts", PartsMode::Stock),

@@ -74,7 +74,11 @@ impl Ui {
             })
             .to_owned(),
             Task::Teleport(place) => format!("{}: {}", t("Teleport"), place_name(*place)),
-            Task::Paint(color) => format!("{}: {}", t("Change color"), t(COLORS[*color].name)),
+            Task::Paint(color) => format!(
+                "{}: {}",
+                t("Change color"),
+                t(color.map_or("Random", |color| COLORS[color].name))
+            ),
             Task::Wear(wear) => t(wear.text()).to_owned(),
             Task::Repair {
                 options: Some(_), ..
@@ -254,7 +258,7 @@ impl Ui {
                 );
             }
             Task::Teleport(place) => log!("Teleport: {number} vehicles to area {}", place.0),
-            Task::Paint(color) => log!("Paint: {number} vehicles, color {color}"),
+            Task::Paint(color) => log!("Paint: {number} vehicles, color {color:?}"),
             Task::Wear(wear) => log!("Wear: {number} vehicles, {wear:?}"),
             Task::Repair { options, photos } => {
                 log!("Start: {number} vehicles, photos {photos}, {options:?}");
@@ -407,11 +411,13 @@ impl Ui {
         let Some(color) = self.controls.edit.color.selected() else {
             return;
         };
-        let ids = self.collect(false, |number| {
-            tf(
+        let color = color.checked_sub(1);
+        let ids = self.collect(false, |number| match color {
+            Some(color) => tf(
                 "Paint {0} vehicles {1}?",
                 &[&number, &t(COLORS[color].name)],
-            )
+            ),
+            None => tf("Paint {0} vehicles in random colors?", &[&number]),
         });
         if let Some(ids) = ids {
             self.submit(ids, Task::Paint(color));

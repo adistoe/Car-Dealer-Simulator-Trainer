@@ -309,6 +309,14 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Prefer:", "Zuerst:"),
     ("Any", "Beliebig"),
     ("Random", "Zufällig"),
+    (
+        "Paint {0} vehicles in random colors?",
+        "{0} Fahrzeuge in zufälligen Farben lackieren?",
+    ),
+    (
+        "{0}: {1} vehicles painted in random colors, {2} not possible.",
+        "{0}: {1} Fahrzeuge in zufälligen Farben lackiert, {2} nicht möglich.",
+    ),
     ("Highest value", "Höchster Wert"),
     ("Lowest value", "Tiefster Wert"),
     ("Highest price in the ad", "Höchster Inseratepreis"),

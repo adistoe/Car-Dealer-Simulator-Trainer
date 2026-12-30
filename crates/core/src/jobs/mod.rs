@@ -54,7 +54,8 @@ pub enum Task {
         photos: bool,
     },
     Teleport(Place),
-    Paint(usize),
+    /// `None` is a random color for each vehicle
+    Paint(Option<usize>),
     /// The opposite of a repair
     Wear(Wear),
     Sale(SaleTask),

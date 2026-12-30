@@ -127,7 +127,7 @@ impl Ui {
             id::TELEPORT => self.start_teleport(),
             id::PAINT => self.start_paint(),
             id::PARTS if is_selected => self.store_choice(controls.edit.parts, "Parts"),
-            id::COLOR if is_selected => self.store_choice(controls.edit.color, "Color"),
+            id::COLOR if is_selected => self.store_choice(controls.edit.color, "PaintColor"),
             id::PLACE if is_selected => {
                 self.store_place(&self.places.teleport, controls.edit.place, "TeleportTarget");
             }

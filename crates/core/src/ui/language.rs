@@ -78,7 +78,14 @@ impl Ui {
                 .collect()
         };
         self.translate_list(controls.edit.parts, &PARTS, "Parts", 0);
-        self.translate_list(controls.edit.color, &colors, "Color", 0);
+        // Up to version 2.2.0 the list had no "Random".
+        let color = self.settings.index("Color", 0, COLOR_CHOICES) + 1;
+        self.translate_list(
+            controls.edit.color,
+            &colors_after("Random"),
+            "PaintColor",
+            color,
+        );
         self.translate_list(
             controls.spawn.color,
             &colors_after("Random"),

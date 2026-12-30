@@ -201,10 +201,16 @@ impl Ui {
                 self.report(&(text + &self.first_problem(&job, prefix)));
             }
             Task::Paint(color) => {
-                let text = tf(
-                    "{0}: {1} vehicles painted {2}, {3} already had this color, {4} not possible.",
-                    &[&head, &changed, &t(COLORS[*color].name), &skipped, &failed],
-                );
+                let text = match color {
+                    Some(color) => tf(
+                        "{0}: {1} vehicles painted {2}, {3} already had this color, {4} not possible.",
+                        &[&head, &changed, &t(COLORS[*color].name), &skipped, &failed],
+                    ),
+                    None => tf(
+                        "{0}: {1} vehicles painted in random colors, {2} not possible.",
+                        &[&head, &changed, &failed],
+                    ),
+                };
                 self.report(&(text + &self.first_problem(&job, "not painted: ")));
             }
             Task::Wear(wear) => {

@@ -281,6 +281,9 @@ Free of charge, also in the underground garage. As in the game's paint booth, tu
 possible. Lunar Silver, Royal Gold and Celestial Diamond need a condition of at least 95 %; the game's
 repair and tuning workshops refuse vehicles painted in them. Existing photos keep the old color.
 
+With **Random**, also in the right-click menu, every vehicle gets another color than before, but never a
+special one.
+
 ### Put up for sale
 
 - **Put up for sale** posts the same ad as the office computer. It uses all photos of the vehicle and
