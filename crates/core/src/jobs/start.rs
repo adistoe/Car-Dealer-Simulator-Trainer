@@ -107,6 +107,7 @@ impl Ui {
                 t(color.map_or("Random", |color| COLORS[color].name))
             ),
             Task::Wear(wear) => t(wear.text()).to_owned(),
+            Task::Remove => t("Remove for good").to_owned(),
             Task::Repair {
                 options: Some(_), ..
             } => t("Care and repair").to_owned(),
@@ -292,6 +293,7 @@ impl Ui {
             }
             Task::Teleport(place) => log!("Teleport: {number} vehicles to area {}", place.0),
             Task::Paint(color) => log!("Paint: {number} vehicles, color {color:?}"),
+            Task::Remove => log!("Remove: {number} vehicles"),
             Task::Wear(wear) => log!("Wear: {number} vehicles, {wear:?}"),
             Task::Repair { options, photos } => {
                 log!("Start: {number} vehicles, photos {photos}, {options:?}");
@@ -309,10 +311,12 @@ impl Ui {
         let ads = matches!(&task, Task::Sale(sale) if sale.mode != SaleMode::New);
         let snapshot = self.table.snapshot.get();
         let is_direct = ids.len() == 1;
+        let fits =
+            |car: &Car| self.fits(car, ads, is_direct) && !(car.service && task == Task::Remove);
         let cars = snapshot
             .cars
             .iter()
-            .filter(|car| ids.contains(&car.id) && self.fits(car, ads, is_direct));
+            .filter(|car| ids.contains(&car.id) && fits(car));
         let ids: Vec<String> = cars.map(|car| car.id.clone()).collect();
         if ids.is_empty() {
             self.status(t(if ads {

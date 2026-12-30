@@ -68,7 +68,7 @@ impl Ui {
         });
         if !matches!(
             job.task,
-            Task::Repair { .. } | Task::Paint(_) | Task::Wear(_)
+            Task::Repair { .. } | Task::Paint(_) | Task::Wear(_) | Task::Remove
         ) {
             run_on_main_within(Duration::from_secs(2), release_area_later);
         }

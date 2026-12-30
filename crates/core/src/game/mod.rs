@@ -16,6 +16,7 @@ mod pawn_shop;
 pub mod photo;
 mod png;
 pub mod poll;
+pub mod remove;
 pub mod repair;
 mod rows;
 pub mod safes;

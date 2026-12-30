@@ -121,7 +121,7 @@ impl Ui {
         self.queue_checked.set(Some(Instant::now()));
         if !matches!(
             job.task,
-            Task::Repair { .. } | Task::Paint(_) | Task::Wear(_)
+            Task::Repair { .. } | Task::Paint(_) | Task::Wear(_) | Task::Remove
         ) {
             run_on_main_within(Duration::from_secs(2), release_area_later);
         }
@@ -168,6 +168,13 @@ impl Ui {
                 } else {
                     &report
                 });
+            }
+            Task::Remove => {
+                let text = tf(
+                    "{0}: {1} vehicles removed, {2} not.",
+                    &[&head, &changed, &failed],
+                );
+                self.report(&(text + &self.first_problem(&job, "not removed: ")));
             }
             Task::Sale(sale) => {
                 let (text, prefix) = match sale.mode {

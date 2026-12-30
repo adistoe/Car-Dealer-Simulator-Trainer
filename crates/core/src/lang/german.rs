@@ -512,6 +512,27 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Put up for sale", "Zum Verkauf anbieten"),
     ("Change ad", "Inserat anpassen"),
     ("Take off sale", "Vom Verkauf nehmen"),
+    ("Remove for good", "Endgültig entfernen"),
+    ("Remove for good …", "Endgültig entfernen …"),
+    (
+        "Remove {0} from your save for good, together with everything in the trunk? You get no money for it, and this cannot be undone.",
+        "{0} mitsamt dem Inhalt des Kofferraums endgültig aus dem Spielstand entfernen? Du bekommst kein Geld dafür, und das lässt sich nicht rückgängig machen.",
+    ),
+    (
+        "{0}: {1} vehicles removed, {2} not.",
+        "{0}: {1} Fahrzeuge entfernt, {2} nicht.",
+    ),
+    ("removed", "entfernt"),
+    ("not removed: ", "nicht entfernt: "),
+    (
+        "The game did not remove the vehicle",
+        "Das Spiel hat das Fahrzeug nicht entfernt",
+    ),
+    (
+        "Tow vehicles cannot be removed",
+        "Abschleppwagen und Transporter lassen sich nicht entfernen",
+    ),
+    ("Vehicle not readable", "Fahrzeug nicht lesbar"),
     ("Load ad", "Inserat laden"),
     ("Own price", "Eigener Preis"),
     (
@@ -1112,6 +1133,7 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("being put up for sale", "wird zum Verkauf angeboten"),
     ("ad is being changed", "Inserat wird angepasst"),
     ("being taken off sale", "wird vom Verkauf genommen"),
+    ("being removed", "wird entfernt"),
     ("comes next", "folgt"),
     ("photos follow", "Fotos folgen"),
     ("photos are being taken", "wird fotografiert"),

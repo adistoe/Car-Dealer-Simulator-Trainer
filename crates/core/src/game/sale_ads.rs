@@ -409,6 +409,19 @@ fn check_ad(world: &World, ad: Obj, vehicle: Option<Obj>) -> SaleResult<Obj> {
         .ok_or(SaleError::NeedsArea)
 }
 
+/// Fails for vehicles that the game keeps for a quest.
+pub(super) fn check_no_quest(economy: Obj, id: &str) -> Result<()> {
+    const EXCLUDED: &str = "CarsExcludedFromSelling";
+    economy.get::<FArray>(EXCLUDED).ok_or(NOT_READABLE)?;
+    if texts(economy, EXCLUDED)
+        .iter()
+        .any(|excluded| excluded == id)
+    {
+        return Err("This vehicle is needed for a quest".into());
+    }
+    Ok(())
+}
+
 fn log_error(error: &SaleError) {
     if let SaleError::Other(error) = error {
         log!("  sale: {error}");
@@ -457,18 +470,13 @@ fn post(
     let economy = tracker::manager(Manager::Economy).ok_or(NOT_READABLE)?;
     let dealership = tracker::manager(Manager::Dealership).ok_or(NOT_READABLE)?;
     let can_offer: bool = info.get("CanCreateOffer").ok_or(NOT_READABLE)?;
-    if world.system.is_none() || economy.get::<FArray>("CarsExcludedFromSelling").is_none() {
+    if world.system.is_none() {
         return Err(NOT_READABLE.into());
     }
     if !can_offer || !preset_bool(info, "CanBeSold") {
         return Err("The game does not allow selling this vehicle".into());
     }
-    if texts(economy, "CarsExcludedFromSelling")
-        .iter()
-        .any(|excluded| excluded == id)
-    {
-        return Err("This vehicle is needed for a quest".into());
-    }
+    check_no_quest(economy, id)?;
     let (old, space) = if edit {
         let old = read_old_ad(info).ok_or(NOT_READABLE)?;
         let space = check_ad(world, old.obj, vehicle)?;

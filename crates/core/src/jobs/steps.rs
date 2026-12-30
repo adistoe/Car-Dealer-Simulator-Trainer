@@ -7,6 +7,7 @@ use crate::app::run_on_main;
 use crate::game::area_loading::{AreaState, prepare_area};
 use crate::game::paint::repaint;
 use crate::game::photo::{PhotoState, begin_photos, step_photos};
+use crate::game::remove::remove_vehicle;
 use crate::game::repair::{Repair, check_score, improve};
 use crate::game::teleport::{PAINT_NOT_READY, teleport};
 use crate::game::types::{Options, Outcome, Place};
@@ -36,6 +37,7 @@ impl Ui {
             Task::Teleport(place) => self.teleport_step(*place),
             Task::Paint(color) => self.paint_step(*color),
             Task::Wear(wear) => self.wear_step(*wear),
+            Task::Remove => self.remove_step(),
             Task::Repair { options, photos } => self.repair_step(&job, options.as_ref(), *photos),
             Task::Fulfill { deal, order } => self.fulfill_step(*deal, order, &job.ids),
         }
@@ -210,6 +212,42 @@ impl Ui {
             _ => t("done").to_owned(),
         };
         self.vehicle_done(&id, text, 400);
+    }
+
+    fn remove_step(&self) {
+        let Some((id, _)) = self.next_vehicle() else {
+            return;
+        };
+        let Some(result) = run_on_main(|| remove_vehicle(&id)) else {
+            self.give_up();
+            return;
+        };
+        self.count(&result);
+        let text = match problem(&result) {
+            Some(problem) => t("not removed: ").to_owned() + &problem,
+            None => {
+                self.forget(&id);
+                t("removed").to_owned()
+            }
+        };
+        self.vehicle_done(&id, text, 300);
+    }
+
+    /// Drops everything the mod has stored about a vehicle that no longer exists.
+    pub(super) fn forget(&self, id: &str) {
+        self.unqueue(id);
+        self.locks
+            .update(|locks| locks.set(&self.settings, id, None));
+        self.pending
+            .update(|pending| pending.remove(&self.settings, id));
+        self.drop_from_jobs(id);
+        // The rows of the table refer to the snapshot.
+        let mut keep = self.ticked();
+        keep.remove(id);
+        self.table
+            .snapshot
+            .update(|snapshot| snapshot.cars.retain(|car| car.id != id));
+        self.fill(&keep);
     }
 
     fn repair_step(&self, job: &Job, options: Option<&Options>, photos: bool) {

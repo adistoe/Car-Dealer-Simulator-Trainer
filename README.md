@@ -32,6 +32,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Trading | |
 |---|---|
 | Put up for sale | Posts ads with the best price for the level of interest you choose |
+| Remove vehicles | Deletes vehicles you no longer want from the save |
 | Sale queue | Vehicles without a free sales space wait and go up for sale on their own as soon as there is one |
 | Showroom | Fills free spaces of the showroom with your vehicles for sale, the ones you prefer first |
 | Change ads | Changes the price and options of ads, or takes vehicles off sale |
@@ -132,8 +133,9 @@ home, and new ones come only during the opening hours. It does not work while yo
 - **Highlight:** click a row next to its check box, with Ctrl or Shift for several rows. This is for quick
   actions in between and leaves the ticks alone. The buttons below the table ignore it.
 - **Right-click** the highlighted vehicles to run a single action on them: teleport, change the color,
-  install parts, one of the repairs or its [opposite](#undo-care-and-repair), set the mileage, take photos, or put them up for sale with the price and options from
-  the window. The menu shows only what is possible right now. Vehicles that cannot be edited are left out. Ticks and highlights stay, so you can choose
+  install parts, one of the repairs or its [opposite](#undo-care-and-repair), set the mileage, take photos, put them up for sale with the price and options from
+  the window, or [remove them](#remove-vehicles). The menu shows only what is possible
+  right now. Vehicles that cannot be edited are left out. Ticks and highlights stay, so you can choose
   the next action right away.
 - **Tick current/last:** ticks and highlights the vehicle you are sitting in or sat in last and scrolls to
   it. Other ticks stay. If the search or the filter hides it, they are cleared.
@@ -315,6 +317,14 @@ showroom, like the dialog at the turntables. As in the game, only vehicles with 
 - Vehicles that a customer waits for or negotiates about, also online, stay where they are, and so do
   vehicles locked by you. Vehicles that a customer is only on his way to are taken last.
 - It waits while you stand on the free space. The showroom has to be loaded, so you have to be near it.
+
+### Remove vehicles
+
+This is in the right-click menu of the vehicle table, asks first and cannot be undone.
+
+- **Remove for good …** deletes a vehicle from the save, with its photos and everything in its trunk. You get
+  no money for it. It also works in the underground garage. Vehicles for sale have to be taken off sale
+  first. The tow vehicles and vehicles needed for a quest cannot be removed.
 
 ### Spawn a vehicle
 

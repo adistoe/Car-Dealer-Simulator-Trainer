@@ -54,6 +54,8 @@ pub enum Task {
     Paint(Option<usize>),
     /// The opposite of a repair
     Wear(Wear),
+    /// Removes the vehicles for good
+    Remove,
     Sale(SaleTask),
     Spawn {
         model: usize,

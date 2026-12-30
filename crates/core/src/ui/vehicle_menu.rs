@@ -13,6 +13,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     TPM_RIGHTBUTTON, TrackPopupMenu,
 };
 
+use super::dialog::Suggested;
 use super::window::WM_SHAPE_MENUS;
 use super::{Ui, theme};
 use crate::game::types::{Car, Lock, Options, PartsMode, Place};
@@ -46,6 +47,8 @@ pub enum Choice {
     Wear(Wear),
     Photos,
     Sale(SaleMode),
+    /// Asks first
+    Remove,
     /// Locks or unlocks
     Lock(Option<Lock>),
     UnlockAll,
@@ -250,6 +253,7 @@ impl Ui {
                 photos: true,
             }),
             Choice::Sale(mode) => self.sale_task(mode).map(Task::Sale),
+            Choice::Remove => self.ask_remove(&cars),
             Choice::Lock(_) | Choice::UnlockAll | Choice::Unqueue => {
                 self.change_lock(&car, &cars, choice);
                 return;
@@ -267,6 +271,24 @@ impl Ui {
         self.ask_number(t("Set mileage"), &text, 0, 6)
     }
 
+    /// Asks before vehicles are removed.
+    fn ask_remove(&self, cars: &[Car]) -> Option<Task> {
+        let is_direct = cars.len() == 1;
+        let meant = cars.iter().filter(|car| self.can_trade(car, is_direct));
+        let meant: Vec<Car> = meant.cloned().collect();
+        let question = tf(
+            "Remove {0} from your save for good, together with everything in the trunk? You get no money for it, and this cannot be undone.",
+            &[&names(&meant)],
+        );
+        self.ask(t("Remove for good"), &question, Suggested::No)
+            .then_some(Task::Remove)
+    }
+
+    /// Whether a vehicle without an ad can be removed.
+    fn can_trade(&self, car: &Car, is_direct: bool) -> bool {
+        !car.service && self.fits(car, false, is_direct)
+    }
+
     /// Only what is possible for at least one of the vehicles.
     fn action_entries(&self, cars: &[Car]) -> Vec<Entry> {
         let mut entries = vec![Entry::Title(names(cars))];
@@ -280,7 +302,7 @@ impl Ui {
         entries
     }
 
-    fn action_groups(&self, cars: &[Car]) -> [Vec<Entry>; 3] {
+    fn action_groups(&self, cars: &[Car]) -> [Vec<Entry>; 4] {
         // Vehicles locked by the player are only changed one by one.
         let is_direct = cars.len() == 1;
         let editable: Vec<&Car> = cars
@@ -342,10 +364,12 @@ impl Ui {
         let sales = sales.into_iter().filter_map(|(text, mode, is_usable)| {
             Entry::offer(t(text), Choice::Sale(mode), is_usable)
         });
+        let remove = Entry::offer(t("Remove for good …"), Choice::Remove, can_trade);
         [
             looks.into_iter().flatten().collect(),
             repairs.chain(care.into_iter().flatten()).collect(),
             sales.collect(),
+            remove.into_iter().collect(),
         ]
     }
 
