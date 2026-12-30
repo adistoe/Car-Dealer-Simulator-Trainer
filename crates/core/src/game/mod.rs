@@ -29,4 +29,5 @@ mod tracker;
 pub mod trucks;
 pub mod types;
 pub mod vehicles;
+pub mod wear;
 pub mod world;

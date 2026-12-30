@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 use crate::game::deliveries::Order;
 use crate::game::sale_ads::SaleOptions;
 use crate::game::types::{Options, Outcome, Place};
+use crate::game::wear::Wear;
 use crate::lang::t;
 use crate::ue::Result;
 
@@ -54,6 +55,8 @@ pub enum Task {
     },
     Teleport(Place),
     Paint(usize),
+    /// The opposite of a repair
+    Wear(Wear),
     Sale(SaleTask),
     Spawn {
         model: usize,

@@ -135,7 +135,10 @@ impl Ui {
         }
         // Time for everything else before the queue goes on
         self.queue_checked.set(Some(Instant::now()));
-        if !matches!(job.task, Task::Repair { .. } | Task::Paint(_)) {
+        if !matches!(
+            job.task,
+            Task::Repair { .. } | Task::Paint(_) | Task::Wear(_)
+        ) {
             run_on_main_within(Duration::from_secs(2), release_area_later);
         }
         self.main.stop_timer(timer::STEP);
@@ -203,6 +206,14 @@ impl Ui {
                     &[&head, &changed, &t(COLORS[*color].name), &skipped, &failed],
                 );
                 self.report(&(text + &self.first_problem(&job, "not painted: ")));
+            }
+            Task::Wear(wear) => {
+                read_again = 7000;
+                let text = tf(
+                    "{0}: {1}. {2} vehicles changed, {3} already like this, {4} not possible.",
+                    &[&head, &t(wear.text()), &changed, &skipped, &failed],
+                );
+                self.report(&(text + &self.first_problem(&job, "not changed: ")));
             }
             Task::Teleport(_) => {
                 let text = tf(

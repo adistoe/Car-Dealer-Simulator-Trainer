@@ -237,7 +237,7 @@ impl Ui {
         let takes = |job: &Job| {
             matches!(
                 job.task,
-                Task::Sale(_) | Task::Paint(_) | Task::Fulfill { .. }
+                Task::Sale(_) | Task::Paint(_) | Task::Wear(_) | Task::Fulfill { .. }
             )
         };
         let lineup = self.lineup.get();

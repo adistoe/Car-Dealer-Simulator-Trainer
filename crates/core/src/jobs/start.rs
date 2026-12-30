@@ -75,6 +75,7 @@ impl Ui {
             .to_owned(),
             Task::Teleport(place) => format!("{}: {}", t("Teleport"), place_name(*place)),
             Task::Paint(color) => format!("{}: {}", t("Change color"), t(COLORS[*color].name)),
+            Task::Wear(wear) => t(wear.text()).to_owned(),
             Task::Repair {
                 options: Some(_), ..
             } => t("Care and repair").to_owned(),
@@ -254,6 +255,7 @@ impl Ui {
             }
             Task::Teleport(place) => log!("Teleport: {number} vehicles to area {}", place.0),
             Task::Paint(color) => log!("Paint: {number} vehicles, color {color}"),
+            Task::Wear(wear) => log!("Wear: {number} vehicles, {wear:?}"),
             Task::Repair { options, photos } => {
                 log!("Start: {number} vehicles, photos {photos}, {options:?}");
             }

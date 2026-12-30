@@ -69,6 +69,46 @@ pub const TEXTS: &[(&str, &str)] = &[
         "New mileage of {0} in km:",
         "Neuer Kilometerstand in km für {0}:",
     ),
+    ("Undo care and repair", "Pflege und Reparatur rückgängig"),
+    ("Make dirty", "Schmutzig machen"),
+    ("Make rusty", "Rostig machen"),
+    (
+        "Make completely rusty (wreck)",
+        "Komplett rostig machen (Wrack)",
+    ),
+    (
+        "Damage parts, exhaust, fluids and tires",
+        "Teile, Auspuff, Flüssigkeiten und Reifen beschädigen",
+    ),
+    ("Put on old license plates", "Alte Kennzeichen anbringen"),
+    ("Drain the tank to 5 %", "Tank bis auf 5 % leeren"),
+    ("being worn down", "wird abgenutzt"),
+    ("not changed: ", "nicht geändert: "),
+    (
+        "{0}: {1}. {2} vehicles changed, {3} already like this, {4} not possible.",
+        "{0}: {1}. {2} Fahrzeuge geändert, {3} waren schon so, {4} nicht möglich.",
+    ),
+    (
+        "Not possible for the tow vehicles",
+        "Bei den Abschleppfahrzeugen nicht möglich",
+    ),
+    (
+        "Not possible in the underground garage. Teleport it out first",
+        "In der Tiefgarage nicht möglich. Teleportiere es zuerst hinaus",
+    ),
+    (
+        "The game does not allow repairs for this model",
+        "Das Spiel erlaubt bei diesem Modell keine Reparaturen",
+    ),
+    ("The paint cannot be read", "Der Lack ist nicht lesbar"),
+    (
+        "The fluids cannot be read",
+        "Die Flüssigkeiten sind nicht lesbar",
+    ),
+    (
+        "The fuel level cannot be read",
+        "Der Tankinhalt ist nicht lesbar",
+    ),
     ("Keep existing parts", "Vorhandene Teile behalten"),
     ("Stock parts", "Serienteile"),
     ("Sport parts", "Sport-Teile"),

@@ -144,7 +144,7 @@ fn find_fuel(text: &[u16]) -> Option<(usize, usize)> {
 
 /// The fuel level of a garage vehicle is a number in its stored JSON text. It is overwritten in
 /// place, padded with spaces, so the size of the text does not change.
-fn set_garage_fuel(info: Obj, capacity: f64) -> bool {
+fn set_garage_fuel(info: Obj, fuel: f64) -> bool {
     let Some(json) = info.get::<FString>("GarageVehicleJsonData") else {
         return false;
     };
@@ -156,15 +156,45 @@ fn set_garage_fuel(info: Obj, capacity: f64) -> bool {
     let Some(((start, len), data)) = find_fuel(&text).zip(json.0.data) else {
         return false;
     };
-    let mut number = (capacity as i32).to_string();
+    let mut number = (fuel as i32).to_string();
     if number.len() > len {
         number = "9".repeat(len);
     }
     for (i, digit) in format!("{number:len$}").bytes().enumerate() {
         data.write(2 * (start + i), u16::from(digit));
     }
-    info.set("GarageEntryFuel", capacity);
+    info.set("GarageEntryFuel", fuel);
     true
+}
+
+/// Sets the fuel level of a vehicle on the map or in the garage.
+pub fn set_fuel(info: &Info, fuel: f64) -> Result<()> {
+    let Some(vehicle) = info.vehicle() else {
+        return if set_garage_fuel(info.obj, fuel) {
+            Ok(())
+        } else {
+            Err("The fuel level cannot be read".into())
+        };
+    };
+    Call::new(vehicle, "SetFuel")
+        .arg("Fuel", fuel)
+        .arg("Index", 0_i32)
+        .run()?;
+    Ok(())
+}
+
+/// Puts on new or old license plates. Returns false if the vehicle already has such plates.
+pub fn set_plates(info: &Info, is_new: bool) -> Result<bool> {
+    let obj = info.obj;
+    if obj.get("CarplateCleaned") != Some(!is_new) {
+        return Ok(false);
+    }
+    obj.set("CarplateCleaned", is_new);
+    if !info.garage {
+        Call::new(info.vehicle(), "SetCarPlates").run()?;
+        Call::new(obj.get::<Obj>("WashableVehicle"), "SetCarPlates").run()?;
+    }
+    Ok(true)
 }
 
 /// Restores a vehicle.
@@ -372,17 +402,15 @@ impl Work<'_> {
 
     /// Like the plate kit in the game, but without using one up.
     fn clean_plates(&mut self) {
-        let info = self.info.obj;
-        if is_service_vehicle(self.id, self.vehicle) || info.get("CarplateCleaned") != Some(false) {
+        if is_service_vehicle(self.id, self.vehicle) {
             return;
         }
-        self.result.changed |= info.set("CarplateCleaned", true);
-        if !self.info.garage {
-            self.run(Call::new(self.vehicle, "SetCarPlates"));
-            self.run(Call::new(
-                info.get::<Obj>("WashableVehicle"),
-                "SetCarPlates",
-            ));
+        match set_plates(&self.info, true) {
+            Ok(is_changed) => self.result.changed |= is_changed,
+            Err(error) => {
+                self.result.changed = true;
+                self.fail(error);
+            }
         }
     }
 
@@ -439,11 +467,10 @@ impl Work<'_> {
             return;
         };
         if is_low(vehicle.get("Fuel")) {
-            self.run(
-                Call::new(vehicle, "SetFuel")
-                    .arg("Fuel", capacity)
-                    .arg("Index", 0_i32),
-            );
+            match set_fuel(&self.info, capacity) {
+                Ok(()) => self.result.changed = true,
+                Err(error) => self.fail(error),
+            }
         }
     }
 }

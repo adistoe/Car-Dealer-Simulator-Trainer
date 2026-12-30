@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 use crate::game::types::Options;
+use crate::game::wear::Wear;
 use crate::settings::Settings;
 
 const SECTION: &str = "FinishAfterGarage";
@@ -63,6 +64,27 @@ impl PendingRepairs {
         settings.set_value(SECTION, id, Some(&flags.to_string()));
     }
 
+    /// The player has just undone this on purpose.
+    pub fn undo(&mut self, settings: &Settings, id: &str, wear: Wear) {
+        let undone = match wear {
+            Wear::Dirt => WASH,
+            Wear::Rust => BODY,
+            Wear::Wreck => WASH | BODY,
+            Wear::Parts => REPAIR,
+            Wear::Plates | Wear::Fuel => 0,
+        };
+        let Some(pending) = self.0.get_mut(id) else {
+            return;
+        };
+        pending.flags &= !undone;
+        let flags = pending.flags;
+        if flags == 0 {
+            self.remove(settings, id);
+        } else {
+            settings.set_value(SECTION, id, Some(&flags.to_string()));
+        }
+    }
+
     pub fn remove(&mut self, settings: &Settings, id: &str) {
         self.0.remove(id);
         settings.set_value(SECTION, id, None);
@@ -96,5 +118,20 @@ mod tests {
         assert!(pending.0.keys().eq(["A1"]));
         let options = pending.0["A1"].options();
         assert!(options.wash && options.body && !options.repair && !options.plates);
+    }
+
+    #[test]
+    fn undone_repairs_do_not_come_back() {
+        let settings = TempSettings::new();
+        let mut pending = PendingRepairs::default();
+        pending.add(&settings, "A1", &Options::default());
+        pending.undo(&settings, "A1", Wear::Dirt);
+        pending.undo(&settings, "A1", Wear::Fuel);
+        pending.undo(&settings, "B2", Wear::Dirt);
+        let options = PendingRepairs::load(&settings).0["A1"].options();
+        assert!(!options.wash && options.body && options.repair);
+        pending.undo(&settings, "A1", Wear::Rust);
+        pending.undo(&settings, "A1", Wear::Parts);
+        assert!(PendingRepairs::load(&settings).0.is_empty());
     }
 }

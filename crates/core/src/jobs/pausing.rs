@@ -66,7 +66,10 @@ impl Ui {
             run.on_hold = true;
             run.area_ready = false;
         });
-        if !matches!(job.task, Task::Repair { .. } | Task::Paint(_)) {
+        if !matches!(
+            job.task,
+            Task::Repair { .. } | Task::Paint(_) | Task::Wear(_)
+        ) {
             run_on_main_within(Duration::from_secs(2), release_area_later);
         }
         self.status(t(ALL_PAUSED));

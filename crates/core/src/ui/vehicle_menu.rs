@@ -17,6 +17,7 @@ use super::window::WM_SHAPE_MENUS;
 use super::{Ui, theme};
 use crate::game::types::{Car, Lock, Options, PartsMode, Place};
 use crate::game::vehicles::{COLOR_CHOICES, COLORS};
+use crate::game::wear::Wear;
 use crate::jobs::{SaleMode, Task};
 use crate::lang::{t, tf};
 use crate::win::common_controls::{DarkMenus, round_corners};
@@ -40,6 +41,8 @@ pub enum Choice {
     Repair(Options),
     /// Asks for the number first
     Mileage,
+    /// Undoes a repair
+    Wear(Wear),
     Photos,
     Sale(SaleMode),
     /// Locks or unlocks
@@ -234,6 +237,7 @@ impl Ui {
                 }),
                 photos: false,
             }),
+            Choice::Wear(wear) => Some(Task::Wear(wear)),
             Choice::Photos => Some(Task::Repair {
                 options: None,
                 photos: true,
@@ -299,6 +303,17 @@ impl Ui {
                 .map(|(text, options)| Entry::new(t(text), Choice::Repair(options), is_editable)),
         );
         entries.push(Entry::new(t("Set mileage …"), Choice::Mileage, is_editable));
+        let has_vehicle_outside = cars
+            .iter()
+            .any(|car| !car.garage && self.fits(car, false, is_direct));
+        let wears = Wear::ALL.map(|wear| {
+            let is_usable = is_editable && (has_vehicle_outside || !wear.is_paint());
+            Entry::new(t(wear.text()), Choice::Wear(wear), is_usable)
+        });
+        entries.push(Entry::Menu(
+            t("Undo care and repair").to_owned(),
+            wears.into(),
+        ));
         entries.push(Entry::new(t("Take photos"), Choice::Photos, is_editable));
         entries.push(Entry::Line);
         entries.extend(

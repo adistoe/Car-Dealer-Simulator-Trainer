@@ -21,6 +21,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Repair | Washes, polishes, repairs bodywork, parts, fluids and tires, up to 100 % |
 | Parts | Keeps the existing parts or installs stock, sport or race parts |
 | Tank, plates, mileage | Fills the tank, replaces the license plates, sets the mileage to 0 or any other number |
+| Undo repairs | Makes vehicles dirty, rusty or damaged again, for example for pawn shop requests |
 | Underground garage | Repairs stored vehicles without driving them out |
 | Photos | Takes the studio pictures of many vehicles one after another |
 | Free spaces | Shows at a glance how many spaces are free in every parking area, the showroom, the garage and on the Tow Transporter |
@@ -128,7 +129,7 @@ home, and new ones come only during the opening hours. It does not work while yo
 - **Highlight:** click a row next to its check box, with Ctrl or Shift for several rows. This is for quick
   actions in between and leaves the ticks alone. The buttons below the table ignore it.
 - **Right-click** the highlighted vehicles to run a single action on them: teleport, change the color,
-  install parts, one of the repairs, set the mileage, take photos, or put them up for sale with the price and options from
+  install parts, one of the repairs or its [opposite](#undo-care-and-repair), set the mileage, take photos, or put them up for sale with the price and options from
   the window. Vehicles that cannot be edited are left out. Ticks and highlights stay, so you can choose
   the next action right away.
 - **Tick unrepaired:** ticks all vehicles in the list whose condition is below the percentage next to
@@ -228,6 +229,24 @@ Vehicles in the underground garage are repaired, washed and refueled too. For th
 replaces the saved dirt images of the vehicle (`Saved\WashableMasks` in the game's AppData folder).
 When the vehicle leaves the garage while the trainer is running, it is checked once more after a few
 seconds.
+
+### Undo care and repair
+
+Some requests of the pawn shop ask for a dirty or rusty vehicle. Right-click a vehicle, or several highlighted
+ones, and choose the state under **Undo care and repair**:
+
+| Action | Result |
+|---|---|
+| Make dirty | Fits requests for a dirty vehicle |
+| Make rusty | Fits requests for a rusty vehicle, but not for a completely rusty one |
+| Make completely rusty (wreck) | Fits requests for a completely rusty vehicle. It also gets dirty and counts as a wreck in the game from then on, even after a repair |
+| Damage parts, exhaust, fluids and tires | Lowers parts and fluids to 30 %, and exhaust and tires may suffer too; the vehicle still drives. The windshield and the fuses stay as they are |
+| Put on old license plates | The vehicle has its used plates again |
+| Drain the tank to 5 % | Enough to get to a pump |
+
+The first three are not possible in the underground garage, so teleport the vehicle out first. The game shows
+the new condition after a few seconds. **Set mileage …** in the same right-click menu takes any number up to
+999'999 km.
 
 ### Take photos
 

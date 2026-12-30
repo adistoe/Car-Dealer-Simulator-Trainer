@@ -10,6 +10,7 @@ use crate::game::photo::{PhotoState, begin_photos, step_photos};
 use crate::game::repair::{Repair, check_score, improve};
 use crate::game::teleport::{PAINT_NOT_READY, teleport};
 use crate::game::types::{Options, Outcome, Place};
+use crate::game::wear::{Wear, wear_down};
 use crate::jobs::finish::repair_text;
 use crate::lang::{t, tf};
 use crate::log;
@@ -34,6 +35,7 @@ impl Ui {
             Task::Sale(sale) => self.sale_step(sale),
             Task::Teleport(place) => self.teleport_step(*place),
             Task::Paint(color) => self.paint_step(*color),
+            Task::Wear(wear) => self.wear_step(*wear),
             Task::Repair { options, photos } => self.repair_step(&job, options.as_ref(), *photos),
             Task::Fulfill { deal, order } => self.fulfill_step(*deal, order, &job.ids),
         }
@@ -183,6 +185,31 @@ impl Ui {
             _ => t("painted").to_owned(),
         };
         self.vehicle_done(&id, text, 200);
+    }
+
+    fn wear_step(&self, wear: Wear) {
+        let Some((id, _)) = self.next_vehicle() else {
+            return;
+        };
+        let Some(result) = run_on_main(|| wear_down(&id, wear)) else {
+            self.give_up();
+            return;
+        };
+        self.count(&result);
+        if result == Ok(Outcome::Done) {
+            if wear.is_paint() {
+                self.painted
+                    .update(|painted| painted.insert(id.clone(), Instant::now()));
+            }
+            self.pending
+                .update(|pending| pending.undo(&self.settings, &id, wear));
+        }
+        let text = match (&result, problem(&result)) {
+            (_, Some(problem)) => t("not changed: ").to_owned() + &problem,
+            (Ok(Outcome::Unchanged), _) => t("nothing to do").to_owned(),
+            _ => t("done").to_owned(),
+        };
+        self.vehicle_done(&id, text, 400);
     }
 
     fn repair_step(&self, job: &Job, options: Option<&Options>, photos: bool) {
