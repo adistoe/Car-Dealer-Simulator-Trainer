@@ -11,12 +11,17 @@ use crate::ue::{Call, FString, Obj, Result};
 
 const NOT_READABLE: &str = "The color cannot be read";
 
+/// A random position in a list, which must not be empty.
+pub fn random_index(count: usize) -> usize {
+    // Every `RandomState` has other keys.
+    (RandomState::new().hash_one(0) % count as u64) as usize
+}
+
 /// Any color except the special ones and the one to avoid.
 pub fn random_color(avoid: Option<usize>) -> usize {
     let mut colors: Vec<usize> = (0..FIRST_SPECIAL_COLOR).collect();
     colors.retain(|&color| Some(color) != avoid);
-    // Every `RandomState` has other keys.
-    colors[(RandomState::new().hash_one(0) % colors.len() as u64) as usize]
+    colors[random_index(colors.len())]
 }
 
 /// Paints a vehicle the way the game's paint shop does, with the same limits: no tuned vehicles,

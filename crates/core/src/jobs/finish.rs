@@ -119,10 +119,7 @@ impl Ui {
         }
         // Time for everything else before the queue goes on
         self.queue_checked.set(Some(Instant::now()));
-        if !matches!(
-            job.task,
-            Task::Repair { .. } | Task::Paint(_) | Task::Wear(_) | Task::Remove
-        ) {
+        if !job.stays_in_place() {
             run_on_main_within(Duration::from_secs(2), release_area_later);
         }
         self.main.stop_timer(timer::STEP);
@@ -132,6 +129,7 @@ impl Ui {
             run.queue.clear();
             run.photos.waiting.clear();
             run.selling = None;
+            run.tuning = None;
         });
         self.show_busy();
         if self.has_next_job() {
@@ -221,6 +219,21 @@ impl Ui {
                 let text = tf(
                     "{0}: {1}. {2} vehicles changed, {3} already like this, {4} not possible.",
                     &[&head, &t(wear.text()), &changed, &skipped, &failed],
+                );
+                self.report(&(text + &self.first_problem(&job, "not changed: ")));
+            }
+            Task::Tune(_) => {
+                let text = tf(
+                    "{0}: {1} vehicles tuned, {2} already like this, {3} not possible.",
+                    &[&head, &changed, &skipped, &failed],
+                );
+                self.report(&(text + &self.first_problem(&job, "not tuned: ")));
+            }
+            Task::ResetTuning => {
+                read_again = 7000;
+                let text = tf(
+                    "{0}: tuning removed from {1} vehicles, {2} had none, {3} not possible.",
+                    &[&head, &changed, &skipped, &failed],
                 );
                 self.report(&(text + &self.first_problem(&job, "not changed: ")));
             }

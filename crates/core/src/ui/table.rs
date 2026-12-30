@@ -877,6 +877,7 @@ impl Ui {
         self.fill(&keep);
         self.show_places();
         self.show_current();
+        self.show_tuning();
     }
 
     /// A click sorts by one column: ascending, descending, off. Shift+click does the same for one

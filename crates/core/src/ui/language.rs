@@ -8,6 +8,7 @@ use windows_sys::Win32::Graphics::Gdi::{RDW_FRAME, RDW_UPDATENOW};
 use super::items::KIND_NAMES;
 use super::{TITLE, Ui};
 use crate::app::{VERSION, run_on_main_within};
+use crate::game::tuning::PartKind;
 use crate::game::vehicles::{COLOR_CHOICES, COLORS};
 use crate::game::world::game_language;
 use crate::lang::{self, LANGUAGES, t, tf};
@@ -101,6 +102,11 @@ impl Ui {
             0,
         );
         self.translate_list(controls.trade.haggling, &HAGGLING, "SellHaggling", 0);
+        let kinds: Vec<&str> = std::iter::once("Random parts of every kind")
+            .chain(PartKind::ALL.map(PartKind::text))
+            .collect();
+        self.translate_list(controls.tuning.kind, &kinds, "TuningKind", 0);
+        self.fill_tuning_parts();
         let ranges = ["1.5", "2", "3", "5", "10"].map(|range| tf("Range × {0}", &[&range]));
         let mut talk = vec![t("As in game").to_owned()];
         talk.extend(ranges);

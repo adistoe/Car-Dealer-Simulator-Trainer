@@ -44,6 +44,11 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Automatic purchase and exchange | Accepts or turns down customers who want to sell or exchange their vehicle, by your list of vehicles |
 | Balance | Sets your money to any amount |
 
+| Tuning (UP 2 YOU DLC) | |
+|---|---|
+| Add tuning | Installs one part of your choice or random parts of every kind, free of charge |
+| Remove tuning | Turns a tuned vehicle back into an ordinary one |
+
 | Player and extras | |
 |---|---|
 | All apps everywhere | Adds the missing apps to the tablet and the office computer, in the same order on both |
@@ -134,7 +139,7 @@ home, and new ones come only during the opening hours. It does not work while yo
 - **Highlight:** click a row next to its check box, with Ctrl or Shift for several rows. This is for quick
   actions in between and leaves the ticks alone. The buttons below the table ignore it.
 - **Right-click** the highlighted vehicles to run a single action on them: teleport, change the color,
-  install parts, one of the repairs or its [opposite](#undo-care-and-repair), set the mileage, take photos, put them up for sale with the price and options from
+  install parts, add or remove tuning (with the DLC), one of the repairs or its [opposite](#undo-care-and-repair), set the mileage, take photos, put them up for sale with the price and options from
   the window, [sell them at once](#sell-now-and-remove) or remove them. The menu shows only what is possible
   right now. Vehicles that cannot be edited are left out. Ticks and highlights stay, so you can choose
   the next action right away.
@@ -225,8 +230,8 @@ added.
 ### Apply to
 
 The choice below the vehicle table sets which vehicles all sections use: the ticked ones, all (without the tow
-vehicles, after a confirmation), or the current/last vehicle you used. The title rows of **Edit vehicles** and **Put
-up for sale** show it too, also while they are folded. Ticking a vehicle switches back to **Ticked**.
+vehicles, after a confirmation), or the current/last vehicle you used. The title rows of **Edit vehicles**, **Put up
+for sale** and **Tuning** show it too, also while they are folded. Ticking a vehicle switches back to **Ticked**.
 **All** always means all vehicles, also those hidden by the search or the filter.
 
 ### Repair
@@ -346,6 +351,18 @@ four seconds, when the game has set up the paint, the trainer finishes it.
 It counts towards the game's vehicle limit; if that is reached, nothing is created. The vehicle is an
 ordinary one, not a "new vehicle" of the authorized dealer, so its price can be negotiated. The tow
 vehicles cannot be spawned.
+
+### Tuning
+
+This section needs the UP 2 YOU DLC and is gray without it.
+
+- **Tune now** adds parts to the vehicles chosen under [Apply to](#apply-to): a kind of part and one of its
+  variants, a random one, or random parts of every kind. Parts that do not exist for the model are left out. They
+  are free of charge and count towards the value of the vehicle.
+- **Remove all tuning** makes them ordinary vehicles again. It asks first, because you get no money for the parts.
+  A vehicle with a color of its own from the workshop gets the first standard color of its model.
+- Vehicles in the underground garage have to be driven out first. As in the workshop, vehicles in special colors
+  cannot be tuned.
 
 ### Trading and balance
 

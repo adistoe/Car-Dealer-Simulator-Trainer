@@ -84,6 +84,7 @@ const ORDER: [Section; Section::COUNT] = [
     Section::Edit,
     Section::Sale,
     Section::Spawn,
+    Section::Tuning,
     Section::Trade,
     Section::Deals,
     Section::Extras,
@@ -423,7 +424,7 @@ impl<'a> Arrangement<'a> {
             head - 2,
         );
         let mut bottom = y + head;
-        if self.ui.layout.is_open(section) {
+        if self.ui.is_section_open(section) {
             let top = bottom + self.s(ABOVE);
             let end = match section {
                 Section::Edit => self.edit(top),
@@ -434,6 +435,7 @@ impl<'a> Arrangement<'a> {
                 Section::Spawn => self.spawn(top),
                 Section::Items => self.items(top),
                 Section::Activity => self.activity(top),
+                Section::Tuning => self.tuning(top),
             };
             bottom = end + self.s(BELOW);
         } else {
@@ -666,6 +668,27 @@ impl<'a> Arrangement<'a> {
         };
         self.button(spawn.spawn_now, x, line, button);
         line + self.s(ROW)
+    }
+
+    fn tuning(&self, y: i32) -> i32 {
+        let tuning = &self.ui.controls.tuning;
+        let gap = self.s(12);
+        let (list, tune, reset) = (self.s(200), self.s(150), self.s(190));
+        let one_line = 2 * list + tune + reset + 3 * gap;
+        self.put(tuning.parts_title, self.left, y, self.width, self.s(TEXT));
+        let line = y + self.s(20);
+        self.combo(tuning.kind, self.left, line, list, 480);
+        self.combo(tuning.part, self.left + list + gap, line, list, 480);
+        let (x, line) = if one_line <= self.width {
+            (self.left + 2 * (list + gap), line)
+        } else {
+            (self.left, line + self.s(LINE))
+        };
+        self.button(tuning.tune_now, x, line, tune);
+        self.button(tuning.reset, x + tune + gap, line, reset);
+        let hint = line + self.s(LINE);
+        self.put(tuning.parts_hint, self.left, hint, self.width, self.s(TEXT));
+        hint + self.s(TEXT)
     }
 
     /// Automatic selling, in one line or two. Returns the bottom.

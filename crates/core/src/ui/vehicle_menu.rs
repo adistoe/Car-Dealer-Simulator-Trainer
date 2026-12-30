@@ -17,6 +17,7 @@ use super::dialog::Suggested;
 use super::format::number;
 use super::window::WM_SHAPE_MENUS;
 use super::{Ui, theme};
+use crate::game::tuning::Tuning;
 use crate::game::types::{Car, Lock, Options, PartsMode, Place};
 use crate::game::vehicles::{COLOR_CHOICES, COLORS};
 use crate::game::wear::Wear;
@@ -46,6 +47,10 @@ pub enum Choice {
     Mileage,
     /// Undoes a repair
     Wear(Wear),
+    /// Random parts of every kind
+    Tune,
+    /// Asks first
+    ResetTuning,
     Photos,
     Sale(SaleMode),
     /// Asks first
@@ -249,6 +254,8 @@ impl Ui {
                 photos: false,
             }),
             Choice::Wear(wear) => Some(Task::Wear(wear)),
+            Choice::Tune => Some(Task::Tune(Tuning::Everything)),
+            Choice::ResetTuning => self.ask_reset_tuning(&cars),
             Choice::Photos => Some(Task::Repair {
                 options: None,
                 photos: true,
@@ -323,6 +330,19 @@ impl Ui {
             .then_some(Task::Remove)
     }
 
+    /// Asks before the tuning parts are removed.
+    fn ask_reset_tuning(&self, cars: &[Car]) -> Option<Task> {
+        let is_direct = cars.len() == 1;
+        let meant = cars.iter().filter(|car| self.can_trade(car, is_direct));
+        let meant: Vec<Car> = meant.cloned().collect();
+        let question = tf(
+            "Remove all tuning parts from {0}? You get no money for them, and this cannot be undone.",
+            &[&names(&meant)],
+        );
+        self.ask(t("Remove tuning"), &question, Suggested::No)
+            .then_some(Task::ResetTuning)
+    }
+
     /// Whether a vehicle without an ad can be sold or removed.
     fn can_trade(&self, car: &Car, is_direct: bool) -> bool {
         !car.service && self.fits(car, false, is_direct)
@@ -376,10 +396,19 @@ impl Ui {
             let is_usable = is_editable && (has_dlc || !parts.needs_dlc());
             Entry::offer(t(text), Choice::Repair(options), is_usable)
         });
+        let can_tune = has_dlc && editable.iter().any(|car| !car.garage && !car.service);
+        let tuning = [
+            ("Random parts of every kind", Choice::Tune),
+            ("Remove all tuning …", Choice::ResetTuning),
+        ];
+        let tuning = tuning
+            .into_iter()
+            .filter_map(|(text, choice)| Entry::offer(t(text), choice, can_tune));
         let looks = [
             Entry::menu(t("Teleport to"), places),
             Entry::menu(t("Change color"), random.into_iter().chain(colors)),
             Entry::menu(t("Install parts"), parts),
+            Entry::menu(t("Tuning"), tuning),
         ];
 
         let repairs = repairs().into_iter().filter_map(|(text, options)| {
@@ -635,7 +664,12 @@ impl Ui {
         let format = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
         canvas.text_in(area, &row.text, format);
         if row.kind == RowKind::Menu {
-            self.draw_chevron(canvas, (rect.right - self.s(MARGIN), middle), false);
+            self.draw_chevron(
+                canvas,
+                (rect.right - self.s(MARGIN), middle),
+                false,
+                theme::MUTED,
+            );
             // Windows would draw its own black arrow over it.
             // SAFETY: Only changes what else is drawn for this row.
             unsafe { ExcludeClipRect(item.hDC, rect.left, rect.top, rect.right, rect.bottom) };

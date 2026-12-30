@@ -32,13 +32,14 @@ use crate::win::common_controls::Message;
 use crate::win::gdi::{Canvas, paint_window, shrink};
 
 /// The buttons in the blue of the logo
-const MAIN_ACTIONS: [u16; 6] = [
+const MAIN_ACTIONS: [u16; 7] = [
     id::REPAIR,
     id::TELEPORT,
     id::PAINT,
     id::SELL,
     id::SPAWN,
     id::ADD_ITEM,
+    id::TUNE,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -118,7 +119,7 @@ impl Ui {
         look: Look,
         edge: Option<(COLORREF, i32)>,
     ) {
-        let is_open = self.layout.is_open(section);
+        let is_open = self.is_section_open(section);
         canvas.fill(rect, &self.theme.background);
         let card = RECT {
             left: rect.left - 1,
@@ -133,20 +134,24 @@ impl Ui {
             canvas.smooth_box(shrink(rect, self.s(2), self.s(2)), self.s(6), fill, edge);
         }
         let center = (rect.left + self.s(16), i32::midpoint(rect.top, rect.bottom));
-        self.draw_chevron(canvas, center, is_open);
+        let (title_color, color) = match look {
+            Look::Off => (theme::TEXT_OFF, theme::TEXT_OFF),
+            _ => (theme::TEXT, theme::MUTED),
+        };
+        self.draw_chevron(canvas, center, is_open, color);
         let format = DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
         let mut area = rect;
         area.left += self.s(30);
         let title = t(section.title());
         {
             let _font = canvas.select(&self.theme.section);
-            canvas.set_text_color(theme::TEXT);
+            canvas.set_text_color(title_color);
             canvas.text_in(area, title, format | DT_LEFT);
             area.left += canvas.text_size(title).cx + self.s(24);
         }
         area.right -= self.s(12);
         let _font = canvas.select(&self.theme.font);
-        canvas.set_text_color(theme::MUTED);
+        canvas.set_text_color(color);
         canvas.text_in(
             area,
             &self.section_summary(section),
@@ -155,7 +160,7 @@ impl Ui {
     }
 
     /// Points down, or to the right.
-    pub fn draw_chevron(&self, canvas: Canvas, (x, y): (i32, i32), is_down: bool) {
+    pub fn draw_chevron(&self, canvas: Canvas, (x, y): (i32, i32), is_down: bool, color: COLORREF) {
         let scale = self.theme.dpi as f32 / 96.0;
         let points =
             [(-3.5, -1.75), (0.0, 1.75), (3.5, -1.75)].map(|(along, across): (f32, f32)| {
@@ -166,7 +171,7 @@ impl Ui {
                 };
                 (x as f32 + dx * scale, y as f32 + dy * scale)
             });
-        canvas.smooth_lines(&points, theme::MUTED, 1.6 * scale);
+        canvas.smooth_lines(&points, color, 1.6 * scale);
     }
 
     /// Rounded buttons: blue for the main actions, gray for the rest.

@@ -92,6 +92,10 @@ pub mod id {
     pub const SHOP: u16 = 143;
     pub const PAUSE_ALL: u16 = 144;
     pub const TICK_CURRENT: u16 = 145;
+    pub const TUNING_KIND: u16 = 146;
+    pub const TUNING_PART: u16 = 147;
+    pub const TUNE: u16 = 148;
+    pub const RESET_TUNING: u16 = 149;
 
     // The first of several controls of the same kind
     pub const TIMES: u16 = 200;
@@ -265,6 +269,17 @@ pub struct SpawnControls {
     pub spawn_now: Window,
 }
 
+pub struct TuningControls {
+    pub parts_title: Window,
+    pub parts_hint: Window,
+    /// Everything, or one kind of parts
+    pub kind: Combo,
+    /// The parts of that kind
+    pub part: Combo,
+    pub tune_now: Window,
+    pub reset: Window,
+}
+
 /// A number field with minus and plus.
 pub struct TimesControls {
     pub label: Window,
@@ -339,6 +354,7 @@ pub struct Controls {
     pub show: ShowroomControls,
     pub sale: SaleButtons,
     pub spawn: SpawnControls,
+    pub tuning: TuningControls,
     pub extras: ExtraControls,
     pub items: ItemControls,
     pub activity: ActivityControls,
@@ -779,6 +795,21 @@ impl Builder<'_> {
         }
     }
 
+    fn tuning_controls(&mut self) -> TuningControls {
+        self.section = Some(Section::Tuning);
+        TuningControls {
+            parts_title: self.heading("Tune vehicles"),
+            parts_hint: self.hint(
+                "Not for vehicles in the garage. The parts are free of charge and add to the value like those from the tuning workshop.",
+                SS_ENDELLIPSIS,
+            ),
+            kind: self.combo(id::TUNING_KIND),
+            part: self.combo(id::TUNING_PART),
+            tune_now: self.button("Tune now", id::TUNE),
+            reset: self.button("Remove all tuning", id::RESET_TUNING),
+        }
+    }
+
     fn times_controls(&mut self, index: usize) -> TimesControls {
         let (label, key) = TIMES[index];
         let number = self.settings.int(key, 1).clamp(1, 99).to_string();
@@ -942,6 +973,7 @@ impl Controls {
         let show = b.showroom_controls();
         let sale = b.sale_buttons();
         let spawn = b.spawn_controls();
+        let tuning = b.tuning_controls();
         let extras = b.extra_controls();
         let items = b.item_controls();
         let activity = b.activity_controls();
@@ -960,6 +992,7 @@ impl Controls {
             show,
             sale,
             spawn,
+            tuning,
             extras,
             items,
             activity,

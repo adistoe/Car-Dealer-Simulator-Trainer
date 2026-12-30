@@ -16,6 +16,7 @@ use crate::log;
 use crate::ui::dialog::Suggested;
 use crate::ui::layout::Scope;
 use crate::ui::trading::DEAL_NAMES;
+use crate::ui::tuning::tuning_text;
 use crate::ui::{Ui, timer};
 
 const NO_ADS: &str = "None of the chosen vehicles is for sale.";
@@ -108,6 +109,8 @@ impl Ui {
                 t(color.map_or("Random", |color| COLORS[color].name))
             ),
             Task::Wear(wear) => t(wear.text()).to_owned(),
+            Task::Tune(tuning) => format!("{}: {}", t("Tuning"), tuning_text(*tuning)),
+            Task::ResetTuning => t("Remove tuning").to_owned(),
             Task::Remove => t("Remove for good").to_owned(),
             Task::Repair {
                 options: Some(_), ..
@@ -294,6 +297,8 @@ impl Ui {
             }
             Task::Teleport(place) => log!("Teleport: {number} vehicles to area {}", place.0),
             Task::Paint(color) => log!("Paint: {number} vehicles, color {color:?}"),
+            Task::Tune(tuning) => log!("Tune: {number} vehicles, {tuning:?}"),
+            Task::ResetTuning => log!("Remove tuning: {number} vehicles"),
             Task::Remove => log!("Remove: {number} vehicles"),
             Task::Wear(wear) => log!("Wear: {number} vehicles, {wear:?}"),
             Task::Repair { options, photos } => {
@@ -315,7 +320,8 @@ impl Ui {
         };
         let ads = mode.is_some_and(|mode| mode != SaleMode::New);
         let others = mode.is_none_or(SaleMode::posts);
-        let leaves_service = mode.is_some_and(SaleMode::posts) || matches!(task, Task::Remove);
+        let leaves_service = mode.is_some_and(SaleMode::posts)
+            || matches!(task, Task::Remove | Task::Tune(_) | Task::ResetTuning);
         let snapshot = self.table.snapshot.get();
         let is_direct = ids.len() == 1;
         let fits = |car: &Car| {
@@ -463,6 +469,34 @@ impl Ui {
         });
         if let Some(ids) = ids {
             self.line_up(ids, Task::Paint(color));
+        }
+    }
+
+    pub fn start_tuning(&self) {
+        let tuning = self.chosen_tuning();
+        let ids = self.collect(false, |number| {
+            tf("Tune {0} vehicles: {1}?", &[&number, &tuning_text(tuning)])
+        });
+        if let Some(ids) = ids {
+            self.line_up(ids, Task::Tune(tuning));
+        }
+    }
+
+    pub fn start_tuning_reset(&self) {
+        let question = |number: usize| {
+            tf(
+                "Remove all tuning parts from {0} vehicles? You get no money for them, and this cannot be undone.",
+                &[&number],
+            )
+        };
+        let Some(ids) = self.collect(false, question) else {
+            return;
+        };
+        // `collect` asks only before it uses all vehicles.
+        let is_sure = self.layout.scope.get() == Scope::All
+            || self.ask(t("Remove tuning"), &question(ids.len()), Suggested::No);
+        if is_sure {
+            self.line_up(ids, Task::ResetTuning);
         }
     }
 

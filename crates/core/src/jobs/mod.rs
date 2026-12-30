@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use crate::game::deliveries::Order;
 use crate::game::sale_ads::SaleOptions;
+use crate::game::tuning::{Plan, Tuning};
 use crate::game::types::{Options, Outcome, Place};
 use crate::game::wear::Wear;
 use crate::lang::t;
@@ -63,6 +64,10 @@ pub enum Task {
     Paint(Option<usize>),
     /// The opposite of a repair
     Wear(Wear),
+    /// Adds tuning parts
+    Tune(Tuning),
+    /// Removes all tuning parts
+    ResetTuning,
     /// Removes the vehicles for good
     Remove,
     Sale(SaleTask),
@@ -103,6 +108,19 @@ impl Job {
 
     pub fn takes_photos(&self) -> bool {
         matches!(self.task, Task::Repair { photos: true, .. })
+    }
+
+    /// Whether the job works right where the vehicles are.
+    pub fn stays_in_place(&self) -> bool {
+        matches!(
+            self.task,
+            Task::Repair { .. }
+                | Task::Paint(_)
+                | Task::Wear(_)
+                | Task::Tune(_)
+                | Task::ResetTuning
+                | Task::Remove
+        )
     }
 
     pub fn repairs(&self) -> bool {
@@ -162,6 +180,8 @@ pub struct Run {
     pub on_hold: bool,
     /// The vehicle whose paint is still being updated, and since when
     pub wet: Option<(String, Instant)>,
+    /// The vehicle that is being tuned, with what is left to do
+    pub tuning: Option<(String, Plan)>,
     pub photos: PhotoRun,
     pub selling: Option<Selling>,
     /// Vehicles added to the sale queue

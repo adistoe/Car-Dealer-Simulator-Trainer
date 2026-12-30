@@ -33,7 +33,7 @@ const ENTER: u16 = IDOK as u16;
 const ESCAPE: u16 = IDCANCEL as u16;
 
 /// The buttons that start a job
-const JOB_BUTTONS: [u16; 7] = [
+const JOB_BUTTONS: [u16; 9] = [
     id::REPAIR,
     id::SELL,
     id::EDIT_AD,
@@ -41,6 +41,8 @@ const JOB_BUTTONS: [u16; 7] = [
     id::TELEPORT,
     id::PAINT,
     id::SPAWN,
+    id::TUNE,
+    id::RESET_TUNING,
 ];
 
 /// The position in a group of controls with consecutive numbers.
@@ -59,6 +61,7 @@ impl Ui {
         self.on_group_command(id, event)
             || self.on_window_command(id, event)
             || self.on_vehicle_command(id, event)
+            || self.on_tuning_command(id, event)
             || self.on_trade_command(id, event)
             || self.on_other_command(id, event)
     }
@@ -151,6 +154,24 @@ impl Ui {
             id::NEW_PLACE if is_selected => {
                 self.store_place(&self.places.spawn, controls.spawn.place, "SpawnTarget");
             }
+            _ => return false,
+        }
+        true
+    }
+
+    fn on_tuning_command(&self, id: u16, event: u32) -> bool {
+        let tuning = &self.controls.tuning;
+        let is_selected = event == CBN_SELCHANGE;
+        match id {
+            id::TUNING_KIND if is_selected => {
+                self.store_choice(tuning.kind, "TuningKind");
+                tuning.part.select(0);
+                self.fill_tuning_parts();
+                self.store_choice(tuning.part, "TuningPart");
+            }
+            id::TUNING_PART if is_selected => self.store_choice(tuning.part, "TuningPart"),
+            id::TUNE => self.start_tuning(),
+            id::RESET_TUNING => self.start_tuning_reset(),
             _ => return false,
         }
         true

@@ -85,6 +85,8 @@ impl Ui {
             sale.remove,
             sale.load,
             controls.spawn.spawn_now,
+            controls.tuning.tune_now,
+            controls.tuning.reset,
             controls.trade.set_money,
             controls.items.add,
             controls.list.worn,
@@ -103,6 +105,7 @@ impl Ui {
             controls.title.diagnostics.enable(false);
             controls.title.reload.enable(false);
         }
+        self.show_tuning();
     }
 
     fn waiting_text(&self) -> String {

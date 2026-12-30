@@ -246,6 +246,8 @@ impl Ui {
                 Task::Sale(_)
                     | Task::Paint(_)
                     | Task::Wear(_)
+                    | Task::Tune(_)
+                    | Task::ResetTuning
                     | Task::Remove
                     | Task::Fulfill { .. }
             )

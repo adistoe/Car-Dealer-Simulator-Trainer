@@ -107,7 +107,7 @@ impl Ui {
             rect.right - self.s(13),
             i32::midpoint(rect.top, rect.bottom),
         );
-        self.draw_chevron(canvas, center, true);
+        self.draw_chevron(canvas, center, true, theme::MUTED);
     }
 
     /// Draws an entry of a drop-down list, or its text in the closed list.

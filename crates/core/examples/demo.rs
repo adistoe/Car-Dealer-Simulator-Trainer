@@ -126,7 +126,7 @@ fn vehicles() -> Vec<Car> {
 
 fn take_snapshot() -> Snapshot {
     Snapshot {
-        dlc: true,
+        dlc: env::var_os("NO_DLC").is_none(),
         cars: vehicles(),
         areas: vec![
             Area::new(Place::FRONT, 14, 5),
@@ -159,8 +159,9 @@ unsafe extern "C" fn run_directly(
 fn prepare(folder: &Path, language: &str) -> std::io::Result<LoaderApi> {
     let settings = folder.join("Car Dealer Simulator Trainer");
     fs::create_dir_all(&settings)?;
+    let tuning = i32::from(env::var_os("SHOW_TUNING").is_some());
     let text = format!(
-        "[Settings]\r\nLanguage={language}\r\nOpen0=1\r\nOpen1=0\r\nOpen2=0\r\nOpen3=1\r\nOpen4=1\r\nOpen5=0\r\nOpen6=0\r\n[LockedVehicles]\r\nA10000=1\r\n"
+        "[Settings]\r\nLanguage={language}\r\nOpen0=1\r\nOpen1=0\r\nOpen2=0\r\nOpen3=1\r\nOpen4=1\r\nOpen5=0\r\nOpen6=0\r\nOpen8={tuning}\r\n[LockedVehicles]\r\nA10000=1\r\n"
     );
     fs::write(settings.join("CDSTrainer.ini"), text)?;
     let mut api = LoaderApi::new();

@@ -18,10 +18,11 @@ pub enum Section {
     Spawn,
     Items,
     Activity,
+    Tuning,
 }
 
 impl Section {
-    pub const COUNT: usize = 8;
+    pub const COUNT: usize = 9;
     pub const ALL: [Self; Self::COUNT] = [
         Self::Edit,
         Self::Trade,
@@ -31,6 +32,7 @@ impl Section {
         Self::Spawn,
         Self::Items,
         Self::Activity,
+        Self::Tuning,
     ];
 
     pub fn title(self) -> &'static str {
@@ -43,6 +45,7 @@ impl Section {
             Self::Spawn => "Spawn a vehicle",
             Self::Items => "Inventory and storage",
             Self::Activity => "Activity and sale queue",
+            Self::Tuning => "Tuning (UP 2 YOU DLC)",
         }
     }
 
@@ -106,7 +109,13 @@ impl Ui {
                 .map(model_name)
                 .unwrap_or_default(),
             Section::Activity => self.activity_summary(),
+            Section::Tuning => self.tuning_summary(),
         }
+    }
+
+    /// Whether the content is shown. The tuning section needs the DLC.
+    pub fn is_section_open(&self, section: Section) -> bool {
+        self.layout.is_open(section) && (section != Section::Tuning || self.has_dlc())
     }
 
     fn trade_summary(&self) -> String {
