@@ -152,6 +152,15 @@ enum Served {
     Sale(Sale),
 }
 
+/// Whether a customer of this type waits for the player.
+pub(super) fn is_waiting(client: Obj, kind: u8) -> bool {
+    client.is_a("BP_ClientBase_C")
+        && client.get("isWaitignForNegotiation") == Some(true)
+        && client.get("CanInteract") == Some(true)
+        && client.get("IsInNegotiation") == Some(false)
+        && client.get("VehicleSaleType") == Some(kind)
+}
+
 /// A customer who waits for the player.
 struct Client {
     obj: Obj,
@@ -161,15 +170,9 @@ struct Client {
 }
 
 impl Client {
-    /// `None` for customers who do something else. Leasing, trades and services are left to the
-    /// player.
+    /// `None` for customers who do something else.
     fn read(obj: Obj) -> Option<Self> {
-        let is_waiting = obj.is_a("BP_ClientBase_C")
-            && obj.get("isWaitignForNegotiation") == Some(true)
-            && obj.get("CanInteract") == Some(true)
-            && obj.get("IsInNegotiation") == Some(false)
-            && obj.get("VehicleSaleType") == Some(BUYS);
-        if !is_waiting {
+        if !is_waiting(obj, BUYS) {
             return None;
         }
         let ad = obj.get_obj("SelectedOffer")?;
@@ -184,11 +187,20 @@ impl Client {
     }
 }
 
-fn view_target(controller: Obj) -> Option<Obj> {
+pub(super) fn view_target(controller: Obj) -> Option<Obj> {
     Call::new(controller, "GetViewTarget")
         .run()
         .and_then(|mut r| r.out::<Obj>("ReturnValue"))
         .ok()
+}
+
+/// Returns to the old view after a talk; the game always returns to the walking player.
+pub(super) fn restore_view(controller: Obj, view: Option<Obj>) {
+    if let Some(view) = view.filter(|view| view.is_alive())
+        && view_target(controller) != Some(view)
+    {
+        run_quietly(Call::new(controller, "SetViewTargetWithBlend").arg("NewViewTarget", view));
+    }
 }
 
 /// Calls something that is only cosmetic, so it may fail.
@@ -231,12 +243,7 @@ fn sell_on_site(world: &World, controller: Obj, pawn: Obj, rules: &SellRules) ->
     let Some(sale) = talk_to(controller, &client, sale, rules) else {
         return Served::Tried;
     };
-    // The game always returns to the walking player.
-    if let Some(view) = view.filter(|view| view.is_alive())
-        && view_target(controller) != Some(view)
-    {
-        run_quietly(Call::new(controller, "SetViewTargetWithBlend").arg("NewViewTarget", view));
-    }
+    restore_view(controller, view);
     let sale = finish_sale(world, sale);
     FAILED.set(None);
     Served::Sale(sale)
@@ -244,7 +251,7 @@ fn sell_on_site(world: &World, controller: Obj, pawn: Obj, rules: &SellRules) ->
 
 /// Without the HUD the window does not take over the input; otherwise the game would forget all
 /// pressed keys.
-fn open_talk(controller: Obj, client: Obj) {
+pub(super) fn open_talk(controller: Obj, client: Obj) {
     run_quietly(Call::new(client, "SetIsWaiting").arg("Set", false));
     let hud = controller.get::<Option<Obj>>("MyHUD").flatten();
     controller.set("MyHUD", None::<Obj>);
@@ -252,11 +259,31 @@ fn open_talk(controller: Obj, client: Obj) {
     controller.set("MyHUD", hud);
 }
 
+/// Accepts or rejects. The window is closed here instead of by the game, which keeps it in `field`.
+pub(super) fn close_talk(controller: Obj, talk: Obj, field: &str, widget: Obj, accept: bool) {
+    let is_quiet = !is_menu_open(controller) && talk.set(field, None::<Obj>);
+    run_quietly(Call::new(
+        talk,
+        if accept {
+            "ButtonAcceptNew"
+        } else {
+            "ButtonRejectNew"
+        },
+    ));
+    if is_quiet && widget.is_alive() {
+        if let Some(hints) = widget.get_obj("HintsToHideWidget") {
+            run_quietly(Call::new(hints, "SetVisibility").arg("InVisibility", 3_u8));
+        }
+        run_quietly(Call::new(widget, "RemoveFromParent"));
+    }
+}
+
 /// Negotiates and ends the talk. Returns `None` if the negotiation is not readable.
 fn talk_to(controller: Obj, client: &Client, mut sale: Sale, rules: &SellRules) -> Option<Sale> {
+    const WIDGET: &str = "NegotiationsSellWidgetNEW";
     let talk = client.talk;
     let widget = talk
-        .get_obj("NegotiationsSellWidgetNEW")
+        .get_obj(WIDGET)
         .filter(|_| client.obj.get("IsInNegotiation") == Some(true));
     let read = |name: &str| talk.get::<f64>(name).filter(|_| widget.is_some());
     let start = read("NpcOffer").and_then(|npc| {
@@ -293,22 +320,7 @@ fn talk_to(controller: Obj, client: &Client, mut sale: Sale, rules: &SellRules) 
     sale.price = npc;
     sale.sold = npc >= 1.0 && rules.is_enough(npc, sale.value);
     log!("on-site customer: asked {asked:.0}, first offer {first:.0}, now {npc:.0}");
-    // The window is closed here instead of by the game.
-    let is_quiet = !is_menu_open(controller) && talk.set("NegotiationsSellWidgetNEW", None::<Obj>);
-    run_quietly(Call::new(
-        talk,
-        if sale.sold {
-            "ButtonAcceptNew"
-        } else {
-            "ButtonRejectNew"
-        },
-    ));
-    if let Some(widget) = widget.filter(|widget| is_quiet && widget.is_alive()) {
-        if let Some(hints) = widget.get_obj("HintsToHideWidget") {
-            run_quietly(Call::new(hints, "SetVisibility").arg("InVisibility", 3_u8));
-        }
-        run_quietly(Call::new(widget, "RemoveFromParent"));
-    }
+    close_talk(controller, talk, WIDGET, widget?, sale.sold);
     Some(sale)
 }
 
