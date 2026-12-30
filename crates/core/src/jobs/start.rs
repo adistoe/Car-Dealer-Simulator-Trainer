@@ -341,7 +341,7 @@ impl Ui {
             repair: edit.repair.is_checked(),
             plates: edit.plates.is_checked(),
             fuel: edit.fuel.is_checked(),
-            mileage: edit.mileage.is_checked(),
+            mileage: edit.mileage.is_checked().then_some(0),
             parts: PartsMode::ALL[edit.parts.selected().unwrap_or(0)],
         };
         let photos = edit.photos.is_checked();
@@ -364,7 +364,7 @@ impl Ui {
             if options.parts != PartsMode::Keep {
                 text += t("\nInstalled parts are replaced and not returned to storage.");
             }
-            if options.mileage {
+            if options.mileage.is_some() {
                 text += t("\nThe mileage is set to 0.");
             }
             if photos {

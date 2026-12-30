@@ -196,13 +196,13 @@ pub fn improve(id: &str, options: &Options) -> Result<Repair> {
         work.clean_plates();
     }
     work.clean_body();
-    if options.mileage
+    if let Some(mileage) = options.mileage.map(f64::from)
         && info
             .obj
             .get::<f64>("CurrentMileage")
-            .is_some_and(|km| km != 0.0)
+            .is_some_and(|km| km != mileage)
     {
-        work.result.changed |= info.obj.set("CurrentMileage", 0.0);
+        work.result.changed |= info.obj.set("CurrentMileage", mileage);
     }
     if options.fuel {
         work.fill_tank();

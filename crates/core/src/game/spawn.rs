@@ -231,7 +231,7 @@ pub fn finish_spawn(id: &str) -> Result<Repair> {
     improve(
         id,
         &Options {
-            mileage: true,
+            mileage: Some(0),
             ..Options::default()
         },
     )

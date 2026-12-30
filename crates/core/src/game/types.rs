@@ -29,7 +29,8 @@ pub struct Options {
     pub repair: bool,
     pub plates: bool,
     pub fuel: bool,
-    pub mileage: bool,
+    /// The new mileage in kilometers
+    pub mileage: Option<u32>,
     pub parts: PartsMode,
 }
 
@@ -40,7 +41,7 @@ impl Options {
         repair: false,
         plates: false,
         fuel: false,
-        mileage: false,
+        mileage: None,
         parts: PartsMode::Keep,
     };
 }
@@ -53,7 +54,7 @@ impl Default for Options {
             repair: true,
             plates: true,
             fuel: true,
-            mileage: false,
+            mileage: None,
             parts: PartsMode::Keep,
         }
     }

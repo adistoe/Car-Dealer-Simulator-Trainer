@@ -38,6 +38,8 @@ pub enum Choice {
     /// An index of `COLORS`
     Paint(usize),
     Repair(Options),
+    /// Asks for the number first
+    Mileage,
     Photos,
     Sale(SaleMode),
     /// Locks or unlocks
@@ -65,7 +67,7 @@ impl<C> Entry<C> {
 }
 
 /// The repairs that the menu can do one by one.
-fn repairs() -> [(&'static str, Options); 6] {
+fn repairs() -> [(&'static str, Options); 5] {
     let nothing = Options::NOTHING;
     [
         (
@@ -100,13 +102,6 @@ fn repairs() -> [(&'static str, Options); 6] {
             "Replace license plates",
             Options {
                 plates: true,
-                ..nothing
-            },
-        ),
-        (
-            "Set mileage to 0",
-            Options {
-                mileage: true,
                 ..nothing
             },
         ),
@@ -232,6 +227,13 @@ impl Ui {
                 options: Some(options),
                 photos: false,
             }),
+            Choice::Mileage => self.ask_mileage(&names(&cars)).map(|mileage| Task::Repair {
+                options: Some(Options {
+                    mileage: Some(mileage),
+                    ..Options::NOTHING
+                }),
+                photos: false,
+            }),
             Choice::Photos => Some(Task::Repair {
                 options: None,
                 photos: true,
@@ -246,6 +248,12 @@ impl Ui {
             let ids: Vec<String> = cars.into_iter().map(|car| car.id).collect();
             self.start_for(&ids, task);
         }
+    }
+
+    /// Asks for a mileage; 0 is suggested.
+    fn ask_mileage(&self, names: &str) -> Option<u32> {
+        let text = tf("New mileage of {0} in km:", &[&names]);
+        self.ask_number(t("Set mileage"), &text, 0, 6)
     }
 
     fn action_entries(&self, cars: &[Car]) -> Vec<Entry> {
@@ -290,6 +298,7 @@ impl Ui {
             repairs()
                 .map(|(text, options)| Entry::new(t(text), Choice::Repair(options), is_editable)),
         );
+        entries.push(Entry::new(t("Set mileage …"), Choice::Mileage, is_editable));
         entries.push(Entry::new(t("Take photos"), Choice::Photos, is_editable));
         entries.push(Entry::Line);
         entries.extend(

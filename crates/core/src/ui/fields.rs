@@ -52,7 +52,7 @@ impl Ui {
         }
     }
 
-    fn paint_field(&self, canvas: Canvas, rect: RECT, has_focus: bool) {
+    pub fn paint_field(&self, canvas: Canvas, rect: RECT, has_focus: bool) {
         let edge = has_focus.then(|| (theme::FOCUS, self.s(2)));
         canvas.smooth_box(rect, self.s(5), theme::FIELD, edge);
     }

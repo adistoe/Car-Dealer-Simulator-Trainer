@@ -20,7 +20,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Lock vehicles | Keeps vehicles such as your own car out of jobs for several vehicles, or, with a hard lock, out of everything |
 | Repair | Washes, polishes, repairs bodywork, parts, fluids and tires, up to 100 % |
 | Parts | Keeps the existing parts or installs stock, sport or race parts |
-| Tank, plates, mileage | Fills the tank, replaces the license plates, sets the mileage to 0 |
+| Tank, plates, mileage | Fills the tank, replaces the license plates, sets the mileage to 0 or any other number |
 | Underground garage | Repairs stored vehicles without driving them out |
 | Photos | Takes the studio pictures of many vehicles one after another |
 | Free spaces | Shows at a glance how many spaces are free in every parking area, the showroom, the garage and on the Tow Transporter |
@@ -128,7 +128,7 @@ home, and new ones come only during the opening hours. It does not work while yo
 - **Highlight:** click a row next to its check box, with Ctrl or Shift for several rows. This is for quick
   actions in between and leaves the ticks alone. The buttons below the table ignore it.
 - **Right-click** the highlighted vehicles to run a single action on them: teleport, change the color,
-  install parts, one of the repairs, take photos, or put them up for sale with the price and options from
+  install parts, one of the repairs, set the mileage, take photos, or put them up for sale with the price and options from
   the window. Vehicles that cannot be edited are left out. Ticks and highlights stay, so you can choose
   the next action right away.
 - **Tick unrepaired:** ticks all vehicles in the list whose condition is below the percentage next to

@@ -9,13 +9,14 @@ use windows_sys::Win32::Graphics::Gdi::{
     DT_LEFT, DT_NOPREFIX, DT_WORDBREAK, HDC, MONITOR_DEFAULTTONEAREST, MonitorFromWindow,
     RDW_UPDATENOW,
 };
-use windows_sys::Win32::UI::Controls::DRAWITEMSTRUCT;
+use windows_sys::Win32::UI::Controls::{DRAWITEMSTRUCT, EM_SETLIMITTEXT, EM_SETSEL};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BN_CLICKED, BS_OWNERDRAW, CreateWindowExW, DC_HASDEFID, DM_GETDEFID, DefWindowProcW,
-    DispatchMessageW, GetMessageW, IDCANCEL, IDOK, IsDialogMessageW, MSG, PostQuitMessage, SW_SHOW,
-    SW_SHOWNOACTIVATE, TranslateMessage, WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_DRAWITEM,
-    WM_ERASEBKGND, WM_NULL, WM_PAINT, WM_PRINTCLIENT, WM_SETFOCUS, WS_CAPTION, WS_CLIPCHILDREN,
-    WS_EX_CONTROLPARENT, WS_EX_DLGMODALFRAME, WS_POPUP, WS_SYSMENU, WS_TABSTOP,
+    DispatchMessageW, EN_KILLFOCUS, EN_SETFOCUS, ES_AUTOHSCROLL, ES_NUMBER, GetMessageW, IDCANCEL,
+    IDOK, IsDialogMessageW, MSG, PostQuitMessage, SW_SHOW, SW_SHOWNOACTIVATE, TranslateMessage,
+    WM_CLOSE, WM_COMMAND, WM_CTLCOLOREDIT, WM_DESTROY, WM_DRAWITEM, WM_ERASEBKGND, WM_NULL,
+    WM_PAINT, WM_PRINTCLIENT, WM_SETFOCUS, WS_CAPTION, WS_CLIPCHILDREN, WS_EX_CONTROLPARENT,
+    WS_EX_DLGMODALFRAME, WS_POPUP, WS_SYSMENU, WS_TABSTOP,
 };
 use windows_sys::core::w;
 
@@ -33,10 +34,13 @@ const MARGIN: i32 = 20;
 const TEXT_WIDTH: i32 = 440;
 const BUTTON: (i32, i32) = (100, 28);
 const GAP: i32 = 8;
+/// The box around the input field
+const FIELD: (i32, i32) = (140, 28);
 
 const YES: u16 = IDOK as u16;
 /// Escape sends this too
 const NO: u16 = IDCANCEL as u16;
+const INPUT: u16 = 100;
 
 /// The answer that the Enter key gives.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -52,6 +56,16 @@ pub struct Dialog {
     buttons: Cell<Option<[Window; 2]>>,
     pub suggested: Cell<Option<Window>>,
     answer: Cell<Option<bool>>,
+    /// Only if the question asks for a number
+    field: Cell<Option<(Window, RECT)>>,
+}
+
+/// The input field of a question.
+#[derive(Clone, Copy)]
+struct Input {
+    start: u32,
+    /// The highest number of digits
+    digits: usize,
 }
 
 pub unsafe extern "system" fn dialog_proc(
@@ -68,14 +82,33 @@ pub unsafe extern "system" fn dialog_proc(
 impl Ui {
     /// Asks a question and waits for yes or no.
     pub fn ask(&self, title: &str, question: &str, suggested: Suggested) -> bool {
+        self.open_dialog(title, question, suggested, None).is_some()
+    }
+
+    /// Asks for a number. Returns `None` if the player cancels or enters nothing.
+    pub fn ask_number(&self, title: &str, text: &str, start: u32, digits: usize) -> Option<u32> {
+        let input = Input { start, digits };
+        self.open_dialog(title, text, Suggested::Yes, Some(input))?
+            .parse()
+            .ok()
+    }
+
+    /// Shows the dialog. Returns the text of the input field, or `None` for a no.
+    fn open_dialog(
+        &self,
+        title: &str,
+        question: &str,
+        suggested: Suggested,
+        input: Option<Input>,
+    ) -> Option<String> {
         if self.dialog.buttons.get().is_some() {
-            return false;
+            return None;
         }
         self.dialog.text.set(question.to_owned());
         self.dialog.answer.set(None);
-        let window = self.create_dialog(title, question, suggested);
+        let window = self.create_dialog(title, question, suggested, input);
         if window.0.is_null() {
-            return false;
+            return None;
         }
         self.main.enable(false);
         // Without this, the buttons are white for a moment.
@@ -90,14 +123,22 @@ impl Ui {
         self.wait_for_answer(window);
         // The main window comes to the front only if it is enabled first.
         self.main.enable(true);
+        let field = self.dialog.field.take();
+        let text = field.map_or_else(String::new, |(field, _)| field.text());
         window.destroy();
         self.hot.set(None);
         self.dialog.buttons.set(None);
         self.dialog.suggested.set(None);
-        self.dialog.answer.get() == Some(true)
+        (self.dialog.answer.get() == Some(true)).then_some(text)
     }
 
-    fn create_dialog(&self, title: &str, question: &str, suggested: Suggested) -> Window {
+    fn create_dialog(
+        &self,
+        title: &str,
+        question: &str,
+        suggested: Suggested,
+        input: Option<Input>,
+    ) -> Window {
         let (button_width, button_height) = (self.s(BUTTON.0), self.s(BUTTON.1));
         let (margin, gap) = (self.s(MARGIN), self.s(GAP));
         let text = {
@@ -109,7 +150,12 @@ impl Ui {
                 .text_bounds(question, self.s(TEXT_WIDTH), format)
         };
         let width = text.cx.max(self.s(280)) + 2 * margin;
-        let buttons_top = margin + text.cy + margin;
+        let field_top = margin + text.cy + self.s(10);
+        let text_bottom = match input {
+            Some(_) => field_top + self.s(FIELD.1),
+            None => margin + text.cy,
+        };
+        let buttons_top = text_bottom + margin;
         let height = buttons_top + button_height + self.s(16);
 
         let title = wide(title);
@@ -144,7 +190,15 @@ impl Ui {
 
         let no_left = width - margin - button_width;
         let yes_left = no_left - gap - button_width;
-        let buttons = [("Yes", YES, yes_left), ("No", NO, no_left)].map(|(text, id, left)| {
+        let (yes, no) = if input.is_some() {
+            ("OK", "Cancel")
+        } else {
+            ("Yes", "No")
+        };
+        if let Some(input) = input {
+            self.create_input(window, field_top, input);
+        }
+        let buttons = [(yes, YES, yes_left), (no, NO, no_left)].map(|(text, id, left)| {
             let button = create_child(
                 w!("BUTTON"),
                 t(text),
@@ -164,6 +218,37 @@ impl Ui {
             .suggested
             .set(Some(buttons[usize::from(suggested == Suggested::No)]));
         window
+    }
+
+    fn create_input(&self, window: Window, top: i32, input: Input) {
+        let left = self.s(MARGIN);
+        let rect = RECT {
+            left,
+            top,
+            right: left + self.s(FIELD.0),
+            bottom: top + self.s(FIELD.1),
+        };
+        let height = self.s(16);
+        let place = (
+            rect.left + self.s(9),
+            i32::midpoint(rect.top, rect.bottom) - height / 2,
+            rect.right - rect.left - self.s(18),
+            height,
+        );
+        let field = create_child(
+            w!("EDIT"),
+            &input.start.to_string(),
+            (ES_NUMBER | ES_AUTOHSCROLL) as u32 | WS_TABSTOP,
+            0,
+            place,
+            window,
+            INPUT,
+            self.instance,
+        );
+        field.set_font(self.theme.font.as_font());
+        field.send_number(EM_SETLIMITTEXT, input.digits, 0);
+        field.send_number(EM_SETSEL, 0, -1);
+        self.dialog.field.set(Some((field, rect)));
     }
 
     /// Puts the dialog in the middle of the main window, but not outside the screen.
@@ -216,6 +301,10 @@ impl Ui {
                 NO => answer(false),
                 _ => {}
             },
+            WM_COMMAND if matches!((wparam >> 16) as u32, EN_SETFOCUS | EN_KILLFOCUS) => {
+                window.invalidate();
+            }
+            WM_CTLCOLOREDIT => return Some(self.color_field(Canvas(wparam as HDC))),
             WM_CLOSE | WM_DESTROY => answer(false),
             // Enter presses the button with the focus.
             DM_GETDEFID => {
@@ -226,7 +315,10 @@ impl Ui {
                     .or(self.dialog.suggested.get())?;
                 return Some(((DC_HASDEFID << 16) | u32::from(button.id())) as LRESULT);
             }
-            WM_SETFOCUS => self.dialog.suggested.get()?.focus(),
+            WM_SETFOCUS => match self.dialog.field.get() {
+                Some((field, _)) => field.focus(),
+                None => self.dialog.suggested.get()?.focus(),
+            },
             WM_DRAWITEM => {
                 // SAFETY: Windows sends this structure with the message.
                 self.draw_item(unsafe { &*(lparam as *const DRAWITEMSTRUCT) });
@@ -255,5 +347,8 @@ impl Ui {
         self.dialog.text.with(|text| {
             canvas.text_in(area, text, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
         });
+        if let Some((field, rect)) = self.dialog.field.get() {
+            self.paint_field(canvas, rect, field.has_focus());
+        }
     }
 }
