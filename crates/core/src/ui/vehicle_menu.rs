@@ -58,8 +58,8 @@ pub enum Entry<C = Choice> {
     Title(String),
     /// Below the title: the player has locked the vehicle
     Warning(String, COLORREF),
-    /// An index of `COLORS`; `None` is gray
-    Color(usize, Option<C>),
+    /// An index of `COLORS`
+    Color(usize, C),
     Menu(String, Vec<Self>),
     Line,
 }
@@ -67,6 +67,17 @@ pub enum Entry<C = Choice> {
 impl<C> Entry<C> {
     pub fn new(text: &str, choice: C, is_usable: bool) -> Self {
         Self::Item(text.to_owned(), is_usable.then_some(choice))
+    }
+
+    /// `None` if the choice is not usable, for menus that leave such entries out.
+    fn offer(text: &str, choice: C, is_usable: bool) -> Option<Self> {
+        is_usable.then(|| Self::new(text, choice, true))
+    }
+
+    /// A menu, or nothing if it would be empty.
+    fn menu(text: &str, entries: impl Iterator<Item = Self>) -> Option<Self> {
+        let entries: Vec<Self> = entries.collect();
+        (!entries.is_empty()).then(|| Self::Menu(text.to_owned(), entries))
     }
 }
 
@@ -166,13 +177,8 @@ fn build<C: Copy>(entries: &[Entry<C>], choices: &mut Vec<C>, rows: &mut Vec<Men
                 }
                 &Entry::Color(color, choice) => {
                     sample = Some(screen_color(COLORS[color].rgb));
-                    let text = t(COLORS[color].name);
-                    if let Some(choice) = choice {
-                        choices.push(choice);
-                        (text, RowKind::Item, 0, choices.len())
-                    } else {
-                        (text, RowKind::Off, MF_GRAYED, 0)
-                    }
+                    choices.push(choice);
+                    (t(COLORS[color].name), RowKind::Item, 0, choices.len())
                 }
                 Entry::Title(text) => (text.as_str(), RowKind::Title, MF_GRAYED, 0),
                 Entry::Warning(text, color) => {
@@ -261,73 +267,86 @@ impl Ui {
         self.ask_number(t("Set mileage"), &text, 0, 6)
     }
 
+    /// Only what is possible for at least one of the vehicles.
     fn action_entries(&self, cars: &[Car]) -> Vec<Entry> {
+        let mut entries = vec![Entry::Title(names(cars))];
+        entries.extend(self.lock_warning(cars));
+        for group in self.action_groups(cars) {
+            if !group.is_empty() {
+                entries.push(Entry::Line);
+                entries.extend(group);
+            }
+        }
+        entries
+    }
+
+    fn action_groups(&self, cars: &[Car]) -> [Vec<Entry>; 3] {
         // Vehicles locked by the player are only changed one by one.
         let is_direct = cars.len() == 1;
-        let editable = cars.iter().filter(|car| self.fits(car, false, is_direct));
-        let editable = editable.count();
-        let is_editable = editable > 0;
+        let editable: Vec<&Car> = cars
+            .iter()
+            .filter(|car| self.fits(car, false, is_direct))
+            .collect();
+        let is_editable = !editable.is_empty();
+        let is_outside = editable.iter().any(|car| !car.garage);
+        let can_trade = editable.iter().any(|car| !car.service);
         let is_for_sale = cars.iter().any(|car| self.fits(car, true, is_direct));
-        let title = names(cars);
+
         let places = self.places.teleport.entries().into_iter();
-        let places = places.map(|(place, name)| {
-            let fits = place != Place::POSITION || editable == 1;
-            Entry::new(&name, Choice::Teleport(place), is_editable && fits)
+        let places = places.filter_map(|(place, name)| {
+            let fits = place != Place::POSITION || editable.len() == 1;
+            Entry::offer(&name, Choice::Teleport(place), is_editable && fits)
         });
+        let random = Entry::offer(t("Random"), Choice::Paint(None), is_editable);
         let colors = (0..COLOR_CHOICES)
-            .map(|color| Entry::Color(color, is_editable.then_some(Choice::Paint(Some(color)))));
-        let random = Entry::new(t("Random"), Choice::Paint(None), is_editable);
-        let colors = std::iter::once(random).chain(colors);
+            .filter(|_| is_editable)
+            .map(|color| Entry::Color(color, Choice::Paint(Some(color))));
         let has_dlc = self.table.snapshot.with(|snapshot| snapshot.dlc);
         let parts = [
             ("Stock parts", PartsMode::Stock),
             ("Sport parts", PartsMode::Sport),
             ("Race parts", PartsMode::Race),
-        ]
-        .map(|(text, parts)| {
+        ];
+        let parts = parts.into_iter().filter_map(|(text, parts)| {
             let options = Options {
                 parts,
                 ..Options::NOTHING
             };
             let is_usable = is_editable && (has_dlc || !parts.needs_dlc());
-            Entry::new(t(text), Choice::Repair(options), is_usable)
+            Entry::offer(t(text), Choice::Repair(options), is_usable)
         });
-        let mut entries = vec![Entry::Title(title)];
-        entries.extend(self.lock_warning(cars));
-        entries.extend([
-            Entry::Line,
-            Entry::Menu(t("Teleport to").to_owned(), places.collect()),
-            Entry::Menu(t("Change color").to_owned(), colors.collect()),
-            Entry::Menu(t("Install parts").to_owned(), parts.into()),
-            Entry::Line,
-        ]);
-        entries.extend(
-            repairs()
-                .map(|(text, options)| Entry::new(t(text), Choice::Repair(options), is_editable)),
-        );
-        entries.push(Entry::new(t("Set mileage …"), Choice::Mileage, is_editable));
-        let has_vehicle_outside = cars
-            .iter()
-            .any(|car| !car.garage && self.fits(car, false, is_direct));
-        let wears = Wear::ALL.map(|wear| {
-            let is_usable = is_editable && (has_vehicle_outside || !wear.is_paint());
-            Entry::new(t(wear.text()), Choice::Wear(wear), is_usable)
+        let looks = [
+            Entry::menu(t("Teleport to"), places),
+            Entry::menu(t("Change color"), random.into_iter().chain(colors)),
+            Entry::menu(t("Install parts"), parts),
+        ];
+
+        let repairs = repairs().into_iter().filter_map(|(text, options)| {
+            Entry::offer(t(text), Choice::Repair(options), is_editable)
         });
-        entries.push(Entry::Menu(
-            t("Undo care and repair").to_owned(),
-            wears.into(),
-        ));
-        entries.push(Entry::new(t("Take photos"), Choice::Photos, is_editable));
-        entries.push(Entry::Line);
-        entries.extend(
-            [
-                ("Put up for sale", SaleMode::New, is_editable),
-                ("Change ad", SaleMode::Edit, is_for_sale),
-                ("Take off sale", SaleMode::Remove, is_for_sale),
-            ]
-            .map(|(text, mode, is_usable)| Entry::new(t(text), Choice::Sale(mode), is_usable)),
-        );
-        entries
+        let wears = Wear::ALL.into_iter().filter_map(|wear| {
+            let is_usable = is_editable && (is_outside || !wear.is_paint());
+            Entry::offer(t(wear.text()), Choice::Wear(wear), is_usable)
+        });
+        let care = [
+            Entry::offer(t("Set mileage …"), Choice::Mileage, is_editable),
+            Entry::menu(t("Undo care and repair"), wears),
+            Entry::offer(t("Take photos"), Choice::Photos, is_outside),
+        ];
+
+        let sales = [
+            ("Put up for sale", SaleMode::New, can_trade),
+            ("Change ad", SaleMode::Edit, is_for_sale),
+            ("Take off sale", SaleMode::Remove, is_for_sale),
+        ];
+        let sales = sales.into_iter().filter_map(|(text, mode, is_usable)| {
+            Entry::offer(t(text), Choice::Sale(mode), is_usable)
+        });
+        [
+            looks.into_iter().flatten().collect(),
+            repairs.chain(care.into_iter().flatten()).collect(),
+            sales.collect(),
+        ]
     }
 
     /// The vehicles whose lock set by the player fits.

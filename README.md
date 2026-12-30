@@ -133,7 +133,7 @@ home, and new ones come only during the opening hours. It does not work while yo
   actions in between and leaves the ticks alone. The buttons below the table ignore it.
 - **Right-click** the highlighted vehicles to run a single action on them: teleport, change the color,
   install parts, one of the repairs or its [opposite](#undo-care-and-repair), set the mileage, take photos, or put them up for sale with the price and options from
-  the window. Vehicles that cannot be edited are left out. Ticks and highlights stay, so you can choose
+  the window. The menu shows only what is possible right now. Vehicles that cannot be edited are left out. Ticks and highlights stay, so you can choose
   the next action right away.
 - **Tick current/last:** ticks and highlights the vehicle you are sitting in or sat in last and scrolls to
   it. Other ticks stay. If the search or the filter hides it, they are cleared.
