@@ -184,50 +184,6 @@ home, and new ones come only during the opening hours. It does not work while yo
 | Location | Where the vehicle is parked, with the space number |
 | Status | Whether the vehicle can be edited |
 
-### Activity and sale queue
-
-The list on the left shows the running job, the vehicles that come next, the sale queue, and the automatic
-functions that are waiting for something. The list on the right shows the latest results; right-click it to
-clear it.
-
-Serving customers and taking safes wait while the tablet, the PC or another menu of the game is open. The
-list then shows what they wait for, for example "paused by the tablet".
-
-**Jobs line up:** if you start a job while another one is running, it runs afterwards, with the options
-chosen when you clicked. You can start the next job for the same vehicles right away, for example repair
-them and then teleport them. Your jobs go before the sale queue. **Put first**, **Put last** and
-**Remove from the queue** in the right-click menu of the list work for lined up jobs too, and **Cancel** ends
-only the running one. **Reload** waits until the running and lined up jobs are done, and asks first
-if paused ones would be lost. Closing the trainer ends all jobs.
-
-**Pause all** in the header of the list stops everything in it: jobs, the sale queue and the automatic
-functions. The vehicle in work is finished first, and new jobs only line up until you click **Continue all**.
-To pause only some entries, select them and choose **Pause** or **Continue** in the right-click menu; the
-others go on meanwhile. Vehicles that come next in the running job then get a paused job of their own.
-
-If **Put up for sale** finds no free space on the front parking, the remaining vehicles go into the **sale
-queue**. They lose their ticks and turn purple. As soon as a space is free, the next vehicle that fits is
-photographed if needed, parked and put up for sale, with the price range and options chosen when it was
-added.
-
-- **Add** vehicles with **Put up for sale** or **Sell now**. Those added with **Sell now** go before the
-  others and are sold as soon as they have a space.
-- **Remove** them with a right-click and **Remove from the queue** or the Del key in the list, by
-  right-clicking them in the vehicle table, or with **Take off sale**. Locking a vehicle removes it too.
-- **Put first** and **Put last** in the same right-click menu move the selected vehicles to the top or the end.
-- **Pause sale queue** in the header of the list stops only the sale queue until you click **Continue sale
-  queue**.
-- **Change ad** gives waiting vehicles the price and options chosen now.
-- The automatic functions, such as selling to customers, the showroom and the faster transporter, go on during
-  jobs. They only leave the vehicles of running and lined up jobs alone.
-- The queue only takes its turn when none of your own jobs is running or ready to run.
-- If a vehicle cannot be put up for sale, for example because you are sitting in it, it stays in the queue,
-  the reason is shown and the next attempt follows after a minute or more. The others go first meanwhile.
-- **Cancel** while a vehicle from the queue is being put up for sale pauses the queue; **Continue sale
-  queue** resumes it.
-- The front parking has to be loaded, so the queue waits while you are far away. It is kept when you close
-  the trainer.
-
 ### Apply to
 
 The choice below the vehicle table sets which vehicles all sections use: the ticked ones, all (without the tow
@@ -299,6 +255,30 @@ repair and tuning workshops refuse vehicles painted in them. Existing photos kee
 With **Random**, also in the right-click menu, every vehicle gets another color than before, but never a
 special one.
 
+### Tuning
+
+This section needs the UP 2 YOU DLC and is gray without it.
+
+- **Tune now** adds parts to the vehicles chosen under [Apply to](#apply-to): a kind of part and one of its
+  variants, a random one, or random parts of every kind. Parts that do not exist for the model are left out. They
+  are free of charge and count towards the value of the vehicle.
+- **Remove all tuning** makes them ordinary vehicles again. It asks first, because you get no money for the parts.
+  A vehicle with a color of its own from the workshop gets the first standard color of its model.
+- Vehicles in the underground garage have to be driven out first. As in the workshop, vehicles in special colors
+  cannot be tuned.
+
+**Tuning customers** are the ones who want their vehicle tuned:
+
+| Choice | What happens |
+|---|---|
+| Leave them to me | Nothing |
+| Turn all down | They are sent away |
+| Accept all | Their orders are accepted, the work is up to you |
+| Accept, tune and hand back | Installs random parts of the kinds the customer wants, parks the vehicle on the hand-back parking and hands it back for the full price once the customer is there |
+
+The last one also finishes orders you accepted yourself. Vehicles you are sitting in are left alone. If the vehicle
+limit is reached, a customer is left to you. Everything waits while a menu of the game is open.
+
 ### Put up for sale
 
 - **Put up for sale** posts the same ad as the office computer. It uses all photos of the vehicle and
@@ -352,30 +332,6 @@ four seconds, when the game has set up the paint, the trainer finishes it.
 It counts towards the game's vehicle limit; if that is reached, nothing is created. The vehicle is an
 ordinary one, not a "new vehicle" of the authorized dealer, so its price can be negotiated. The tow
 vehicles cannot be spawned.
-
-### Tuning
-
-This section needs the UP 2 YOU DLC and is gray without it.
-
-- **Tune now** adds parts to the vehicles chosen under [Apply to](#apply-to): a kind of part and one of its
-  variants, a random one, or random parts of every kind. Parts that do not exist for the model are left out. They
-  are free of charge and count towards the value of the vehicle.
-- **Remove all tuning** makes them ordinary vehicles again. It asks first, because you get no money for the parts.
-  A vehicle with a color of its own from the workshop gets the first standard color of its model.
-- Vehicles in the underground garage have to be driven out first. As in the workshop, vehicles in special colors
-  cannot be tuned.
-
-**Tuning customers** are the ones who want their vehicle tuned:
-
-| Choice | What happens |
-|---|---|
-| Leave them to me | Nothing |
-| Turn all down | They are sent away |
-| Accept all | Their orders are accepted, the work is up to you |
-| Accept, tune and hand back | Installs random parts of the kinds the customer wants, parks the vehicle on the hand-back parking and hands it back for the full price once the customer is there |
-
-The last one also finishes orders you accepted yourself. Vehicles you are sitting in are left alone. If the vehicle
-limit is reached, a customer is left to you. Everything waits while a menu of the game is open.
 
 ### Trading and balance
 
@@ -487,6 +443,50 @@ changed in the save (vehicles, balance, contracts) stays.
   (upgrades, robots, packs, trophies) and items of a DLC you do not own.
 - The game sets fuses back to 100 % when it loads a save, and employees who sell parts also sell the ones
   you add.
+
+### Activity and sale queue
+
+The list on the left shows the running job, the vehicles that come next, the sale queue, and the automatic
+functions that are waiting for something. The list on the right shows the latest results; right-click it to
+clear it.
+
+Serving customers and taking safes wait while the tablet, the PC or another menu of the game is open. The
+list then shows what they wait for, for example "paused by the tablet".
+
+**Jobs line up:** if you start a job while another one is running, it runs afterwards, with the options
+chosen when you clicked. You can start the next job for the same vehicles right away, for example repair
+them and then teleport them. Your jobs go before the sale queue. **Put first**, **Put last** and
+**Remove from the queue** in the right-click menu of the list work for lined up jobs too, and **Cancel** ends
+only the running one. **Reload** waits until the running and lined up jobs are done, and asks first
+if paused ones would be lost. Closing the trainer ends all jobs.
+
+**Pause all** in the header of the list stops everything in it: jobs, the sale queue and the automatic
+functions. The vehicle in work is finished first, and new jobs only line up until you click **Continue all**.
+To pause only some entries, select them and choose **Pause** or **Continue** in the right-click menu; the
+others go on meanwhile. Vehicles that come next in the running job then get a paused job of their own.
+
+If **Put up for sale** finds no free space on the front parking, the remaining vehicles go into the **sale
+queue**. They lose their ticks and turn purple. As soon as a space is free, the next vehicle that fits is
+photographed if needed, parked and put up for sale, with the price range and options chosen when it was
+added.
+
+- **Add** vehicles with **Put up for sale** or **Sell now**. Those added with **Sell now** go before the
+  others and are sold as soon as they have a space.
+- **Remove** them with a right-click and **Remove from the queue** or the Del key in the list, by
+  right-clicking them in the vehicle table, or with **Take off sale**. Locking a vehicle removes it too.
+- **Put first** and **Put last** in the same right-click menu move the selected vehicles to the top or the end.
+- **Pause sale queue** in the header of the list stops only the sale queue until you click **Continue sale
+  queue**.
+- **Change ad** gives waiting vehicles the price and options chosen now.
+- The automatic functions, such as selling to customers, the showroom and the faster transporter, go on during
+  jobs. They only leave the vehicles of running and lined up jobs alone.
+- The queue only takes its turn when none of your own jobs is running or ready to run.
+- If a vehicle cannot be put up for sale, for example because you are sitting in it, it stays in the queue,
+  the reason is shown and the next attempt follows after a minute or more. The others go first meanwhile.
+- **Cancel** while a vehicle from the queue is being put up for sale pauses the queue; **Continue sale
+  queue** resumes it.
+- The front parking has to be loaded, so the queue waits while you are far away. It is kept when you close
+  the trainer.
 
 ### Never touched
 

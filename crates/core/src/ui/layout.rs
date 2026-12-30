@@ -80,15 +80,15 @@ impl Layout {
 
 /// The sections from top to bottom.
 const ORDER: [Section; Section::COUNT] = [
-    Section::Activity,
     Section::Edit,
+    Section::Tuning,
     Section::Sale,
     Section::Spawn,
-    Section::Tuning,
     Section::Trade,
     Section::Deals,
     Section::Extras,
     Section::Items,
+    Section::Activity,
 ];
 
 const MANY_CONTROLS: i32 = 200;
