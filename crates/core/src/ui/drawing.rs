@@ -14,9 +14,10 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    BM_GETCHECK, BN_CLICKED, UISF_HIDEFOCUS, WM_COMMAND, WM_DRAWITEM, WM_ERASEBKGND,
-    WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_NCCALCSIZE, WM_NCPAINT, WM_NOTIFY, WM_PAINT,
-    WM_PRINTCLIENT, WM_QUERYUISTATE, WM_RBUTTONUP, WM_SIZE,
+    BM_GETCHECK, BN_CLICKED, IDC_HAND, LoadCursorW, SetCursor, UISF_HIDEFOCUS, WM_COMMAND,
+    WM_DRAWITEM, WM_ERASEBKGND, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_NCCALCSIZE,
+    WM_NCPAINT, WM_NOTIFY, WM_PAINT, WM_PRINTCLIENT, WM_QUERYUISTATE, WM_RBUTTONUP, WM_SETCURSOR,
+    WM_SIZE,
 };
 
 use super::controls::id;
@@ -452,6 +453,16 @@ pub fn on_button(message: Message) -> Option<LRESULT> {
         ),
         _ => None,
     }
+}
+
+/// The messages of the status text, which can be clicked.
+pub fn on_status(message: Message) -> Option<LRESULT> {
+    if message.id != WM_SETCURSOR {
+        return None;
+    }
+    // SAFETY: This is a cursor of Windows.
+    unsafe { SetCursor(LoadCursorW(std::ptr::null_mut(), IDC_HAND)) };
+    Some(1)
 }
 
 /// The messages of the progress bar.

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use windows_sys::Win32::UI::Controls::BST_CHECKED;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BM_GETCHECK, BN_CLICKED, BN_DOUBLECLICKED, CBN_CLOSEUP, CBN_DROPDOWN, CBN_SELCHANGE, EN_CHANGE,
-    EN_KILLFOCUS, IDCANCEL, IDOK,
+    EN_KILLFOCUS, IDCANCEL, IDOK, STN_CLICKED,
 };
 
 use super::controls::id;
@@ -99,6 +99,7 @@ impl Ui {
             id::RELOAD => self.reload(),
             id::LANGUAGE if event == CBN_SELCHANGE => self.change_language(),
             id::CANCEL_JOB => self.cancel_job(),
+            id::STATUS if event == STN_CLICKED => self.open_section(Section::Activity),
             ENTER => self.on_enter(),
             ESCAPE => {
                 let search = self.controls.list.search;
@@ -227,6 +228,13 @@ impl Ui {
 
     fn store_text(&self, field: Window, key: &str) {
         self.settings.set(key, field.text());
+    }
+
+    fn open_section(&self, section: Section) {
+        if !self.layout.is_open(section) {
+            self.toggle_section(section);
+        }
+        self.scroll_to_section(section);
     }
 
     fn toggle_section(&self, section: Section) {

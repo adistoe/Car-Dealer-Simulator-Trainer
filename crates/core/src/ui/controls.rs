@@ -6,7 +6,7 @@ use std::ptr::null;
 use trainer_common::wide::wide;
 use windows_sys::Win32::Foundation::HINSTANCE;
 use windows_sys::Win32::System::SystemServices::{
-    SS_ENDELLIPSIS, SS_LEFT, SS_NOPREFIX, SS_OWNERDRAW, SS_RIGHT,
+    SS_ENDELLIPSIS, SS_LEFT, SS_NOPREFIX, SS_NOTIFY, SS_OWNERDRAW, SS_RIGHT,
 };
 use windows_sys::Win32::UI::Controls::{
     EM_SETLIMITTEXT, LVCFMT_CENTER, LVCFMT_LEFT, LVCFMT_RIGHT, LVS_EX_CHECKBOXES,
@@ -22,7 +22,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 use windows_sys::core::{PCWSTR, w};
 
-use super::drawing::{on_activity_header, on_button, on_header, on_progress};
+use super::drawing::{on_activity_header, on_button, on_header, on_progress, on_status};
 use super::fields::{on_combo, on_field, on_open_list, set_combo_height};
 use super::items::{ItemColumn, on_items};
 use super::rows::on_table_head;
@@ -97,6 +97,7 @@ pub mod id {
     pub const TUNE: u16 = 148;
     pub const RESET_TUNING: u16 = 149;
     pub const TUNING_ORDERS: u16 = 150;
+    pub const STATUS: u16 = 151;
 
     // The first of several controls of the same kind
     pub const TIMES: u16 = 200;
@@ -336,7 +337,9 @@ pub struct ActivityControls {
 }
 
 pub struct StatusBar {
+    /// Opens the activity section with a click
     pub status: Window,
+    pub status_tip: Tooltip,
     pub progress: Window,
     pub cancel: Window,
 }
@@ -938,7 +941,9 @@ impl Builder<'_> {
     fn status_bar(&mut self, bar: Window) -> StatusBar {
         self.section = None;
         self.parent = bar;
-        let status = self.text("", SS_ENDELLIPSIS);
+        let style = SS_ENDELLIPSIS | SS_NOPREFIX | SS_NOTIFY;
+        let status = self.control(w!("STATIC"), "", style, 0, id::STATUS);
+        subclass(status, on_status);
         let progress = self.control(PROGRESS_CLASSW, "", 0, 0, id::NONE);
         use_dark_look(progress, DarkLook::Plain);
         subclass(progress, on_progress);
@@ -947,6 +952,7 @@ impl Builder<'_> {
         cancel.set_visible(false);
         StatusBar {
             status,
+            status_tip: Tooltip::new(status, self.instance),
             progress,
             cancel,
         }

@@ -1138,6 +1138,7 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("for sale: {0} $", "zum Verkauf: {0} $"),
     ("queue {0}", "Warteschlange {0}"),
     // activity and sale queue
+    ("Show the activity", "Aktivität anzeigen"),
     (
         "Activity and sale queue",
         "Aktivität und Verkaufswarteschlange",

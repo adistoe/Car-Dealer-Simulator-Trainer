@@ -453,6 +453,9 @@ clear it.
 Serving customers and taking safes wait while the tablet, the PC or another menu of the game is open. The
 list then shows what they wait for, for example "paused by the tablet".
 
+The status bar at the bottom of the window always shows the latest message and the progress of the running job.
+Click its text to open this section and scroll to it.
+
 **Jobs line up:** if you start a job while another one is running, it runs afterwards, with the options
 chosen when you clicked. You can start the next job for the same vehicles right away, for example repair
 them and then teleport them. Your jobs go before the sale queue. **Put first**, **Put last** and

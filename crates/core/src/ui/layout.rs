@@ -20,6 +20,7 @@ use super::fields::FieldBox;
 use super::sections::Section;
 use super::state::State;
 use crate::game::sale_ads::PriceRange;
+use crate::lang::t;
 use crate::settings::Settings;
 use crate::win::gdi::{WindowCanvas, draw_at_once};
 use crate::win::{Combo, List, Window};
@@ -896,6 +897,12 @@ impl Ui {
         let status = (width - self.s(2 * MARGIN) - progress).max(self.s(100));
         bar.status
             .move_to(self.s(MARGIN + 2), self.s(7), status, self.s(TEXT));
+        let area = RECT {
+            right: status,
+            bottom: self.s(TEXT),
+            ..Default::default()
+        };
+        bar.status_tip.set(t("Show the activity"), area);
         bar.progress
             .move_to(width - self.s(350), self.s(7), self.s(220), self.s(TEXT));
         bar.cancel
@@ -959,6 +966,20 @@ impl Ui {
         };
         // SAFETY: The structure is complete.
         unsafe { SetScrollInfo(self.content.0, SB_VERT, &info, 1) };
+    }
+
+    /// Scrolls until the section is visible.
+    pub fn scroll_to_section(&self, section: Section) {
+        // The first card is the vehicle table.
+        let index = ORDER.iter().position(|&other| other == section);
+        let card = index.and_then(|index| {
+            let cards = &self.layout.cards;
+            cards.with(|cards| cards.get(index + 1).map(|card| card.rect))
+        });
+        let Some(card) = card else { return };
+        if card.top < 0 || card.bottom > self.content.client_rect().bottom {
+            self.scroll_to(self.scroll_position() + card.top - self.s(CARD_GAP));
+        }
     }
 
     pub fn scroll_position(&self) -> i32 {
