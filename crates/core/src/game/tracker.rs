@@ -20,6 +20,8 @@ enum Kind {
     TruckZone,
     Computer,
     Manager(Manager),
+    /// The class of a widget
+    WidgetClass,
 }
 
 /// Objects that exist only once.
@@ -30,6 +32,8 @@ pub enum Manager {
     Fleet,
     Junkyard,
     PawnShop,
+    /// The class of the card with a request, not an object of it
+    PawnShopCard,
     WholesalerDelivery,
     Robots,
     Transport,
@@ -38,7 +42,7 @@ pub enum Manager {
     Delivery,
 }
 
-const CLASSES: [(&str, Kind); 21] = [
+const CLASSES: [(&str, Kind); 22] = [
     ("BP_ParkingSlot_Automation_C", Kind::Slot),
     ("BP_PhotoZone_C", Kind::PhotoZone),
     ("BP_EconomySystem_C", Kind::Manager(Manager::Economy)),
@@ -75,6 +79,7 @@ const CLASSES: [(&str, Kind); 21] = [
     ("BP_VehicleRepairLift_C", Kind::Place),
     ("BP_TuningZone_C", Kind::Place),
     ("BP_UndergroundGarage_C", Kind::Place),
+    ("WidgetBlueprintGeneratedClass", Kind::WidgetClass),
 ];
 
 #[derive(Default)]
@@ -121,6 +126,13 @@ impl Tracker {
             Kind::Computer => &mut self.computers,
             Kind::Manager(manager) => {
                 self.managers.insert(manager, Weak::new(object));
+                return;
+            }
+            Kind::WidgetClass => {
+                if object.name().is("WBP_PawnShopWidget_Card_C") {
+                    self.managers
+                        .insert(Manager::PawnShopCard, Weak::new(object));
+                }
                 return;
             }
         };

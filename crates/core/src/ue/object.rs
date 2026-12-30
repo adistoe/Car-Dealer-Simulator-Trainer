@@ -23,6 +23,7 @@ mod offset {
     pub const SUPER: usize = 0x40;
     pub const CHILDREN: usize = 0x48;
     pub const PROPERTIES: usize = 0x50;
+    pub const SCRIPT: usize = 0x60;
     pub const PARAMS_SIZE: usize = 0xB6;
 }
 
@@ -76,6 +77,11 @@ impl Obj {
     /// Whether this is a class default object or another template.
     pub fn is_template(self) -> bool {
         self.read::<u32>(offset::FLAGS) & 0x30 != 0
+    }
+
+    /// The Blueprint code of this function.
+    pub fn script(self) -> FArray {
+        self.read(offset::SCRIPT)
     }
 
     pub(super) fn params_size(self) -> usize {

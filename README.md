@@ -370,6 +370,12 @@ still run, or when the next one arrives.
   Vehicles that fit are still handed over and paid; lock those you want to keep. The missing ones are skipped
   and the game pays nothing for them, but the contract counts as completed, with the full fame of a B2B
   contract. No vehicles are created for it. The trainer lists what is missing and asks first.
+- **Pawn shop ignores its requirements** (off by default): the button to deliver in the game completes every
+  accepted pawn shop request, whatever it asks for.
+  - Vehicles: the vehicle in the delivery zone is handed over, even if it does not fit, and the game pays its
+    value plus 10 % as usual. Check that the right one is there. Without a vehicle, the request counts as
+    completed with its reputation, but there is no money.
+  - Items: the ones you have are handed over, missing ones are skipped. The game pays the full reward.
 - **Hold the time:** open offers do not run out while this is on and the mod is running.
 
 ### Player and extras

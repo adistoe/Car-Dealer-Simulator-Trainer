@@ -11,6 +11,7 @@ pub mod items;
 pub mod negotiation;
 pub mod paint;
 pub(crate) mod parking;
+mod pawn_shop;
 pub mod photo;
 mod png;
 pub mod poll;

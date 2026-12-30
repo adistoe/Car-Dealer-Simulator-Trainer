@@ -11,6 +11,7 @@ use super::items::{CatalogItem, ItemList, Store, read_catalog, read_items};
 use super::negotiation::{
     TalkReport, TalkRules, is_negotiating, online_tick, open_menu, talk_tick,
 };
+use super::pawn_shop::force_tick;
 use super::safes::{SafeReport, SafeRules, lock_tick, safe_tick};
 use super::sale_ads::{QueueReport, Waiting, next_for_sale};
 use super::shop;
@@ -35,6 +36,8 @@ pub struct PollRequest {
     pub live: bool,
     /// Offers do not run out
     pub hold: bool,
+    /// The pawn shop accepts everything
+    pub force: bool,
     pub trucks: bool,
     /// How many times as fast the transporter is
     pub transport: f64,
@@ -149,6 +152,7 @@ pub fn poll(request: &PollRequest) -> Option<PollReport> {
     report.money = extras_tick(&world, pawn, &extras);
     report.shop_open = shop::is_open(&world);
     report.menu = open_menu(&world);
+    force_tick(request.force);
     report.offers = deal_tick(&world, request.hold);
     if let Some(pawn) = pawn {
         if pawn.is_a("BP_VehicleBase_C") {

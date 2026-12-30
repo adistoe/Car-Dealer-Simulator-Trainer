@@ -122,6 +122,7 @@ impl Ui {
             hard_locked: self.locks.with(|locks| locks.hard_ids().cloned().collect()),
             live: is_visible && has_passed(self.poll.updated_at.get(), TWO_SECONDS),
             hold: controls.hold.is_checked(),
+            force: controls.force_pawn.is_checked(),
             trucks: is_active && extras.trucks.is_checked(),
             transport,
             extras: Extras {

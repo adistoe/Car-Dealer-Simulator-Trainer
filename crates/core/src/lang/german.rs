@@ -857,6 +857,10 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Force fulfill (missing vehicles are skipped)",
         "Erfüllen erzwingen (fehlende Fahrzeuge werden übergangen)",
     ),
+    (
+        "Pawn shop ignores its requirements",
+        "Pfandhaus ignoriert seine Bedingungen",
+    ),
     ("{0} d {1} left", "noch {0} T {1}"),
     ("new in {0} d {1}", "neu in {0} T {1}"),
     ("not unlocked", "nicht freigeschaltet"),

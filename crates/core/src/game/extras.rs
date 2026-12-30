@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use super::area_loading::release_area;
 use super::contracts::MINUTE;
+use super::pawn_shop::force_off;
 use super::safes::locks_off;
 use super::shop;
 use super::tracker::{self, Manager};
@@ -461,6 +462,7 @@ pub fn extras_off() {
     fuel_off();
     wash_off();
     locks_off();
+    force_off();
     release_area();
     if let Ok(world) = World::find() {
         extras_tick(&world, world.player(), &Extras::default());

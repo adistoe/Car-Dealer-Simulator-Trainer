@@ -740,7 +740,8 @@ impl<'a> Arrangement<'a> {
             }
         }
         let mut bottom = y;
-        let checks = [self.ui.controls.hold, self.ui.controls.force];
+        let controls = &self.ui.controls;
+        let checks = [controls.hold, controls.force, controls.force_pawn];
         for (check, index) in checks.into_iter().zip(deals.len() as i32..) {
             let (x, line) = place(index);
             self.check(check, x, line, column - self.s(10));
