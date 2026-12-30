@@ -293,6 +293,7 @@ fn place_text(car: &Car) -> String {
         .and_then(|index| ZONES.get(index));
     let name = match (zone, place) {
         (Some(zone), _) => t(zone),
+        (_, Place::HAND_BACK) => t("hand-back parking"),
         _ if place.is_parking_area() || place.is_truck_zone() => place_name(place),
         (_, Place::GARAGE) => t("underground garage"),
         (_, Place::LOADING) => t("loading space for the transporter"),

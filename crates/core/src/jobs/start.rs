@@ -575,6 +575,7 @@ pub fn place_name(place: Place) -> &'static str {
         Place::GARAGE => "Underground garage",
         Place::OFFICE => "Transporter place behind the office",
         Place::WHOLESALER => "Transporter place at the wholesaler",
+        Place::HAND_BACK => "Hand-back parking (UP 2 YOU DLC)",
         _ => "My position (next to the driver's door)",
     })
 }

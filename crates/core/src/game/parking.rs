@@ -41,6 +41,16 @@ pub struct Spot {
     pub yaw: f64,
 }
 
+impl Slot {
+    /// How the game parks a vehicle here.
+    pub fn spot(&self) -> Spot {
+        Spot {
+            position: self.position,
+            yaw: self.yaw + 90.0,
+        }
+    }
+}
+
 /// The player's transporter, with its trailer if that is attached.
 pub struct Truck {
     pub obj: Obj,
@@ -165,10 +175,13 @@ impl Truck {
 }
 
 fn read_slot(obj: Obj, ignore: Option<Obj>, cars: &[(Obj, FVector)]) -> Option<Slot> {
-    let place = Place(obj.get::<u8>("ZoneType")?.into());
+    let place = if obj.is_a("BP_VehicleService_ParkingSlot_C") {
+        Place::HAND_BACK
+    } else {
+        Place(obj.get::<u8>("ZoneType")?.into())
+    };
     if !place.is_parking_area()
         || obj.is_a("BP_ParkingSlot_Indoor_C")
-        || obj.is_a("BP_VehicleService_ParkingSlot_C")
         || obj.get("bHidden") == Some(true)
     {
         return None;
@@ -267,7 +280,7 @@ fn number_spaces(ids: &[&str]) -> Vec<String> {
     own.unwrap_or_else(|| (1..=ids.len()).map(|number| number.to_string()).collect())
 }
 
-fn find_in_areas(world: &World, places: &mut Places) -> Vec<Area> {
+fn find_in_areas(world: &World, dlc: bool, places: &mut Places) -> Vec<Area> {
     let slots = find_slots(world, None);
     let areas = [
         Place::FRONT,
@@ -277,6 +290,7 @@ fn find_in_areas(world: &World, places: &mut Places) -> Vec<Area> {
     ];
     areas
         .into_iter()
+        .chain(dlc.then_some(Place::HAND_BACK))
         .map(|place| {
             let slots: Vec<&Slot> = slots.iter().filter(|slot| slot.place == place).collect();
             let ids: Vec<&str> = slots.iter().map(|slot| slot.id.as_str()).collect();
@@ -438,10 +452,10 @@ fn garage_area(garage: Obj) -> Option<Area> {
 }
 
 /// Finds the place each vehicle stands on. Returns the free spaces of every area; areas without
-/// spaces are not loaded right now.
-pub fn find_places(world: &World, entries: &mut [Entry]) -> Vec<Area> {
+/// spaces are not loaded right now. `dlc`: the UP 2 YOU DLC is there.
+pub fn find_places(world: &World, dlc: bool, entries: &mut [Entry]) -> Vec<Area> {
     let mut places = Places::new();
-    let mut areas = find_in_areas(world, &mut places);
+    let mut areas = find_in_areas(world, dlc, &mut places);
     areas.push(find_in_showroom(&mut places));
     let truck = Truck::find(world);
     find_in_workshops(truck.as_ref(), &mut places);
@@ -450,7 +464,7 @@ pub fn find_places(world: &World, entries: &mut [Entry]) -> Vec<Area> {
     }
     if truck_zone(Place::OFFICE).is_some() {
         for area in &mut areas {
-            area.remote = area.place <= Place::TUNING_AREA && area.total == 0;
+            area.remote = area.place.is_parking_area() && area.total == 0;
         }
     }
 
@@ -696,11 +710,7 @@ pub fn find_space(world: &World, place: Place, vehicle: Option<Obj>, heavy: bool
     )?;
     clear_slot(slot.obj);
     log!("  parking space {}", slot.id);
-    // The same orientation that the game uses
-    Ok(Spot {
-        position: slot.position,
-        yaw: slot.yaw + 90.0,
-    })
+    Ok(slot.spot())
 }
 
 #[cfg(test)]

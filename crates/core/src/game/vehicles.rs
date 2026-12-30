@@ -676,7 +676,7 @@ impl Pass {
     }
 
     fn finish(mut self, world: &World) -> Snapshot {
-        let areas: Vec<Area> = find_places(world, &mut self.entries);
+        let areas: Vec<Area> = find_places(world, self.dlc, &mut self.entries);
         let mut cars: Vec<Car> = self.entries.into_iter().map(|entry| entry.car).collect();
         count_photos(&mut cars);
         sort_cars(&mut cars);

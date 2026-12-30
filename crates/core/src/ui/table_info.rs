@@ -134,7 +134,7 @@ impl Ui {
         };
         let spaces: Vec<Space> = areas
             .iter()
-            .filter(|area| !area.place.is_truck_zone())
+            .filter(|area| !area.place.is_truck_zone() && area.place != Place::HAND_BACK)
             .map(|area| {
                 let is_known = area.total > 0 || area.place == Place::TRANSPORTER;
                 let last = old.iter().find(|space| space.area.place == area.place);

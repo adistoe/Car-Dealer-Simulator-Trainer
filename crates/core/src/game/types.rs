@@ -144,10 +144,12 @@ impl Place {
     pub const OTHER: Self = Self(104);
     pub const OFFICE: Self = Self(105);
     pub const WHOLESALER: Self = Self(106);
+    /// Where customers pick up their tuned vehicles
+    pub const HAND_BACK: Self = Self(107);
 
     /// Whether it is one of the areas with parking spaces.
     pub fn is_parking_area(self) -> bool {
-        (Self::WAREHOUSE..=Self::TUNING_AREA).contains(&self)
+        (Self::WAREHOUSE..=Self::TUNING_AREA).contains(&self) || self == Self::HAND_BACK
     }
 
     /// Whether it is one of the two places of the Tow Transporter.

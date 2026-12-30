@@ -1401,4 +1401,10 @@ pub const TEXTS: &[(&str, &str)] = &[
         "The diagnostics file cannot be written.",
         "Die Diagnose-Datei lässt sich nicht schreiben.",
     ),
+    // tuning
+    (
+        "Hand-back parking (UP 2 YOU DLC)",
+        "Rückgabe-Parkplatz (UP 2 YOU DLC)",
+    ),
+    ("hand-back parking", "Rückgabe-Parkplatz"),
 ];

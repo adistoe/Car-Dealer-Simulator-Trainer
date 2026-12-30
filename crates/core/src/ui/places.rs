@@ -44,11 +44,12 @@ pub struct PlaceLists {
 }
 
 /// First next to the player, then the own places by name, then the transporter and the places for
-/// it.
+/// it, and the one of the DLC last.
 fn sort_places(areas: &mut [Area]) {
     let group = |place: Place| match place {
         Place::POSITION => 0,
         Place::TRANSPORTER => 2,
+        Place::HAND_BACK => 4,
         _ if place.is_truck_zone() => 3,
         _ => 1,
     };
@@ -125,6 +126,7 @@ mod tests {
     #[test]
     fn order_of_the_places() {
         let mut areas = [
+            Place::HAND_BACK,
             Place::WHOLESALER,
             Place::TRANSPORTER,
             Place::WAREHOUSE,
@@ -146,6 +148,7 @@ mod tests {
             Place::TRANSPORTER,
             Place::WHOLESALER,
             Place::OFFICE,
+            Place::HAND_BACK,
         ];
         assert_eq!(places, expected);
     }

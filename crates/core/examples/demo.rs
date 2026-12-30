@@ -138,6 +138,7 @@ fn take_snapshot() -> Snapshot {
             Area::new(Place::WHOLESALER, 1, 0),
             Area::new(Place::GARAGE, 50, 49),
             Area::new(Place::TRANSPORTER, 7, 7),
+            Area::new(Place::HAND_BACK, 4, 4),
         ],
         ..Snapshot::default()
     }

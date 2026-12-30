@@ -275,6 +275,8 @@ game charges its usual energy costs.
 - **Transporter places** behind the office and at the wholesaler: the Tow Transporter takes its
   trailer and the loaded vehicles along if the trailer is attached. Other vehicles fit there one at a
   time.
+- **Hand-back parking (UP 2 YOU DLC):** the spaces where customers pick up their tuned vehicles. It is the last
+  destination in the list, only with the DLC. Your own vehicles can stand there too, but nobody picks them up.
 - **Underground garage:** stores the vehicles as long as there is room. Wait a few seconds after
   washing a vehicle or driving it out, so that its paint is stored correctly.
 
