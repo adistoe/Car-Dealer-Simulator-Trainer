@@ -358,7 +358,7 @@ impl Ui {
             self.current_lock(),
         );
         if self.table.shown_current.replace(shown.clone()) != shown {
-            self.controls.edit.scope[2].invalidate();
+            self.redraw_heads();
         }
     }
 

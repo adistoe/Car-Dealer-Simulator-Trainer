@@ -646,8 +646,8 @@ pub const TEXTS: &[(&str, &str)] = &[
         "{0} Fahrzeuge zum Verkauf anbieten?",
     ),
     (
-        "For the vehicles chosen under «Apply to», like the ad on the office computer. The price is the highest one within the color range.",
-        "Gilt für die Auswahl unter «Anwenden auf», wie das Inserat am PC. Angesetzt wird der höchste Preis im gewählten Farbbereich.",
+        "The same ad as on the office computer. The price is the highest one within the color range.",
+        "Dasselbe Inserat wie am PC. Angesetzt wird der höchste Preis im gewählten Farbbereich.",
     ),
     (
         "Blue range (great interest)",

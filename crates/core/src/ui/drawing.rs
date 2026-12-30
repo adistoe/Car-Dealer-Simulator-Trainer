@@ -396,7 +396,7 @@ impl Ui {
 
     /// Draws everything again that shows a summary.
     pub fn redraw_heads(&self) {
-        for button in self.controls.heads.iter().chain(&self.controls.edit.scope) {
+        for button in self.controls.heads.iter().chain(&self.controls.list.scope) {
             button.invalidate();
         }
     }

@@ -224,8 +224,9 @@ added.
 
 ### Apply to
 
-Chooses which vehicles the buttons use: the ticked ones, all (without the tow vehicles, after a
-confirmation), or the current/last vehicle you used. Ticking a vehicle switches back to **Ticked**.
+The choice below the vehicle table sets which vehicles all sections use: the ticked ones, all (without the tow
+vehicles, after a confirmation), or the current/last vehicle you used. The title rows of **Edit vehicles** and **Put
+up for sale** show it too, also while they are folded. Ticking a vehicle switches back to **Ticked**.
 **All** always means all vehicles, also those hidden by the search or the filter.
 
 ### Repair

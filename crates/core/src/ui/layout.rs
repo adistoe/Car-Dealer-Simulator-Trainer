@@ -387,6 +387,7 @@ impl<'a> Arrangement<'a> {
             self.width,
             legend,
         );
+        let bottom = self.scope(bottom + self.s(4)) + self.s(BELOW);
         let rect = RECT {
             left: margin,
             top: y,
@@ -395,6 +396,19 @@ impl<'a> Arrangement<'a> {
         };
         cards.push(Card { rect, head });
         bottom + self.s(CARD_GAP)
+    }
+
+    /// Which vehicles the sections below use.
+    fn scope(&self, y: i32) -> i32 {
+        let list = &self.ui.controls.list;
+        let label = self.s(LABEL);
+        self.text(list.scope_label, self.left, y, label);
+        let (ticked, all) = (self.s(150), self.s(130));
+        let rest = self.width - label - ticked - all;
+        let widths = [ticked, all, rest.min(self.s(360))];
+        let buttons: Vec<_> = list.scope.into_iter().zip(widths).collect();
+        self.choice(&buttons, self.left + label, y);
+        y + self.s(ROW)
     }
 
     /// The heading of a section and, if it is open, its content.
@@ -466,16 +480,8 @@ impl<'a> Arrangement<'a> {
     fn edit(&self, y: i32) -> i32 {
         let edit = &self.ui.controls.edit;
         let left = self.left;
-        let label = self.s(LABEL);
-        self.text(edit.scope_label, left, y, label);
-        let (ticked, all) = (self.s(150), self.s(130));
-        let rest = self.width - label - ticked - all;
-        let widths = [ticked, all, rest.min(self.s(360))];
-        let buttons: Vec<_> = edit.scope.into_iter().zip(widths).collect();
-        self.choice(&buttons, left + label, y);
-
         // Three columns, each with its button at the bottom right
-        let titles = y + self.s(ROW + 8);
+        let titles = y;
         let gap = self.s(24);
         let first = (self.width * 46 / 100).max(self.s(410));
         let other = (self.width - first - 2 * gap) / 2;

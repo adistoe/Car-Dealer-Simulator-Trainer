@@ -61,10 +61,7 @@ impl Ui {
     pub fn section_summary(&self, section: Section) -> String {
         let controls = &self.controls;
         match section {
-            Section::Edit => match self.chosen().len() {
-                0 => String::new(),
-                number => tf("{0} ticked", &[&number]),
-            },
+            Section::Edit => self.scope_text(self.layout.scope.get()),
             Section::Trade => self.trade_summary(),
             Section::Deals if controls.hold.is_checked() => t("time is held").to_owned(),
             Section::Deals | Section::Items => String::new(),
@@ -168,9 +165,6 @@ impl Ui {
         }
         let index = Scope::ALL.iter().position(|&other| other == scope);
         self.settings.set("Scope", index.unwrap_or(0));
-        for button in self.controls.edit.scope {
-            button.invalidate();
-        }
         self.redraw_heads();
     }
 

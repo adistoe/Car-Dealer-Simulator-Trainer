@@ -156,6 +156,9 @@ pub struct ListControls {
     pub state_tip: Tooltip,
     /// How to lock a vehicle and to sort
     pub legend: Window,
+    pub scope_label: Window,
+    /// Which vehicles the sections below use, in the order of `Scope::ALL`
+    pub scope: [Window; 3],
     /// Free spaces; an area that is not loaded keeps its last known numbers in gray
     pub spaces: Window,
     /// The check box in the table header
@@ -163,8 +166,6 @@ pub struct ListControls {
 }
 
 pub struct EditControls {
-    pub scope_label: Window,
-    pub scope: [Window; 3],
     pub repair_title: Window,
     pub teleport_title: Window,
     pub paint_title: Window,
@@ -602,6 +603,11 @@ impl Builder<'_> {
             table,
             state_tip: Tooltip::new(*table, self.instance),
             legend: self.text("", SS_OWNERDRAW),
+            scope_label: self.hint("Apply to:", SS_LEFT),
+            scope: [0, 1, 2].map(|index| {
+                let button = self.plain_button("", id::SCOPE + index);
+                self.choice(button)
+            }),
             spaces: self.text("", SS_OWNERDRAW),
             tick_all: self.tick_all(table),
         }
@@ -634,11 +640,6 @@ impl Builder<'_> {
     fn edit_controls(&mut self) -> EditControls {
         self.section = Some(Section::Edit);
         EditControls {
-            scope_label: self.hint("Apply to:", SS_LEFT),
-            scope: [0, 1, 2].map(|index| {
-                let button = self.plain_button("", id::SCOPE + index);
-                self.choice(button)
-            }),
             repair_title: self.heading("Care and repair"),
             teleport_title: self.heading("Teleport"),
             paint_title: self.heading("Change color"),
@@ -722,7 +723,7 @@ impl Builder<'_> {
         self.section = Some(Section::Sale);
         AdControls {
             hint: self.hint(
-                "For the vehicles chosen under «Apply to», like the ad on the office computer. The price is the highest one within the color range.",
+                "The same ad as on the office computer. The price is the highest one within the color range.",
                 SS_LEFT,
             ),
             range_label: self.hint("Price:", SS_LEFT),
