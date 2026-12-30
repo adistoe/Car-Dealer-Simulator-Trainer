@@ -2,28 +2,24 @@
 //! changes.
 
 use std::cell::Cell;
-use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows_sys::Win32::Graphics::Gdi::{
-    DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, MONITOR_DEFAULTTONEAREST, MonitorFromPoint,
-};
+use windows_sys::Win32::Graphics::Gdi::{DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER};
 use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     VK_DOWN, VK_ESCAPE, VK_RETURN, VK_SPACE, VK_UP,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, SW_SHOW, SW_SHOWNOACTIVATE, WM_ACTIVATE, WM_CLOSE, WM_DESTROY,
-    WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_PRINTCLIENT, WS_POPUP,
+    DefWindowProcW, WM_ACTIVATE, WM_CLOSE, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONUP,
+    WM_MOUSEMOVE, WM_PAINT, WM_PRINTCLIENT,
 };
 
 use super::drawing::track_mouse;
 use super::table::Column;
-use super::window::{MENU_CLASS, guard, work_area};
+use super::window::{MENU_CLASS, guard};
 use super::{Ui, theme};
 use crate::lang::t;
 use crate::win::Window;
-use crate::win::common_controls::round_corners;
 use crate::win::gdi::{Canvas, WindowCanvas, paint_window, shrink};
 use crate::win::window::cursor;
 
@@ -70,45 +66,10 @@ impl Ui {
         };
         let width = widest + self.s(2 * MARGIN + 60);
         let height = self.s(2 * MARGIN + ROW * (SHOW_ALL as i32 + 1));
-        let is_hidden = self.setup.off_screen;
-        let mut at = if is_hidden {
-            let RECT { left, top, .. } = self.main.rect();
-            POINT { x: left, y: top }
-        } else {
-            cursor()
-        };
-        // SAFETY: Has no requirements.
-        let monitor = unsafe { MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST) };
-        if let Some(area) = work_area(monitor).filter(|_| !is_hidden) {
-            at.x = at.x.min(area.right - width).max(area.left);
-            at.y = at.y.min(area.bottom - height).max(area.top);
-        }
         self.column_menu.hot.set(None);
-        // SAFETY: The class exists, and the main window owns the menu.
-        let menu = Window(unsafe {
-            CreateWindowExW(
-                0,
-                MENU_CLASS,
-                null(),
-                WS_POPUP,
-                at.x,
-                at.y,
-                width,
-                height,
-                self.main.0,
-                null_mut(),
-                self.instance,
-                null(),
-            )
+        self.open_popup(MENU_CLASS, cursor(), width, height, |menu| {
+            self.column_menu.window.set(Some(menu));
         });
-        round_corners(menu);
-        self.column_menu.window.set(Some(menu));
-        if is_hidden {
-            menu.show(SW_SHOWNOACTIVATE);
-        } else {
-            menu.show(SW_SHOW);
-            menu.bring_to_front();
-        }
     }
 
     fn on_menu_message(

@@ -20,7 +20,7 @@ use windows_sys::Win32::Foundation::{
 };
 use windows_sys::Win32::Graphics::Gdi::{
     GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITORINFO,
-    MonitorFromRect, MonitorFromWindow,
+    MonitorFromPoint, MonitorFromRect, MonitorFromWindow,
 };
 use windows_sys::Win32::System::SystemInformation::GetTickCount;
 use windows_sys::Win32::System::Threading::{
@@ -37,7 +37,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowPos, TranslateMessage, UnregisterClassW, WM_APP, WM_CLOSE,
     WM_COMMAND, WM_DESTROY, WM_DRAWITEM, WM_EXITSIZEMOVE, WM_GETMINMAXINFO, WM_KEYDOWN,
     WM_MEASUREITEM, WM_NOTIFY, WM_SIZE, WM_TIMER, WNDCLASSW, WNDPROC, WS_CHILD, WS_CLIPCHILDREN,
-    WS_EX_CONTROLPARENT, WS_OVERLAPPEDWINDOW, WS_VISIBLE, WS_VSCROLL,
+    WS_EX_CONTROLPARENT, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE, WS_VSCROLL,
 };
 use windows_sys::core::{PCWSTR, w};
 
@@ -381,6 +381,54 @@ impl Ui {
             show_model: State::new(settings.text("ShowroomModel")),
             settings,
             theme,
+        }
+    }
+
+    /// Opens a popup window at a point, or where there is space for it. `keep` stores it before it
+    /// gets its first messages from being shown.
+    pub(super) fn open_popup(
+        &self,
+        class: PCWSTR,
+        mut at: POINT,
+        width: i32,
+        height: i32,
+        keep: impl FnOnce(Window),
+    ) {
+        let is_hidden = self.setup.off_screen;
+        if is_hidden {
+            let RECT { left, top, .. } = self.main.rect();
+            at = POINT { x: left, y: top };
+        }
+        // SAFETY: Has no requirements.
+        let monitor = unsafe { MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST) };
+        if let Some(area) = work_area(monitor).filter(|_| !is_hidden) {
+            at.x = at.x.min(area.right - width).max(area.left);
+            at.y = at.y.min(area.bottom - height).max(area.top);
+        }
+        // SAFETY: The class exists, and the main window owns the popup.
+        let popup = Window(unsafe {
+            CreateWindowExW(
+                0,
+                class,
+                null(),
+                WS_POPUP,
+                at.x,
+                at.y,
+                width,
+                height,
+                self.main.0,
+                null_mut(),
+                self.instance,
+                null(),
+            )
+        });
+        common_controls::round_corners(popup);
+        keep(popup);
+        if is_hidden {
+            popup.show(SW_SHOWNOACTIVATE);
+        } else {
+            popup.show(SW_SHOW);
+            popup.bring_to_front();
         }
     }
 
