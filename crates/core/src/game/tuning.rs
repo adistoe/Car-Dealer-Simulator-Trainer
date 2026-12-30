@@ -9,13 +9,15 @@ use super::repair::{mark_wet, set_fuel};
 use super::tracker;
 use super::types::{Info, Lock, Outcome, World};
 use super::vehicles::{
-    COLOR_CHOICES, ColorFields, FIRST_SPECIAL_COLOR, color_of, find_target, is_service_vehicle,
-    preset,
+    COLOR_CHOICES, COLORS, ColorFields, FIRST_SPECIAL_COLOR, color_of, find_target,
+    is_service_vehicle, preset,
 };
 use super::world::{call_logged, find_class, is_menu_open, location, rotation};
 use crate::log;
 use crate::sync::Shared;
-use crate::ue::{Call, FArray, FName, FString, FTransform, MapView, Obj, Result, Weak, objects};
+use crate::ue::{
+    Call, FArray, FName, FString, FTransform, MapView, Mem, Obj, Result, Weak, objects,
+};
 
 const COMPONENT: &str = "BP_VehicleTuningComponent_C";
 const NO_DLC: &str = "The UP 2 YOU DLC is not available";
@@ -206,6 +208,16 @@ pub enum Tuning {
     Part(PartKind, Option<usize>),
 }
 
+/// The color of the bodywork after tuning.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TuningColor {
+    #[default]
+    Keep,
+    Random,
+    /// An index of `COLORS`, but none of the special ones
+    Fixed(usize),
+}
+
 /// The tuning component of a vehicle; only tuned vehicles have one.
 fn component_of(vehicle: Obj) -> Option<Obj> {
     Call::new(vehicle, "GetComponentByClass")
@@ -305,6 +317,51 @@ fn finish_of(component: Obj) -> Option<String> {
     Some(body.get::<FName>("PaintMaterialIndex")?.text())
 }
 
+/// The painted parts. Each one has a color of its own.
+fn body_parts(component: Obj) -> Vec<Obj> {
+    let map = component
+        .prop("AssembledTuningObjects")
+        .and_then(|prop| MapView::new(prop, *component));
+    let items = map.map(|map| map.items).unwrap_or_default();
+    items
+        .into_iter()
+        .filter_map(|(_, part)| part.read::<Option<Obj>>(0))
+        .filter(|part| {
+            part.class()
+                .is_some_and(|class| class.name().is("TuningObject_BodyPart"))
+        })
+        .collect()
+}
+
+fn color_field(part: Obj) -> Result<Mem> {
+    let color = part.prop("Color").filter(|prop| prop.size() == 16);
+    Ok(color.ok_or(NOT_READABLE)?.at(*part))
+}
+
+fn has_color(part: Obj, color: usize) -> bool {
+    color_field(part).is_ok_and(|field| {
+        let rgb = COLORS[color].rgb;
+        (0..3).all(|i| (field.read::<f32>(4 * i) - rgb[i]).abs() < 0.001)
+    })
+}
+
+/// Paints all parts of a tuned vehicle in one color.
+fn set_color(component: Obj, color: usize) -> Result<()> {
+    let parts = body_parts(component);
+    if parts.is_empty() {
+        return Err(NOT_READABLE.into());
+    }
+    let [r, g, b] = COLORS[color].rgb;
+    for part in parts {
+        let field = color_field(part)?;
+        for (i, value) in [r, g, b, 1.0_f32].into_iter().enumerate() {
+            field.write(4 * i, value);
+        }
+        Call::new(part, "RefreshPaintMaterial").run()?;
+    }
+    Ok(())
+}
+
 fn is_installed(component: Obj, kind: PartKind, part: &str) -> bool {
     if kind == PartKind::Paint {
         return finish_of(component).as_deref() == Some(part);
@@ -329,6 +386,9 @@ pub struct Plan {
     /// Kinds without a part for the model are left out
     is_optional: bool,
     applied: Vec<(PartKind, String)>,
+    /// Still to be applied
+    color: TuningColor,
+    painted: Option<usize>,
     /// The vehicle was not tuned before
     is_new: bool,
     since: Instant,
@@ -340,18 +400,21 @@ impl Plan {
             todo,
             is_optional,
             applied: Vec::new(),
+            color: TuningColor::Keep,
+            painted: None,
             is_new: false,
             since: Instant::now(),
         }
     }
 
-    pub fn new(tuning: Tuning) -> Self {
-        match tuning {
+    pub fn new(tuning: Tuning, color: TuningColor) -> Self {
+        let plan = match tuning {
             Tuning::Everything => {
                 Self::with_parts(PartKind::ALL.map(|kind| (kind, None)).into(), true)
             }
             Tuning::Part(kind, variant) => Self::with_parts(vec![(kind, variant)], false),
-        }
+        };
+        Self { color, ..plan }
     }
 
     /// Random parts of these kinds.
@@ -363,7 +426,7 @@ impl Plan {
     /// later.
     pub fn step(&mut self, world: &World, info: Info, id: &str, vehicle: Obj) -> Result<bool> {
         let result = self.try_step(world, info, vehicle);
-        if result.is_err() && !self.applied.is_empty() {
+        if result.is_err() && self.outcome() == Outcome::Done {
             if let Some(component) = component_of(vehicle) {
                 let _ = update_price(info, component); // the other error matters more
             }
@@ -392,6 +455,13 @@ impl Plan {
             return Ok(false);
         }
         if self.todo.is_empty() {
+            // The color comes after the parts, because each one has its own.
+            if let Some(color) = self.next_color(component) {
+                set_color(component, color)?;
+                log!("  tuning: color {}", COLORS[color].name);
+                self.painted = Some(color);
+                return Ok(false);
+            }
             self.finish(info, component)?;
             return Ok(true);
         }
@@ -411,6 +481,19 @@ impl Plan {
             }
         }
         Ok(false)
+    }
+
+    /// The color to apply now, if the vehicle does not have it yet.
+    fn next_color(&mut self, component: Obj) -> Option<usize> {
+        let parts = body_parts(component);
+        let has = |color| parts.iter().all(|&part| has_color(part, color));
+        match std::mem::take(&mut self.color) {
+            TuningColor::Keep => None,
+            TuningColor::Random => Some(random_color((0..FIRST_SPECIAL_COLOR).find(|&c| has(c)))),
+            TuningColor::Fixed(color) => {
+                (color < FIRST_SPECIAL_COLOR && !has(color)).then_some(color)
+            }
+        }
     }
 
     /// Installs one part. Returns its name, or `None` if nothing had to be done.
@@ -471,11 +554,18 @@ impl Plan {
                 return Err(NOT_TAKEN_OVER.into());
             }
         }
+        if let Some(color) = self.painted
+            && !body_parts(component)
+                .into_iter()
+                .all(|part| has_color(part, color))
+        {
+            return Err(NOT_TAKEN_OVER.into());
+        }
         Ok(())
     }
 
     fn outcome(&self) -> Outcome {
-        if self.applied.is_empty() {
+        if self.applied.is_empty() && self.painted.is_none() {
             Outcome::Unchanged
         } else {
             Outcome::Done
@@ -671,11 +761,14 @@ mod tests {
     #[test]
     fn plans() {
         assert_eq!(
-            Plan::new(Tuning::Everything).todo.len(),
+            Plan::new(Tuning::Everything, TuningColor::Keep).todo.len(),
             PartKind::ALL.len()
         );
-        let plan = Plan::new(Tuning::Part(PartKind::Horn, Some(3)));
+        let mut plan = Plan::new(Tuning::Part(PartKind::Horn, Some(3)), TuningColor::Fixed(2));
         assert_eq!(plan.todo, [(PartKind::Horn, Some(3))]);
+        assert_eq!(plan.color, TuningColor::Fixed(2));
         assert_eq!(plan.outcome(), Outcome::Unchanged);
+        plan.painted = Some(2);
+        assert_eq!(plan.outcome(), Outcome::Done);
     }
 }

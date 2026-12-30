@@ -17,7 +17,7 @@ use super::dialog::Suggested;
 use super::format::number;
 use super::window::WM_SHAPE_MENUS;
 use super::{Ui, theme};
-use crate::game::tuning::Tuning;
+use crate::game::tuning::{Tuning, TuningColor};
 use crate::game::types::{Car, Lock, Options, PartsMode, Place};
 use crate::game::vehicles::{COLOR_CHOICES, COLORS};
 use crate::game::wear::Wear;
@@ -254,7 +254,7 @@ impl Ui {
                 photos: false,
             }),
             Choice::Wear(wear) => Some(Task::Wear(wear)),
-            Choice::Tune => Some(Task::Tune(Tuning::Everything)),
+            Choice::Tune => Some(Task::Tune(Tuning::Everything, TuningColor::Keep)),
             Choice::ResetTuning => self.ask_reset_tuning(&cars),
             Choice::Photos => Some(Task::Repair {
                 options: None,

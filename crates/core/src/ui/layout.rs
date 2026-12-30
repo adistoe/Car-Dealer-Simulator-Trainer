@@ -676,16 +676,17 @@ impl<'a> Arrangement<'a> {
         let tuning = &self.ui.controls.tuning;
         let gap = self.s(12);
         let (list, tune, reset) = (self.s(200), self.s(150), self.s(190));
-        let one_line = 2 * list + tune + reset + 3 * gap;
-        let is_wide = self.width >= self.s(1280);
+        let one_line = 3 * list + tune + reset + 4 * gap;
+        let is_wide = self.width >= self.s(1400);
         let parts = if is_wide { one_line } else { self.width };
 
         self.put(tuning.parts_title, self.left, y, parts, self.s(TEXT));
         let line = y + self.s(20);
         self.combo(tuning.kind, self.left, line, list, 480);
         self.combo(tuning.part, self.left + list + gap, line, list, 480);
+        self.combo(tuning.color, self.left + 2 * (list + gap), line, list, 480);
         let (x, line) = if one_line <= self.width {
-            (self.left + 2 * (list + gap), line)
+            (self.left + 3 * (list + gap), line)
         } else {
             (self.left, line + self.s(LINE))
         };

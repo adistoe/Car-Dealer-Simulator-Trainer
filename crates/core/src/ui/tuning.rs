@@ -3,8 +3,9 @@
 use super::Ui;
 use super::format::number;
 use super::sections::Section;
-use crate::game::tuning::{PartKind, Tuning};
+use crate::game::tuning::{PartKind, Tuning, TuningColor};
 use crate::game::tuning_orders::{OrderEvent, OrderMode, OrderReport};
+use crate::game::vehicles::COLORS;
 use crate::lang::{t, tf};
 
 /// The name of a part, which is a number or a color in the game.
@@ -23,13 +24,20 @@ fn part_text(name: &str) -> String {
 }
 
 /// What is added, for questions and the activity.
-pub fn tuning_text(tuning: Tuning) -> String {
-    match tuning {
+pub fn tuning_text(tuning: Tuning, color: TuningColor) -> String {
+    let parts = match tuning {
         Tuning::Everything => t("Random parts of every kind").to_owned(),
         Tuning::Part(kind, part) => {
             let part = part.and_then(|part| kind.variants().into_iter().nth(part));
             let part = part.map_or_else(|| t("Random").to_owned(), |part| part_text(&part));
             format!("{} ({part})", t(kind.text()))
+        }
+    };
+    match color {
+        TuningColor::Keep => parts,
+        TuningColor::Random => format!("{parts}, {}", t("Random color")),
+        TuningColor::Fixed(color) => {
+            format!("{parts}, {}", tf("Color: {0}", &[&t(COLORS[color].name)]))
         }
     }
 }
@@ -94,6 +102,14 @@ impl Ui {
                 Tuning::Part(kind, part.and_then(|part| part.checked_sub(1)))
             }
             None => Tuning::Everything,
+        }
+    }
+
+    pub fn chosen_tuning_color(&self) -> TuningColor {
+        match self.controls.tuning.color.selected() {
+            None | Some(0) => TuningColor::Keep,
+            Some(1) => TuningColor::Random,
+            Some(index) => TuningColor::Fixed(index - 2),
         }
     }
 

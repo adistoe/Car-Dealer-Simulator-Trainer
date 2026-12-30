@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use crate::game::deliveries::Order;
 use crate::game::sale_ads::SaleOptions;
-use crate::game::tuning::{Plan, Tuning};
+use crate::game::tuning::{Plan, Tuning, TuningColor};
 use crate::game::types::{Options, Outcome, Place};
 use crate::game::wear::Wear;
 use crate::lang::t;
@@ -65,7 +65,7 @@ pub enum Task {
     /// The opposite of a repair
     Wear(Wear),
     /// Adds tuning parts
-    Tune(Tuning),
+    Tune(Tuning, TuningColor),
     /// Removes all tuning parts
     ResetTuning,
     /// Removes the vehicles for good
@@ -117,7 +117,7 @@ impl Job {
             Task::Repair { .. }
                 | Task::Paint(_)
                 | Task::Wear(_)
-                | Task::Tune(_)
+                | Task::Tune(..)
                 | Task::ResetTuning
                 | Task::Remove
         )

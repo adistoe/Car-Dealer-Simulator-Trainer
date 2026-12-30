@@ -98,6 +98,7 @@ pub mod id {
     pub const RESET_TUNING: u16 = 149;
     pub const TUNING_ORDERS: u16 = 150;
     pub const STATUS: u16 = 151;
+    pub const TUNING_COLOR: u16 = 152;
 
     // The first of several controls of the same kind
     pub const TIMES: u16 = 200;
@@ -278,6 +279,8 @@ pub struct TuningControls {
     pub kind: Combo,
     /// The parts of that kind
     pub part: Combo,
+    /// Keep, random, or one of `COLORS`
+    pub color: Combo,
     pub tune_now: Window,
     pub reset: Window,
     pub orders_title: Window,
@@ -813,6 +816,7 @@ impl Builder<'_> {
             ),
             kind: self.combo(id::TUNING_KIND),
             part: self.combo(id::TUNING_PART),
+            color: self.combo(id::TUNING_COLOR),
             tune_now: self.button("Tune now", id::TUNE),
             reset: self.button("Remove all tuning", id::RESET_TUNING),
             orders_title: self.heading("Tuning customers"),

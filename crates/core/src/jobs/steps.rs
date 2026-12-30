@@ -10,7 +10,7 @@ use crate::game::photo::{PhotoState, begin_photos, step_photos};
 use crate::game::remove::remove_vehicle;
 use crate::game::repair::{Repair, check_score, improve};
 use crate::game::teleport::{PAINT_NOT_READY, teleport};
-use crate::game::tuning::{Plan, Tuning, reset_tuning, tune};
+use crate::game::tuning::{Plan, Tuning, TuningColor, reset_tuning, tune};
 use crate::game::types::{Options, Outcome, Place};
 use crate::game::wear::{Wear, wear_down};
 use crate::jobs::finish::repair_text;
@@ -38,7 +38,7 @@ impl Ui {
             Task::Teleport(place) => self.teleport_step(*place),
             Task::Paint(color) => self.paint_step(*color),
             Task::Wear(wear) => self.wear_step(*wear),
-            Task::Tune(tuning) => self.tune_step(*tuning),
+            Task::Tune(tuning, color) => self.tune_step(*tuning, *color),
             Task::ResetTuning => self.reset_tuning_step(),
             Task::Remove => self.remove_step(),
             Task::Repair { options, photos } => self.repair_step(&job, options.as_ref(), *photos),
@@ -218,9 +218,9 @@ impl Ui {
     }
 
     /// Tunes a vehicle a bit further, because the game needs time in between.
-    fn tune_step(&self, tuning: Tuning) {
+    fn tune_step(&self, tuning: Tuning, color: TuningColor) {
         let current = self.run.update(|run| run.tuning.take());
-        let current = current.or_else(|| Some((self.next_vehicle()?.0, Plan::new(tuning))));
+        let current = current.or_else(|| Some((self.next_vehicle()?.0, Plan::new(tuning, color))));
         let Some((id, mut plan)) = current else {
             return;
         };

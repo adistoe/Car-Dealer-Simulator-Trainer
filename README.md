@@ -263,6 +263,8 @@ This section needs the UP 2 YOU DLC and is gray without it.
 - **Tune now** adds parts to the vehicles chosen under [Apply to](#apply-to): a kind of part and one of its
   variants, a random one, or random parts of every kind. Parts that do not exist for the model are left out. They
   are free of charge and count towards the value of the vehicle.
+- The third list sets the **color**: keep it, a random one that differs from the current one, or a certain one. All
+  painted parts get it, also on vehicles that were already tuned. There are no special colors here.
 - **Remove all tuning** makes them ordinary vehicles again. It asks first, because you get no money for the parts.
   A vehicle with a color of its own from the workshop gets the first standard color of its model.
 - Vehicles in the underground garage have to be driven out first. As in the workshop, vehicles in special colors

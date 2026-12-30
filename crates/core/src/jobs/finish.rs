@@ -222,7 +222,7 @@ impl Ui {
                 );
                 self.report(&(text + &self.first_problem(&job, "not changed: ")));
             }
-            Task::Tune(_) => {
+            Task::Tune(..) => {
                 let text = tf(
                     "{0}: {1} vehicles tuned, {2} already like this, {3} not possible.",
                     &[&head, &changed, &skipped, &failed],

@@ -109,7 +109,9 @@ impl Ui {
                 t(color.map_or("Random", |color| COLORS[color].name))
             ),
             Task::Wear(wear) => t(wear.text()).to_owned(),
-            Task::Tune(tuning) => format!("{}: {}", t("Tuning"), tuning_text(*tuning)),
+            Task::Tune(tuning, color) => {
+                format!("{}: {}", t("Tuning"), tuning_text(*tuning, *color))
+            }
             Task::ResetTuning => t("Remove tuning").to_owned(),
             Task::Remove => t("Remove for good").to_owned(),
             Task::Repair {
@@ -297,7 +299,7 @@ impl Ui {
             }
             Task::Teleport(place) => log!("Teleport: {number} vehicles to area {}", place.0),
             Task::Paint(color) => log!("Paint: {number} vehicles, color {color:?}"),
-            Task::Tune(tuning) => log!("Tune: {number} vehicles, {tuning:?}"),
+            Task::Tune(tuning, color) => log!("Tune: {number} vehicles, {tuning:?}, {color:?}"),
             Task::ResetTuning => log!("Remove tuning: {number} vehicles"),
             Task::Remove => log!("Remove: {number} vehicles"),
             Task::Wear(wear) => log!("Wear: {number} vehicles, {wear:?}"),
@@ -321,7 +323,7 @@ impl Ui {
         let ads = mode.is_some_and(|mode| mode != SaleMode::New);
         let others = mode.is_none_or(SaleMode::posts);
         let leaves_service = mode.is_some_and(SaleMode::posts)
-            || matches!(task, Task::Remove | Task::Tune(_) | Task::ResetTuning);
+            || matches!(task, Task::Remove | Task::Tune(..) | Task::ResetTuning);
         let snapshot = self.table.snapshot.get();
         let is_direct = ids.len() == 1;
         let fits = |car: &Car| {
@@ -473,12 +475,15 @@ impl Ui {
     }
 
     pub fn start_tuning(&self) {
-        let tuning = self.chosen_tuning();
+        let (tuning, color) = (self.chosen_tuning(), self.chosen_tuning_color());
         let ids = self.collect(false, |number| {
-            tf("Tune {0} vehicles: {1}?", &[&number, &tuning_text(tuning)])
+            tf(
+                "Tune {0} vehicles: {1}?",
+                &[&number, &tuning_text(tuning, color)],
+            )
         });
         if let Some(ids) = ids {
-            self.line_up(ids, Task::Tune(tuning));
+            self.line_up(ids, Task::Tune(tuning, color));
         }
     }
 

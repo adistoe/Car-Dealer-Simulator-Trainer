@@ -171,6 +171,7 @@ impl Ui {
                 self.store_choice(tuning.part, "TuningPart");
             }
             id::TUNING_PART if is_selected => self.store_choice(tuning.part, "TuningPart"),
+            id::TUNING_COLOR if is_selected => self.store_choice(tuning.color, "TuningColor"),
             id::TUNE => self.start_tuning(),
             id::RESET_TUNING => self.start_tuning_reset(),
             id::TUNING_ORDERS if is_selected => {

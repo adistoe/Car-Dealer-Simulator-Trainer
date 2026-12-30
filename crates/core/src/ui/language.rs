@@ -10,7 +10,7 @@ use super::{TITLE, Ui};
 use crate::app::{VERSION, run_on_main_within};
 use crate::game::tuning::PartKind;
 use crate::game::tuning_orders::OrderMode;
-use crate::game::vehicles::{COLOR_CHOICES, COLORS};
+use crate::game::vehicles::{COLOR_CHOICES, COLORS, FIRST_SPECIAL_COLOR};
 use crate::game::world::game_language;
 use crate::lang::{self, LANGUAGES, t, tf};
 use crate::win::Combo;
@@ -116,6 +116,11 @@ impl Ui {
             .collect();
         self.translate_list(controls.tuning.kind, &kinds, "TuningKind", 0);
         self.fill_tuning_parts();
+        let tuning_colors: Vec<&str> = ["Keep the color", "Random color"]
+            .into_iter()
+            .chain(colors[..FIRST_SPECIAL_COLOR].iter().copied())
+            .collect();
+        self.translate_list(controls.tuning.color, &tuning_colors, "TuningColor", 0);
         self.translate_list(controls.tuning.orders, &TUNING_ORDERS, "TuningOrders", 0);
         let ranges = ["1.5", "2", "3", "5", "10"].map(|range| tf("Range × {0}", &[&range]));
         let mut talk = vec![t("As in game").to_owned()];
