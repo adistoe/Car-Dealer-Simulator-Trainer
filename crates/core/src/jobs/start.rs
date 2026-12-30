@@ -29,6 +29,11 @@ pub fn has_ad(car: &Car) -> bool {
     is_ad(car.lock)
 }
 
+/// Locks that end by themselves.
+fn is_passing(lock: Lock) -> bool {
+    matches!(lock, Lock::InUse | Lock::NotOnMap)
+}
+
 impl Ui {
     pub fn is_busy(&self) -> bool {
         self.run.with(|run| run.job.is_some())
@@ -54,6 +59,12 @@ impl Ui {
     /// else still leaves them alone.
     pub fn is_tickable(&self, car: &Car) -> bool {
         self.is_editable(car) || has_ad(car)
+    }
+
+    /// Whether a ticked vehicle stays ticked. While the game uses it, for example in the photo
+    /// studio, it only cannot be ticked anew.
+    pub fn keeps_tick(&self, car: &Car) -> bool {
+        self.is_tickable(car) || is_passing(car.lock)
     }
 
     /// When the game shows the paint that a job has changed.
@@ -150,6 +161,12 @@ impl Ui {
                 "No editable vehicle found."
             } else if chosen.is_empty() {
                 "Tick at least one vehicle on the left."
+            } else if snapshot
+                .cars
+                .iter()
+                .any(|car| chosen.contains(&car.id) && is_passing(car.lock))
+            {
+                "The ticked vehicles cannot be changed right now."
             } else {
                 "The ticked vehicles are for sale or waiting for it and are not touched. Change or remove their ads under «Put up for sale»."
             }));
@@ -219,11 +236,7 @@ impl Ui {
             .send_number(PBM_SETRANGE32, 0, steps as isize);
         self.set_progress(0);
         self.held.set(job.ids.iter().cloned().collect());
-        if job.is_automatic() {
-            self.untick(&job.ids);
-        } else {
-            self.fill(&self.ticked());
-        }
+        self.fill(&self.ticked());
         self.show_busy();
         self.main.stop_timer(timer::AFTER);
         self.step_in(50);
@@ -292,15 +305,7 @@ impl Ui {
         self.line_up(ids, task);
     }
 
-    /// Like `line_up`, and the vehicles lose their ticks.
-    fn submit(&self, ids: Vec<String>, task: Task) {
-        if !matches!(task, Task::Spawn { .. }) {
-            self.untick(&ids);
-        }
-        self.line_up(ids, task);
-    }
-
-    /// Starts the job, or lines it up behind the others.
+    /// Starts the job, or lines it up behind the others. Ticks stay.
     pub fn line_up(&self, ids: Vec<String>, task: Task) {
         self.last_job.set(self.last_job.get() + 1);
         let job = Job {
@@ -379,7 +384,7 @@ impl Ui {
             text
         });
         if let Some(ids) = ids {
-            self.submit(
+            self.line_up(
                 ids,
                 Task::Repair {
                     options: repairs.then_some(options),
@@ -404,7 +409,7 @@ impl Ui {
             self.status(t("Only one vehicle fits at your position. Tick just one."));
             return;
         }
-        self.submit(ids, Task::Teleport(place));
+        self.line_up(ids, Task::Teleport(place));
     }
 
     pub fn start_paint(&self) {
@@ -420,7 +425,7 @@ impl Ui {
             None => tf("Paint {0} vehicles in random colors?", &[&number]),
         });
         if let Some(ids) = ids {
-            self.submit(ids, Task::Paint(color));
+            self.line_up(ids, Task::Paint(color));
         }
     }
 
@@ -467,7 +472,7 @@ impl Ui {
             tf(question, &[&number])
         });
         if let Some(ids) = ids {
-            self.submit(ids, Task::Sale(task));
+            self.line_up(ids, Task::Sale(task));
         }
     }
 
@@ -509,7 +514,7 @@ impl Ui {
                 .color
                 .selected()
                 .and_then(|index| index.checked_sub(1));
-            self.submit(
+            self.line_up(
                 Vec::new(),
                 Task::Spawn {
                     model,

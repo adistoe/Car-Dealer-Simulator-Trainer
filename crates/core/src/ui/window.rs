@@ -370,7 +370,6 @@ impl Ui {
             all_paused: Cell::new(settings.flag("AllPaused", false)),
             held: State::default(),
             menu_rows: State::default(),
-            returning_ticks: State::default(),
             results: State::default(),
             painted: State::default(),
             close_after: Cell::new(false),

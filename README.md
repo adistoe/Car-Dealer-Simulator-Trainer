@@ -138,9 +138,9 @@ home, and new ones come only during the opening hours. It does not work while yo
 - **Tick unrepaired:** ticks all vehicles in the list whose condition is below the percentage next to
   it; 100 means everything that is not perfect.
 - **While a job is running** everything stays usable, see [Activity and sale queue](#activity-and-sale-queue).
-  The vehicles of a job lose their ticks, and those of the running job are gray until it is done with
-  them; you can still tick them for another job. When all jobs are done, the vehicles of the last one are
-  ticked again if you have ticked nothing else, except those that were put up for sale.
+  Vehicles of the running job are gray until it is done with them. Ticks stay as you set them, so you can
+  line up the next job for the same vehicles or tick others meanwhile. Only vehicles that were put up for
+  sale or added to the sale queue lose their ticks.
 - **Free spaces:** the line above the table shows the free and the total number of spaces of every parking
   area, the showroom, the underground garage and the Tow Transporter; a red 0 means it is full. An area that
   is too far away to be loaded keeps the last known numbers in gray.

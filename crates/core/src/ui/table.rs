@@ -640,7 +640,7 @@ impl Ui {
         for (index, car) in snapshot.cars.iter().enumerate() {
             if self.passes(car, filter) && self.contains_words(car, &words) {
                 rows.push(index);
-            } else if self.is_tickable(car) && keep.contains(&car.id) {
+            } else if self.keeps_tick(car) && keep.contains(&car.id) {
                 hidden.insert(car.id.clone());
             }
         }
@@ -664,7 +664,7 @@ impl Ui {
             for (at, column) in Column::ALL.into_iter().enumerate() {
                 table.set_cell(row, at, &self.cell_text(car, column));
             }
-            let is_ticked = self.is_tickable(car) && keep.contains(&car.id);
+            let is_ticked = self.keeps_tick(car) && keep.contains(&car.id);
             if table.is_ticked(row) != is_ticked {
                 table.tick(row, is_ticked);
             }
@@ -941,14 +941,6 @@ impl Ui {
         if !self.is_busy() {
             self.status(&tf("{0} vehicles ticked.", &[&self.chosen().len()]));
         }
-    }
-
-    /// The vehicles of a job lose their ticks, so that the next one can be prepared.
-    pub fn untick(&self, ids: &[String]) {
-        let mut keep = self.ticked();
-        self.returning_ticks
-            .set(ids.iter().filter(|id| keep.remove(*id)).cloned().collect());
-        self.fill(&keep);
     }
 
     /// Shows a new ad right away, without reading all vehicles again.

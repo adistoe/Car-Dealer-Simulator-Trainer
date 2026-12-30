@@ -476,6 +476,10 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Keines der gewählten Fahrzeuge steht zum Verkauf.",
     ),
     (
+        "The ticked vehicles cannot be changed right now.",
+        "Die markierten Fahrzeuge können gerade nicht geändert werden.",
+    ),
+    (
         "The ticked vehicles are for sale or waiting for it and are not touched. Change or remove their ads under «Put up for sale».",
         "Die markierten Fahrzeuge stehen zum Verkauf oder warten darauf und werden nicht angerührt. Inserate änderst oder entfernst du unter «Zum Verkauf anbieten».",
     ),

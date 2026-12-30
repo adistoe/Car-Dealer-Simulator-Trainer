@@ -43,29 +43,14 @@ pub fn repair_text(repair: &Repair) -> String {
 }
 
 impl Ui {
-    /// The job is done with a vehicle. `untick`: its tick does not come back.
+    /// The job is done with a vehicle. `untick`: it loses its tick.
     pub(super) fn release(&self, id: &str, untick: bool) {
         self.held.update(|held| held.remove(id));
+        let mut keep = self.ticked();
         if untick {
-            self.returning_ticks.update(|ticks| ticks.remove(id));
+            keep.remove(id);
         }
-        self.fill(&self.ticked());
-    }
-
-    /// After the last job the ticks come back, unless others have been set meanwhile.
-    fn release_all(&self) {
-        self.held.update(BTreeSet::clear);
-        let ticked = self.ticked();
-        if self.has_next_job() {
-            self.fill(&ticked);
-            return;
-        }
-        let returning = self.returning_ticks.update(std::mem::take);
-        self.fill(if ticked.is_empty() {
-            &returning
-        } else {
-            &ticked
-        });
+        self.fill(&keep);
     }
 
     /// Takes a vehicle out of all jobs, except for what is being done with it right now.
@@ -87,7 +72,6 @@ impl Ui {
                 matches!(job.task, Task::Spawn { .. } | Task::Fulfill { .. }) || !job.ids.is_empty()
             });
         });
-        self.returning_ticks.update(|ticks| ticks.remove(id));
     }
 
     /// The first vehicle of the job with this kind of problem.
@@ -153,7 +137,8 @@ impl Ui {
         if self.has_next_job() {
             self.main.start_timer(timer::NEXT, 50);
         }
-        self.release_all();
+        self.held.update(BTreeSet::clear);
+        self.fill(&self.ticked());
         self.refresh(true);
         let head = t(head);
         let (changed, skipped, failed) = (run.changed, run.skipped, run.failed);

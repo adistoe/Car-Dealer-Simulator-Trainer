@@ -330,7 +330,6 @@ impl Ui {
         match result {
             Err(error) => self.refuse_contract(deal, &error),
             Ok(paid) => {
-                // `untick` would forget the ticks that other jobs give back.
                 let mut ticked = self.ticked();
                 ticked.retain(|id| !ids.contains(id));
                 self.fill(&ticked);

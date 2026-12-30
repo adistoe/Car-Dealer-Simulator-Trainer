@@ -151,10 +151,8 @@ pub struct Ui {
     pub all_paused: Cell<bool>,
     /// Vehicles the running job still has to do. It holds them even while the game uses them.
     pub held: State<BTreeSet<String>>,
-    /// Ticks that come back after the job
     /// The entries of the open right-click menu
     pub menu_rows: State<Vec<MenuRow>>,
-    pub returning_ticks: State<BTreeSet<String>>,
     /// What the last job has done with each vehicle, shown in the table
     pub results: State<BTreeMap<String, String>>,
     /// When a job has changed the paint; the game shows it a little later
