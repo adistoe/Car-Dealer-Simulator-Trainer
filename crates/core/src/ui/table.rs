@@ -329,6 +329,12 @@ fn sort_number(car: &Car, column: Column) -> Option<f64> {
     })
 }
 
+/// Whether buttons that tick several vehicles mean this one: not the tow vehicles, and none that
+/// is being put up for sale.
+fn is_meant(car: &Car, selling: &BTreeSet<String>) -> bool {
+    car.lock == Lock::Free && !car.service && !selling.contains(&car.id)
+}
+
 impl Ui {
     pub fn name_by_id(&self, id: &str) -> String {
         self.table.snapshot.with(|snapshot| {
@@ -539,13 +545,14 @@ impl Ui {
         let list = &self.controls.list;
         let snapshot = self.table.snapshot.get();
         let rows = self.table.rows.get();
+        let selling = self.selling_ids();
         let (mut possible, mut on, mut ticked, mut ads) = (0, 0, 0, 0);
         for (row, &index) in rows.iter().enumerate().take(list.table.len()) {
             let Some(car) = snapshot.cars.get(index) else {
                 continue;
             };
             let is_ticked = list.table.is_ticked(row);
-            let is_meant = car.lock == Lock::Free && !car.service;
+            let is_meant = is_meant(car, &selling);
             ticked += usize::from(is_ticked);
             possible += usize::from(is_meant);
             on += usize::from(is_meant && is_ticked);
@@ -931,7 +938,8 @@ impl Ui {
         let hidden = self.table.hidden_ticks.get();
         let mut keep = BTreeSet::clone(&hidden);
         if on {
-            keep = self.with_hidden(|car| car.lock == Lock::Free && !car.service);
+            let selling = self.selling_ids();
+            keep = self.with_hidden(|car| is_meant(car, &selling));
             if keep.len() == hidden.len() {
                 keep = self.with_hidden(has_ad);
             }
@@ -963,8 +971,8 @@ impl Ui {
         field.set_text(&limit.to_string());
         self.settings.set("ConditionLimit", limit);
         let least = f64::from(limit) / 100.0 - 1e-9;
-        let keep =
-            self.with_hidden(|car| car.lock == Lock::Free && !car.service && car.condition < least);
+        let selling = self.selling_ids();
+        let keep = self.with_hidden(|car| is_meant(car, &selling) && car.condition < least);
         self.set_scope(Scope::Ticked);
         self.fill(&keep);
         if !self.is_busy() {
@@ -1169,4 +1177,24 @@ pub fn on_vehicles(message: Message) -> Option<LRESULT> {
         with_ui(|ui| ui.show_state_tip(message));
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vehicles_being_sold_are_not_meant() {
+        let car = |id: &str, lock, service| Car {
+            id: id.to_owned(),
+            lock,
+            service,
+            ..Car::default()
+        };
+        let selling = BTreeSet::from(["B2".to_owned()]);
+        assert!(is_meant(&car("A1", Lock::Free, false), &selling));
+        assert!(!is_meant(&car("B2", Lock::Free, false), &selling));
+        assert!(!is_meant(&car("C3", Lock::Free, true), &selling));
+        assert!(!is_meant(&car("D4", Lock::ForSale, false), &selling));
+    }
 }

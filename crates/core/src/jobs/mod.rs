@@ -89,6 +89,11 @@ impl Job {
         matches!(&self.task, Task::Sale(sale) if sale.automatic)
     }
 
+    /// Whether the job puts vehicles up for sale.
+    pub fn sells(&self) -> bool {
+        matches!(&self.task, Task::Sale(sale) if sale.mode == SaleMode::New)
+    }
+
     pub fn takes_photos(&self) -> bool {
         matches!(self.task, Task::Repair { photos: true, .. })
     }

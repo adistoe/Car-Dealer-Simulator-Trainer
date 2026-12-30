@@ -126,7 +126,8 @@ home, and new ones come only during the opening hours. It does not work while yo
   × button clears both.
 - **Tick:** click the check box of a vehicle to select it for the buttons below the table. Shift+click on
   another check box does the same for all rows between them; if they are all ticked already, it unticks
-  them. The check box in the header ticks every vehicle found that can be edited, without the tow vehicles.
+  them. The check box in the header ticks every vehicle found that can be edited, without the tow vehicles
+  and those that are being put up for sale.
 - **Highlight:** click a row next to its check box, with Ctrl or Shift for several rows. This is for quick
   actions in between and leaves the ticks alone. The buttons below the table ignore it.
 - **Right-click** the highlighted vehicles to run a single action on them: teleport, change the color,
@@ -139,8 +140,8 @@ home, and new ones come only during the opening hours. It does not work while yo
   it; 100 means everything that is not perfect.
 - **While a job is running** everything stays usable, see [Activity and sale queue](#activity-and-sale-queue).
   Vehicles of the running job are gray until it is done with them. Ticks stay as you set them, so you can
-  line up the next job for the same vehicles or tick others meanwhile. Only vehicles that were put up for
-  sale or added to the sale queue lose their ticks.
+  line up the next job for the same vehicles or tick others meanwhile. Only vehicles that you put up
+  for sale lose their ticks.
 - **Free spaces:** the line above the table shows the free and the total number of spaces of every parking
   area, the showroom, the underground garage and the Tow Transporter; a red 0 means it is full. An area that
   is too far away to be loaded keeps the last known numbers in gray.

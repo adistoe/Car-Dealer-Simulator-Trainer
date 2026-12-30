@@ -1,6 +1,6 @@
 //! Starts jobs and lines them up.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -59,6 +59,22 @@ impl Ui {
     /// else still leaves them alone.
     pub fn is_tickable(&self, car: &Car) -> bool {
         self.is_editable(car) || has_ad(car)
+    }
+
+    /// Vehicles that the running job or a lined up one puts up for sale.
+    pub fn selling_ids(&self) -> BTreeSet<String> {
+        let mut ids = BTreeSet::new();
+        if self
+            .run
+            .with(|run| run.job.as_ref().is_some_and(|job| job.sells()))
+        {
+            ids.extend(self.held.get().iter().cloned());
+        }
+        self.lineup.with(|jobs| {
+            let jobs = jobs.iter().filter(|job| job.sells());
+            ids.extend(jobs.flat_map(|job| job.ids.iter().cloned()));
+        });
+        ids
     }
 
     /// Whether a ticked vehicle stays ticked. While the game uses it, for example in the photo
@@ -143,7 +159,11 @@ impl Ui {
                 vec![id]
             }
             Scope::All => {
-                let cars = snapshot.cars.iter().filter(|car| fits(car) && !car.service);
+                let selling = self.selling_ids();
+                let cars = snapshot
+                    .cars
+                    .iter()
+                    .filter(|car| fits(car) && !car.service && !selling.contains(&car.id));
                 cars.map(|car| car.id.clone()).collect()
             }
             Scope::Ticked => {
@@ -305,7 +325,7 @@ impl Ui {
         self.line_up(ids, task);
     }
 
-    /// Starts the job, or lines it up behind the others. Ticks stay.
+    /// Starts the job, or lines it up behind the others. Ticks stay, except for a sale.
     pub fn line_up(&self, ids: Vec<String>, task: Task) {
         self.last_job.set(self.last_job.get() + 1);
         let job = Job {
@@ -314,6 +334,11 @@ impl Ui {
             task,
             paused: false,
         };
+        if job.sells() {
+            let mut keep = self.ticked();
+            keep.retain(|id| !job.ids.contains(id));
+            self.fill(&keep);
+        }
         let is_paused = self.all_paused.get();
         if !self.is_busy() && !is_paused && !self.has_next_job() {
             self.run_job(job, false);
