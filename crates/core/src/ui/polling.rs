@@ -105,8 +105,8 @@ impl Ui {
     fn poll_request(&self, taken: &BTreeSet<String>) -> PollRequest {
         let controls = &self.controls;
         let (trade, extras, show) = (&controls.trade, &controls.extras, &controls.show);
-        let [reputation, speed, jump, customers, transport] =
-            self.trading.times.get().map(f64::from);
+        let [reputation, fame, speed, jump, customers, transport] =
+            self.times_in_use().map(f64::from);
         let is_visible = !self.main.is_minimized();
         // No sales while the limit is being typed
         let is_active = !self.all_paused.get();
@@ -134,6 +134,7 @@ impl Ui {
                 speed,
                 jump,
                 reputation,
+                fame,
                 customers,
             },
             sell: SellRules {

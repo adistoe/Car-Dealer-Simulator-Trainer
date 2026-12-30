@@ -39,13 +39,17 @@ pub const DEAL_NAMES: [&str; Deal::COUNT] = [
 ];
 
 /// The number fields with their keys in the settings
-pub const TIMES: [(&str, &str); 5] = [
+pub const TIMES: [(&str, &str); 6] = [
     ("Reputation:", "ReputationTimes"),
+    ("Fame (DLC):", "FameTimes"),
     ("Walking speed:", "WalkSpeedTimes"),
     ("Jump height:", "JumpHeightTimes"),
     ("Customers:", "CustomerTimes"),
     ("Tow Transporter:", "TransporterTimes"),
 ];
+
+/// The index of the fame in `TIMES`
+pub const FAME: usize = 1;
 
 pub struct Trading {
     /// The numbers in use, in the order of `TIMES`

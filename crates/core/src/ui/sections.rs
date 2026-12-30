@@ -82,13 +82,8 @@ impl Ui {
                     extras.unlock,
                 ];
                 let checked = checks.iter().filter(|check| check.is_checked()).count();
-                let times = self
-                    .trading
-                    .times
-                    .get()
-                    .iter()
-                    .filter(|&&times| times > 1)
-                    .count();
+                let times = self.times_in_use();
+                let times = times.iter().filter(|&&times| times > 1).count();
                 match checked + times {
                     0 => String::new(),
                     number => tf("{0} active", &[&number]),

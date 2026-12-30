@@ -60,7 +60,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Endless fuel | Keeps the tank of the vehicle you are driving full |
 | Stronger tools | Washes, waxes and polishes with ten times the strength |
 | Movement | Changes walking speed and jump height, with full speed at once if you like |
-| Reputation | Multiplies the reputation you gain |
+| Reputation and fame | Multiplies the reputation you gain, and with the UP 2 YOU DLC also the fame |
 | Customers | Multiplies how many customers come, on site and online |
 | Tow Transporter | Shortens the trips of the employee who picks up vehicles, down to about a second per vehicle |
 
@@ -421,6 +421,7 @@ still run, or when the next one arrives.
 - **Endless fuel:** keeps the tank of the vehicle you are driving full.
 - **Stronger washing, waxing and polishing:** ten times the strength. The foam tool stays as it is.
 - **Full speed at once:** no speeding up or slowing down on foot.
+- **Fame** works like the reputation and needs the UP 2 YOU DLC.
 - **Reputation, walking speed, jump height:** a multiplier from 1 to 99; 1 is normal. Reputation losses
   are not multiplied. Very high walking speeds are hard to control.
 - **Customers:** a multiplier from 1 to 99 for how often customers come during the opening hours and how

@@ -9,6 +9,7 @@ use super::safes::locks_off;
 use super::shop;
 use super::tracker::{self, Manager};
 use super::types::World;
+use super::world::find_class;
 use crate::log;
 use crate::sync::Shared;
 use crate::ue::{Call, FArray, Obj, Result, Weak};
@@ -22,6 +23,8 @@ pub struct Extras {
     pub speed: f64,
     pub jump: f64,
     pub reputation: f64,
+    /// The reputation of the tuning DLC
+    pub fame: f64,
     pub customers: f64,
 }
 
@@ -34,6 +37,7 @@ impl Default for Extras {
             speed: 1.0,
             jump: 1.0,
             reputation: 1.0,
+            fame: 1.0,
             customers: 1.0,
         }
     }
@@ -157,66 +161,103 @@ pub fn set_money(target: f64) -> Result<()> {
     Ok(())
 }
 
-/// Watches how much reputation the player gains.
+/// Something the player gains, with its names in the game.
+struct Gain {
+    name: &'static str,
+    field: &'static str,
+    add: &'static str,
+    argument: &'static str,
+    /// Applies the bonus of the game
+    modify: &'static str,
+    watch: Shared<Option<GainWatch>>,
+}
+
 #[derive(Clone, Copy)]
-struct ReputationWatch {
+struct GainWatch {
     game_mode: Weak,
-    economy: Weak,
+    owner: Weak,
     last: i32,
     since: Instant,
 }
 
-static REPUTATION: Shared<Option<ReputationWatch>> = Shared::new(None);
+static REPUTATION: Gain = Gain {
+    name: "reputation",
+    field: "ReputationExperience",
+    add: "AddReputation",
+    argument: "Reputation",
+    modify: "ModifyReputation",
+    watch: Shared::new(None),
+};
+
+static FAME: Gain = Gain {
+    name: "fame",
+    field: "Fame",
+    add: "AddFame",
+    argument: "FameToAdd",
+    modify: "ModifyFame",
+    watch: Shared::new(None),
+};
+
+/// Holds the fame.
+fn racing(world: &World) -> Option<Obj> {
+    Call::new(world.game_mode, "GetComponentByClass")
+        .arg("ComponentClass", find_class("BP_RacingManagerComp_C")?)
+        .run()
+        .and_then(|mut r| r.out::<Obj>("ReturnValue"))
+        .ok()
+        .filter(|racing| racing.is_alive())
+}
 
 /// Adds to every gain, so that it is `factor` times as high.
-fn reputation_tick(world: &World, economy: Option<Obj>, factor: f64) {
-    let current =
+fn gain_tick(world: &World, economy: Option<Obj>, owner: Option<Obj>, gain: &Gain, factor: f64) {
+    let economy =
         economy.filter(|&economy| factor != 1.0 && world.is_loaded() && is_loaded(economy));
-    let Some((economy, now)) =
-        current.and_then(|economy| Some((economy, economy.get::<i32>("ReputationExperience")?)))
-    else {
-        REPUTATION.set(None);
+    let current = economy
+        .zip(owner)
+        .and_then(|(economy, owner)| Some((economy, owner, owner.get::<i32>(gain.field)?)));
+    let Some((economy, owner, now)) = current else {
+        gain.watch.set(None);
         return;
     };
-    let is_same =
-        |watch: &ReputationWatch| watch.game_mode.is(world.game_mode) && watch.economy.is(economy);
-    let watch = REPUTATION
+    let is_same = |watch: &GainWatch| watch.game_mode.is(world.game_mode) && watch.owner.is(owner);
+    let watch = gain
+        .watch
         .get()
         .filter(is_same)
-        .unwrap_or_else(|| ReputationWatch {
+        .unwrap_or_else(|| GainWatch {
             game_mode: Weak::new(world.game_mode),
-            economy: Weak::new(economy),
+            owner: Weak::new(owner),
             last: now,
             since: Instant::now(),
         });
-    REPUTATION.set(Some(ReputationWatch { last: now, ..watch }));
+    gain.watch.set(Some(GainWatch { last: now, ..watch }));
     let gained = now - watch.last;
     // Loading a save also changes the value.
     if gained <= 0 || watch.since.elapsed() <= Duration::from_secs(5) {
         return;
     }
-    let extra = (f64::from(gained) * (factor - 1.0) / bonus(economy)).round() as i32;
+    let extra = f64::from(gained) * (factor - 1.0) / bonus(economy, gain.modify);
+    let extra = extra.round() as i32;
     if extra <= 0 {
         return;
     }
-    let _ = Call::new(economy, "AddReputation")
-        .arg("Reputation", extra)
-        .run();
-    let last = economy.get("ReputationExperience").unwrap_or(now);
-    REPUTATION.set(Some(ReputationWatch { last, ..watch }));
+    let _ = Call::new(owner, gain.add).arg(gain.argument, extra).run();
+    let last = owner.get(gain.field).unwrap_or(now);
+    gain.watch.set(Some(GainWatch { last, ..watch }));
     log!(
-        "reputation: +{gained} by the game, now +{} in total",
+        "{}: +{gained} by the game, now +{} in total",
+        gain.name,
         last - now + gained
     );
 }
 
 /// The game applies its own bonus to every amount, so it has to be taken out first.
-fn bonus(economy: Obj) -> f64 {
+fn bonus(economy: Obj, modify: &str) -> f64 {
     let modified = || -> Result<f32> {
         let benefits = Call::new(economy, "GetBenefitSubsystem")
             .run()?
             .out::<Obj>("ReturnValue")?;
-        Call::new(Some(benefits).filter(|b| b.is_alive()), "ModifyReputation")
+        Call::new(Some(benefits).filter(|b| b.is_alive()), modify)
             .arg("BaseValue", 1000.0_f32)
             .run()?
             .out("ReturnValue")
@@ -419,7 +460,9 @@ fn walker_tick(walker: Obj, extras: &Extras) {
 pub fn extras_tick(world: &World, pawn: Option<Obj>, extras: &Extras) -> Option<f64> {
     let economy = economy(world);
     let money = economy.and_then(money);
-    reputation_tick(world, economy, extras.reputation);
+    let racing = racing(world).filter(|_| extras.fame != 1.0);
+    gain_tick(world, economy, economy, &REPUTATION, extras.reputation);
+    gain_tick(world, economy, racing, &FAME, extras.fame);
     customer_tick(world, economy, extras.customers);
 
     let car = pawn.filter(|pawn| pawn.is_a("BP_VehicleBase_C"));

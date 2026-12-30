@@ -830,8 +830,8 @@ impl<'a> Arrangement<'a> {
             extras.unlock,
         ];
         y = self.check_grid(&checks, y, 340) + self.s(4);
-        let columns = if self.width >= self.s(1300) {
-            5
+        let columns = if self.width >= self.s(1440) {
+            6
         } else {
             (self.width / self.s(290)).clamp(1, 3)
         };

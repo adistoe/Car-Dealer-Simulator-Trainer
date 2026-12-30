@@ -3,6 +3,7 @@
 use super::Ui;
 use super::format::number;
 use super::sections::Section;
+use super::trading::{FAME, TIMES};
 use crate::game::tuning::{PartKind, Tuning, TuningColor};
 use crate::game::tuning_orders::{OrderEvent, OrderMode, OrderReport};
 use crate::game::vehicles::COLORS;
@@ -58,6 +59,10 @@ impl Ui {
             }
         }
         head.invalidate();
+        let fame = &self.controls.extras.times[FAME];
+        for control in [fame.minus, fame.field, fame.plus] {
+            control.enable(has_dlc);
+        }
     }
 
     pub fn tuning_summary(&self) -> String {
@@ -111,6 +116,15 @@ impl Ui {
             Some(1) => TuningColor::Random,
             Some(index) => TuningColor::Fixed(index - 2),
         }
+    }
+
+    /// The numbers in use, in the order of `TIMES`. The fame needs the DLC.
+    pub fn times_in_use(&self) -> [i32; TIMES.len()] {
+        let mut times = self.trading.times.get();
+        if !self.has_dlc() {
+            times[FAME] = 1;
+        }
+        times
     }
 
     /// What to do with customers, nothing without the DLC.

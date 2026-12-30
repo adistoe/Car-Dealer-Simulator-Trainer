@@ -40,6 +40,7 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Sofort volles Tempo (zu Fuss)",
     ),
     ("Reputation:", "Ruf:"),
+    ("Fame (DLC):", "Ruhm (DLC):"),
     ("Walking speed:", "Gehtempo:"),
     ("Jump height:", "Sprunghöhe:"),
     ("Balance: ", "Kontostand: "),
