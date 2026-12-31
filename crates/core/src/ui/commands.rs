@@ -18,6 +18,7 @@ use super::trading::{NO_TIMES, TIMES};
 use super::{NOT_RESPONDING, Ui};
 use crate::app::{VERSION, dir, is_in_game, request_reload, run_on_main, run_on_main_within};
 use crate::game::contracts::DealChange;
+use crate::game::day::Jump;
 use crate::game::diagnostics::diagnose;
 use crate::game::extras::extras_off;
 use crate::game::items::Store;
@@ -205,11 +206,14 @@ impl Ui {
         true
     }
 
-    /// Adding trophies.
+    /// The clock and trophies.
     fn on_world_command(&self, id: u16, event: u32) -> bool {
         let trophy = &self.controls.trophy;
         let is_selected = event == CBN_SELCHANGE;
         match id {
+            id::HOUR_BACK => self.change_time(Jump::Back),
+            id::HOUR_ON => self.change_time(Jump::Forward),
+            id::TO_OPENING => self.change_time(Jump::Opening),
             id::ADD_TROPHY => self.add_chosen_trophy(),
             id::TROPHY_MODEL if is_selected => self.store_choice(trophy.model, "TrophyModel"),
             id::TROPHY_COLOR if is_selected => self.store_choice(trophy.color, "TrophyColor"),
@@ -297,6 +301,7 @@ impl Ui {
             extras.repair_machine,
             extras.win_races,
             extras.instant_win,
+            extras.freeze,
             trade.sell_on_site,
             trade.sell_online,
             trade.buy_cars,

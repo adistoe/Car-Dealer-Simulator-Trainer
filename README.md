@@ -66,7 +66,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Driving | Multiplies the engine power, brakes and grip of the vehicle you are driving |
 | Races | Wins track, off-road and drag races |
 
-| Player and tools | |
+| Player, tools and time | |
 |---|---|
 | All apps everywhere | Adds the missing apps to the tablet and the office computer, in the same order on both |
 | Safes and locks | Shows which vehicles contain a safe, takes safes into the inventory, and picks locks at once without breaking lockpicks |
@@ -74,6 +74,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Stronger tools | Washes, waxes and polishes with ten times the strength |
 | Movement | Changes walking speed and jump height, with full speed at once if you like |
 | Reputation and fame | Multiplies the reputation you gain, and with the UP 2 YOU DLC also the fame |
+| Time | Makes the day longer or stops the clock, and jumps to another hour or to the opening time |
 | Items | Changes the condition of items in the inventory and the storage, adds and deletes them |
 | Trophies | Adds a trophy of any model, color and type to your shelf |
 
@@ -475,6 +476,12 @@ Do not use the same option in another mod at the same time. These options, and t
 driving, are put back to normal when they are switched off or the mod is closed. **Reset all** switches every
 option off. What was already changed in the save (vehicles, balance, contracts) stays.
 
+### Time
+
+- **Day length:** a multiplier from 1 to 99; at 2, a day takes twice as long. **Freeze the time** stops the clock.
+  Everything that follows the clock of the game, such as customers, offers and wages, slows down with it.
+- **− 1 hour** and **+ 1 hour** move the clock, but not back to the day before. **Skip to opening** goes to the next
+  8:00. Skipped hours count for the game as usual. None of this works during a race.
 
 ### Inventory and storage
 

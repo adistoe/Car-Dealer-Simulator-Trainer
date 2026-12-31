@@ -1,6 +1,7 @@
 //! The window.
 
 mod activity;
+mod clock;
 mod column_menu;
 mod commands;
 mod connection;

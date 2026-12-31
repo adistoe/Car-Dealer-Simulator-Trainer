@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use super::area_loading::release_area;
 use super::contracts::MINUTE;
+use super::day::day_tick;
 use super::driving::{Driving, driving_tick};
 use super::employees::{repair_machine_tick, shift_tick, speed_tick};
 use super::pawn_shop::force_off;
@@ -35,6 +36,8 @@ pub struct Extras {
     /// Employees work outside of their shifts too
     pub tireless: bool,
     pub repair_machine: bool,
+    /// How many times as long a day takes
+    pub day: f64,
 }
 
 impl Extras {
@@ -63,6 +66,7 @@ impl Default for Extras {
             driving: Driving::default(),
             tireless: false,
             repair_machine: false,
+            day: 1.0,
         }
     }
 }
@@ -528,6 +532,7 @@ pub fn extras_tick(world: &World, pawn: Option<Obj>, extras: &Extras) -> Option<
     let racing = racing(world).filter(|_| extras.fame != 1.0);
     gain_tick(world, economy, economy, &REPUTATION, extras.reputation);
     gain_tick(world, economy, racing, &FAME, extras.fame);
+    day_tick(economy, extras.day);
     limit_tick(world, extras.vehicle_limit);
     speed_tick(extras.employees);
     shift_tick(world, extras.tireless);

@@ -100,6 +100,9 @@ pub mod id {
     pub const TUNING_ORDERS: u16 = 150;
     pub const STATUS: u16 = 151;
     pub const TUNING_COLOR: u16 = 152;
+    pub const HOUR_BACK: u16 = 153;
+    pub const HOUR_ON: u16 = 154;
+    pub const TO_OPENING: u16 = 155;
     pub const ADD_TROPHY: u16 = 157;
     pub const TROPHY_MODEL: u16 = 158;
     pub const TROPHY_COLOR: u16 = 159;
@@ -332,8 +335,16 @@ pub struct ExtraControls {
     pub repair_machine: Window,
     pub win_races: Window,
     pub instant_win: Window,
+    pub freeze: Window,
     /// In the order of `TIMES`
     pub times: Vec<TimesControls>,
+}
+
+/// The clock of the game.
+pub struct ClockControls {
+    pub hour_back: Window,
+    pub hour_on: Window,
+    pub to_opening: Window,
 }
 
 /// A new trophy, below the items.
@@ -404,6 +415,7 @@ pub struct Controls {
     pub spawn: SpawnControls,
     pub tuning: TuningControls,
     pub extras: ExtraControls,
+    pub clock: ClockControls,
     pub trophy: TrophyControls,
     pub items: ItemControls,
     pub activity: ActivityControls,
@@ -919,6 +931,9 @@ impl Builder<'_> {
         times.extend(business);
         times.extend(self.section_times());
 
+        self.section = Some(Section::Time);
+        let freeze = self.check("Freeze the time");
+        times.extend(self.section_times());
         ExtraControls {
             hint,
             trucks,
@@ -934,7 +949,17 @@ impl Builder<'_> {
             repair_machine,
             win_races,
             instant_win,
+            freeze,
             times,
+        }
+    }
+
+    fn clock_controls(&mut self) -> ClockControls {
+        self.section = Some(Section::Time);
+        ClockControls {
+            hour_back: self.button("− 1 hour", id::HOUR_BACK),
+            hour_on: self.button("+ 1 hour", id::HOUR_ON),
+            to_opening: self.button("Skip to opening", id::TO_OPENING),
         }
     }
 
@@ -1088,6 +1113,7 @@ impl Controls {
         let spawn = b.spawn_controls();
         let tuning = b.tuning_controls();
         let extras = b.extra_controls();
+        let clock = b.clock_controls();
         let items = b.item_controls();
         let trophy = b.trophy_controls();
         let activity = b.activity_controls();
@@ -1108,6 +1134,7 @@ impl Controls {
             spawn,
             tuning,
             extras,
+            clock,
             trophy,
             items,
             activity,
@@ -1121,7 +1148,7 @@ impl Controls {
     }
 
     /// The check boxes with their keys in the settings and their first state.
-    pub fn stored_checks(&self) -> [(Window, &'static str, bool); 34] {
+    pub fn stored_checks(&self) -> [(Window, &'static str, bool); 35] {
         let Self {
             edit,
             trade,
@@ -1153,6 +1180,7 @@ impl Controls {
             (extras.repair_machine, "InstantRepairMachine", false),
             (extras.win_races, "WinRaces", false),
             (extras.instant_win, "InstantRaceWins", false),
+            (extras.freeze, "FreezeTime", false),
             (self.show.keep_full, "KeepShowroomFull", false),
             (trade.sell_on_site, "SellOnSite", false),
             (trade.sell_online, "SellOnline", false),

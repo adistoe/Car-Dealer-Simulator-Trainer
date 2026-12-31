@@ -91,6 +91,7 @@ const ORDER: [Section; Section::COUNT] = [
     Section::Business,
     Section::Driving,
     Section::Extras,
+    Section::Time,
     Section::Items,
     Section::Activity,
 ];
@@ -441,6 +442,7 @@ impl<'a> Arrangement<'a> {
                 Section::Items => self.items(top),
                 Section::Activity => self.activity(top),
                 Section::Tuning => self.tuning(top),
+                Section::Time => self.clock(top),
             };
             bottom = end + self.s(BELOW);
         } else {
@@ -844,6 +846,26 @@ impl<'a> Arrangement<'a> {
         }
         let lines = div_ceil(fields.len() as i32, columns);
         y + (lines - 1) * self.s(LINE) + self.s(ROW)
+    }
+
+    /// The day length with the buttons for the clock beside it. Returns the bottom.
+    fn clock(&self, y: i32) -> i32 {
+        let clock = &self.ui.controls.clock;
+        let mut y = self.options(y, Section::Time) - self.s(ROW);
+        let mut x = self.left + self.s(310);
+        for (button, width) in [
+            (clock.hour_back, 100),
+            (clock.hour_on, 100),
+            (clock.to_opening, 180),
+        ] {
+            let width = self.s(width);
+            if x + width > self.right() {
+                (x, y) = (self.left, y + self.s(LINE));
+            }
+            self.button(button, x, y, width);
+            x += width + self.s(8);
+        }
+        y + self.s(ROW)
     }
 
     /// The lists for a new trophy. Returns the bottom.

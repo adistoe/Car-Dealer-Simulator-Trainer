@@ -1433,6 +1433,11 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Win races automatically (just reach the finish)",
         "Rennen automatisch gewinnen (nur ins Ziel fahren)",
     ),
+    ("Day length:", "Tageslänge:"),
+    ("Freeze the time", "Zeit anhalten"),
+    ("− 1 hour", "− 1 Stunde"),
+    ("+ 1 hour", "+ 1 Stunde"),
+    ("Skip to opening", "Bis zur Öffnung"),
     ("New trophy:", "Neue Trophäe:"),
     ("Add trophy", "Trophäe hinzufügen"),
     (
@@ -1445,7 +1450,29 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Diamond trophy", "Diamantene Trophäe"),
     ("Rust trophy", "Rostige Trophäe"),
     ("{0} added: {1} ({2}).", "{0} hinzugefügt: {1} ({2})."),
+    (
+        "The clock was put back by one hour.",
+        "Die Uhr wurde um eine Stunde zurückgestellt.",
+    ),
+    (
+        "The clock was put forward by one hour.",
+        "Die Uhr wurde um eine Stunde vorgestellt.",
+    ),
+    (
+        "Skipped to the opening time.",
+        "Bis zur Öffnungszeit vorgespult.",
+    ),
     ("The race is won.", "Das Rennen ist gewonnen."),
+    (
+        "The game did not change the time",
+        "Das Spiel hat die Zeit nicht geändert",
+    ),
+    ("The time cannot be read", "Die Zeit ist nicht lesbar"),
+    ("Not during a race", "Nicht während eines Rennens"),
+    (
+        "The clock cannot go back to the day before",
+        "Die Uhr kann nicht auf den Vortag zurück",
+    ),
     (
         "The game did not end the race",
         "Das Spiel hat das Rennen nicht beendet",

@@ -116,6 +116,7 @@ impl Ui {
             power,
             brakes,
             grip,
+            day,
         ] = self.times_in_use();
         let [reputation, fame, speed, jump] = [reputation, fame, speed, jump].map(f64::from);
         let [customers, transport, employees] = [customers, transport, employees].map(f64::from);
@@ -158,6 +159,7 @@ impl Ui {
                 },
                 tireless: extras.tireless.is_checked(),
                 repair_machine: extras.repair_machine.is_checked(),
+                day: self.day_length(day),
             },
             races: RaceRules {
                 lead: extras.win_races.is_checked(),
@@ -423,7 +425,12 @@ impl Ui {
         for (times, row) in TIMES.iter().zip(&self.controls.extras.times) {
             self.settings.set(times.key, times.read(row.field));
         }
-        for section in [Section::Extras, Section::Business, Section::Driving] {
+        for section in [
+            Section::Extras,
+            Section::Business,
+            Section::Driving,
+            Section::Time,
+        ] {
             self.controls.heads[section as usize].invalidate();
         }
     }
