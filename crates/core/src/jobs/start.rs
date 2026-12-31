@@ -15,6 +15,7 @@ use crate::lang::{t, tf};
 use crate::log;
 use crate::ui::dialog::Suggested;
 use crate::ui::layout::Scope;
+use crate::ui::table::is_meant;
 use crate::ui::trading::DEAL_NAMES;
 use crate::ui::tuning::tuning_text;
 use crate::ui::{Ui, timer};
@@ -553,6 +554,33 @@ impl Ui {
             tf(question, &[&number])
         });
         if let Some(ids) = ids {
+            self.line_up(ids, Task::Sale(task));
+        }
+    }
+
+    /// Puts all vehicles on the front parking up for sale that have no ad yet.
+    pub fn sell_front(&self) {
+        let Some(task) = self.sale_task(SaleMode::New) else {
+            return;
+        };
+        if !self.refresh(true) {
+            return;
+        }
+        let selling = self.selling_ids();
+        let ids: Vec<String> = self.table.snapshot.with(|snapshot| {
+            let cars = snapshot.cars.iter();
+            cars.filter(|car| car.place == Some(Place::FRONT) && is_meant(car, &selling))
+                .map(|car| car.id.clone())
+                .collect()
+        });
+        if ids.is_empty() {
+            self.status(t("No vehicle on the front parking can be put up for sale."));
+            return;
+        }
+        let question = tf("Put {0} vehicles up for sale?", &[&ids.len()]);
+        let is_sure = self.ask(place_name(Place::FRONT), &question, Suggested::Yes);
+        self.content.redraw_all(0);
+        if is_sure {
             self.line_up(ids, Task::Sale(task));
         }
     }

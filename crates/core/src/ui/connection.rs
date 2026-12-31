@@ -81,6 +81,7 @@ impl Ui {
             edit.teleport_now,
             edit.paint_now,
             sale.sell,
+            sale.sell_front,
             sale.edit,
             sale.remove,
             sale.load,

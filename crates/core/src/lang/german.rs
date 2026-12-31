@@ -512,6 +512,14 @@ pub const TEXTS: &[(&str, &str)] = &[
     ),
     ("FOR SALE: {0} $", "ZUM VERKAUF: {0} $"),
     ("Put up for sale", "Zum Verkauf anbieten"),
+    (
+        "Put all from front parking up for sale",
+        "Alle vom vorderen Parkplatz anbieten",
+    ),
+    (
+        "No vehicle on the front parking can be put up for sale.",
+        "Kein Fahrzeug auf dem vorderen Parkplatz kann zum Verkauf angeboten werden.",
+    ),
     ("Change ad", "Inserat anpassen"),
     ("Take off sale", "Vom Verkauf nehmen"),
     ("Sell now", "Sofort verkaufen"),

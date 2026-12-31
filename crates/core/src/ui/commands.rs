@@ -33,9 +33,10 @@ const ENTER: u16 = IDOK as u16;
 const ESCAPE: u16 = IDCANCEL as u16;
 
 /// The buttons that start a job
-const JOB_BUTTONS: [u16; 9] = [
+const JOB_BUTTONS: [u16; 10] = [
     id::REPAIR,
     id::SELL,
+    id::SELL_FRONT,
     id::EDIT_AD,
     id::OFF_SALE,
     id::TELEPORT,
@@ -140,6 +141,7 @@ impl Ui {
                 self.store_place(&self.places.teleport, controls.edit.place, "TeleportTarget");
             }
             id::SELL => self.start_sale(SaleMode::New),
+            id::SELL_FRONT => self.sell_front(),
             id::EDIT_AD => self.start_sale(SaleMode::Edit),
             id::OFF_SALE => self.start_sale(SaleMode::Remove),
             id::LOAD_AD => self.load_ad(),

@@ -23,7 +23,7 @@ mod sections;
 mod shop;
 pub(crate) mod state;
 mod status;
-mod table;
+pub mod table;
 mod table_info;
 pub(crate) mod theme;
 pub mod trading;

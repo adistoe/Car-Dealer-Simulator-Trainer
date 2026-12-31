@@ -289,6 +289,9 @@ limit is reached, a customer is left to you. Everything waits while a menu of th
 - **Put up for sale** posts the same ad as the office computer. It uses all photos of the vehicle and
   sets the highest price at which the game's bar still shows the chosen color (blue, green, yellow or
   red). **Own price** takes the amount you enter.
+- **Put all from front parking up for sale** does this for every vehicle on the front parking that
+  has no ad yet, no matter what is ticked. It asks first. Vehicles locked by you, in use or in the sale queue are
+  left alone.
 - Vehicles have to stand on a sales space (front parking or showroom) and need photos of all sides. Both are
   taken care of: a vehicle that is not on a sales space moves to the front parking, and if a side is missing,
   the studio takes all photos again, which replace the old ones. The photos are taken first if possible, then

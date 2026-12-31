@@ -104,6 +104,7 @@ pub mod id {
     pub const TROPHY_COLOR: u16 = 159;
     pub const TROPHY_KIND: u16 = 160;
     pub const ITEM_CLEAR: u16 = 161;
+    pub const SELL_FRONT: u16 = 163;
 
     // The first of several controls of the same kind
     pub const TIMES: u16 = 200;
@@ -259,6 +260,8 @@ pub struct ShowroomControls {
 pub struct SaleButtons {
     pub price: Window,
     pub sell: Window,
+    /// Everything on the front parking
+    pub sell_front: Window,
     pub edit: Window,
     pub remove: Window,
     pub load: Window,
@@ -803,6 +806,7 @@ impl Builder<'_> {
             load: self.button("Load ad", id::LOAD_AD),
             remove: self.button("Take off sale", id::OFF_SALE),
             edit: self.button("Change ad", id::EDIT_AD),
+            sell_front: self.button("Put all from front parking up for sale", id::SELL_FRONT),
             sell: self.button("Put up for sale", id::SELL),
         }
     }

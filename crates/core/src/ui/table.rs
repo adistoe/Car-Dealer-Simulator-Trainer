@@ -332,7 +332,7 @@ fn sort_number(car: &Car, column: Column) -> Option<f64> {
 
 /// Whether buttons that tick several vehicles mean this one: not the tow vehicles, and none that
 /// is being put up for sale.
-fn is_meant(car: &Car, selling: &BTreeSet<String>) -> bool {
+pub fn is_meant(car: &Car, selling: &BTreeSet<String>) -> bool {
     car.lock == Lock::Free && !car.service && !selling.contains(&car.id)
 }
 

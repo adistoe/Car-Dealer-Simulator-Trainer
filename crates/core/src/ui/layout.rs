@@ -595,9 +595,10 @@ impl<'a> Arrangement<'a> {
             (sale.load, 140),
             (sale.remove, 140),
             (sale.edit, 140),
+            (sale.sell_front, 260),
             (sale.sell, 150),
         ];
-        let all = self.s(570) + 3 * gap;
+        let all = self.s(830) + 4 * gap;
         let mut x = self.right() - all;
         if x < price_x + self.s(116) {
             y += self.s(LINE);
