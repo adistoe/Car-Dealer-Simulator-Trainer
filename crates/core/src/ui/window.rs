@@ -213,6 +213,7 @@ fn run(instance: HINSTANCE, settings: Settings, setup: Setup, ready: impl FnOnce
     main.start_timer(timer::AFTER, 100);
     main.start_timer(timer::POLL, 300);
     main.start_timer(timer::APPS, 100);
+    main.start_timer(timer::MAP, 30);
     ui.show_first();
     let search = ui.controls.list.search;
     drop(ui);
@@ -382,6 +383,8 @@ impl Ui {
             results: State::default(),
             painted: State::default(),
             close_after: Cell::new(false),
+            middle_down: Cell::new(None),
+            trip_check: Cell::new(None),
             reload_after: Cell::new(false),
             queue: State::new(SaleQueue::load(&settings)),
             queue_checked: Cell::new(None),
@@ -590,6 +593,11 @@ impl Ui {
     }
 
     fn on_timer(&self, number: usize) {
+        if number == timer::MAP {
+            self.watch_map();
+            self.continue_trip();
+            return;
+        }
         let is_shooting = self.run.with(|run| run.photos.shooting.is_some());
         if self.close_after.get() && !is_shooting {
             self.close_after.set(false);

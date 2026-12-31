@@ -1438,6 +1438,24 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("− 1 hour", "− 1 Stunde"),
     ("+ 1 hour", "+ 1 Stunde"),
     ("Skip to opening", "Bis zur Öffnung"),
+    (
+        "Teleport with a middle click on the map",
+        "Mit Mittelklick auf der Karte teleportieren",
+    ),
+    ("Loading the area …", "Die Gegend wird geladen …"),
+    (
+        "You are at the chosen point of the map.",
+        "Du bist am gewählten Punkt der Karte.",
+    ),
+    (
+        "There is no free place at this point of the map",
+        "An diesem Punkt der Karte ist kein freier Platz",
+    ),
+    ("Teleport to the office", "Ins Büro teleportieren"),
+    (
+        "Teleport to the barn find",
+        "Zum Scheunenfund teleportieren",
+    ),
     ("New trophy:", "Neue Trophäe:"),
     ("Add trophy", "Trophäe hinzufügen"),
     (
@@ -1462,6 +1480,20 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Skipped to the opening time.",
         "Bis zur Öffnungszeit vorgespult.",
     ),
+    (
+        "Loading the area around the barn …",
+        "Die Gegend um die Scheune wird geladen …",
+    ),
+    (
+        "Loading the area around the office …",
+        "Die Gegend um das Büro wird geladen …",
+    ),
+    ("You are at the barn find.", "Du bist beim Scheunenfund."),
+    ("You are in the office.", "Du bist im Büro."),
+    (
+        "The office cannot be found",
+        "Das Büro wurde nicht gefunden",
+    ),
     ("The race is won.", "Das Rennen ist gewonnen."),
     (
         "The game did not change the time",
@@ -1476,6 +1508,30 @@ pub const TEXTS: &[(&str, &str)] = &[
     (
         "The game did not end the race",
         "Das Spiel hat das Rennen nicht beendet",
+    ),
+    (
+        "There is no barn find right now. Buy a ticket in the pawn shop first",
+        "Es gibt gerade keinen Scheunenfund. Kaufe zuerst ein Ticket im Pfandhaus",
+    ),
+    (
+        "The barn find was already collected",
+        "Der Scheunenfund wurde schon abgeholt",
+    ),
+    (
+        "The barn find cannot be read",
+        "Der Scheunenfund ist nicht lesbar",
+    ),
+    (
+        "Close what you are doing in the game first",
+        "Beende zuerst, was du im Spiel gerade machst",
+    ),
+    (
+        "The game did not move you",
+        "Das Spiel hat dich nicht bewegt",
+    ),
+    (
+        "The area cannot be loaded",
+        "Die Gegend kann nicht geladen werden",
     ),
     (
         "The trophy shelf is not loaded right now. Go closer to it.",

@@ -84,6 +84,7 @@ impl ExtraControls {
                 self.safes,
                 self.lockpicks,
                 self.unlock,
+                self.map_click,
             ],
             Section::Business => vec![self.trucks, self.tireless, self.repair_machine],
             Section::Driving => vec![self.endless_fuel, self.win_races, self.instant_win],

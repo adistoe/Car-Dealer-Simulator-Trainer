@@ -35,6 +35,7 @@ pub mod teleport;
 mod timer;
 mod tow_transporter;
 mod tracker;
+pub mod trips;
 pub mod trophies;
 pub mod trucks;
 pub mod tuning;

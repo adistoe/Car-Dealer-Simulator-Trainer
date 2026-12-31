@@ -23,6 +23,7 @@ use crate::game::diagnostics::diagnose;
 use crate::game::extras::extras_off;
 use crate::game::items::Store;
 use crate::game::spawn::MODELS;
+use crate::game::trips::Goal;
 use crate::jobs::{SaleMode, Task};
 use crate::lang::{LANGUAGES, t};
 use crate::log;
@@ -206,7 +207,7 @@ impl Ui {
         true
     }
 
-    /// The clock and trophies.
+    /// The clock, teleports of the player and trophies.
     fn on_world_command(&self, id: u16, event: u32) -> bool {
         let trophy = &self.controls.trophy;
         let is_selected = event == CBN_SELCHANGE;
@@ -214,6 +215,8 @@ impl Ui {
             id::HOUR_BACK => self.change_time(Jump::Back),
             id::HOUR_ON => self.change_time(Jump::Forward),
             id::TO_OPENING => self.change_time(Jump::Opening),
+            id::TO_BARN => self.teleport_player(Goal::Barn),
+            id::TO_OFFICE => self.teleport_player(Goal::Office),
             id::ADD_TROPHY => self.add_chosen_trophy(),
             id::TROPHY_MODEL if is_selected => self.store_choice(trophy.model, "TrophyModel"),
             id::TROPHY_COLOR if is_selected => self.store_choice(trophy.color, "TrophyColor"),
@@ -297,6 +300,7 @@ impl Ui {
             extras.safes,
             extras.lockpicks,
             extras.unlock,
+            extras.map_click,
             extras.tireless,
             extras.repair_machine,
             extras.win_races,

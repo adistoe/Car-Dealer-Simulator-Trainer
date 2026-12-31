@@ -11,6 +11,7 @@ use super::pawn_shop::force_off;
 use super::safes::locks_off;
 use super::shop;
 use super::tracker::{self, Manager};
+use super::trips::stop_trip;
 use super::types::World;
 use super::world::find_class;
 use crate::log;
@@ -582,6 +583,7 @@ pub fn extras_off() {
     locks_off();
     force_off();
     release_area();
+    stop_trip();
     if let Ok(world) = World::find() {
         extras_tick(&world, world.player(), &Extras::default());
     }

@@ -11,7 +11,7 @@ use windows_sys::Win32::Graphics::Gdi::{
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Controls::{BST_CHECKED, BST_UNCHECKED, EM_SETCUEBANNER};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    EnableWindow, GetFocus, IsWindowEnabled, SetFocus,
+    EnableWindow, GetAsyncKeyState, GetFocus, IsWindowEnabled, SetFocus,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BM_GETCHECK, BM_SETCHECK, DestroyWindow, FindWindowExW, GWLP_USERDATA, GetClientRect,
@@ -282,6 +282,13 @@ impl Window {
         // SAFETY: Works with any handle.
         unsafe { DestroyWindow(self.0) };
     }
+}
+
+/// Whether a key or mouse button is down, and whether it was pressed since the last call.
+pub fn key_state(key: u16) -> (bool, bool) {
+    // SAFETY: Has no requirements.
+    let state = unsafe { GetAsyncKeyState(key.into()) };
+    (state < 0, state & 1 != 0)
 }
 
 /// The mouse position on the screen.

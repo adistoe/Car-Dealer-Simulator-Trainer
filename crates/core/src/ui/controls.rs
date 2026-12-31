@@ -103,11 +103,13 @@ pub mod id {
     pub const HOUR_BACK: u16 = 153;
     pub const HOUR_ON: u16 = 154;
     pub const TO_OPENING: u16 = 155;
+    pub const TO_BARN: u16 = 156;
     pub const ADD_TROPHY: u16 = 157;
     pub const TROPHY_MODEL: u16 = 158;
     pub const TROPHY_COLOR: u16 = 159;
     pub const TROPHY_KIND: u16 = 160;
     pub const ITEM_CLEAR: u16 = 161;
+    pub const TO_OFFICE: u16 = 162;
     pub const SELL_FRONT: u16 = 163;
 
     // The first of several controls of the same kind
@@ -336,6 +338,9 @@ pub struct ExtraControls {
     pub win_races: Window,
     pub instant_win: Window,
     pub freeze: Window,
+    pub map_click: Window,
+    pub to_office: Window,
+    pub to_barn: Window,
     /// In the order of `TIMES`
     pub times: Vec<TimesControls>,
 }
@@ -921,7 +926,10 @@ impl Builder<'_> {
         let safes = self.check("Take safes from vehicles into the inventory");
         let lockpicks = self.check("Lockpicks do not break");
         let unlock = self.check("Pick locks at once (safes and vehicles)");
+        let map_click = self.check("Teleport with a middle click on the map");
         let mut times = self.section_times();
+        let to_office = self.button("Teleport to the office", id::TO_OFFICE);
+        let to_barn = self.button("Teleport to the barn find", id::TO_BARN);
 
         self.section = Some(Section::Driving);
         let endless_fuel = self.check("Endless fuel (vehicle you are driving)");
@@ -950,6 +958,9 @@ impl Builder<'_> {
             win_races,
             instant_win,
             freeze,
+            map_click,
+            to_office,
+            to_barn,
             times,
         }
     }
@@ -1148,7 +1159,7 @@ impl Controls {
     }
 
     /// The check boxes with their keys in the settings and their first state.
-    pub fn stored_checks(&self) -> [(Window, &'static str, bool); 35] {
+    pub fn stored_checks(&self) -> [(Window, &'static str, bool); 36] {
         let Self {
             edit,
             trade,
@@ -1175,6 +1186,7 @@ impl Controls {
             (extras.safes, "TakeSafes", false),
             (extras.lockpicks, "KeepLockpicks", false),
             (extras.unlock, "InstantUnlock", false),
+            (extras.map_click, "MapTeleport", false),
             (extras.trucks, "UnloadTrucks", false),
             (extras.tireless, "TirelessEmployees", false),
             (extras.repair_machine, "InstantRepairMachine", false),

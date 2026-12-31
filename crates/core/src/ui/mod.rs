@@ -79,7 +79,9 @@ pub mod timer {
     pub const APPS: usize = 4;
     /// Starts the next job
     pub const NEXT: usize = 5;
-    pub const ALL: [usize; 5] = [STEP, AFTER, POLL, APPS, NEXT];
+    /// Watches for clicks on the map of the game
+    pub const MAP: usize = 6;
+    pub const ALL: [usize; 6] = [STEP, AFTER, POLL, APPS, NEXT, MAP];
 }
 
 /// Where the window gets its vehicles from. The demo uses invented ones and stays off the screen.
@@ -165,6 +167,10 @@ pub struct Ui {
     pub painted: State<BTreeMap<String, Instant>>,
     /// Close the window as soon as the photo studio is done
     pub close_after: Cell<bool>,
+    /// Where the middle mouse button was pressed, while it is down
+    pub middle_down: Cell<Option<(i32, i32)>>,
+    /// When to look again after a teleport of the player that has to load the area first
+    pub trip_check: Cell<Option<Instant>>,
     /// Reload as soon as the jobs are done
     pub reload_after: Cell<bool>,
 

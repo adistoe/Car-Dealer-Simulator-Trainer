@@ -74,6 +74,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Stronger tools | Washes, waxes and polishes with ten times the strength |
 | Movement | Changes walking speed and jump height, with full speed at once if you like |
 | Reputation and fame | Multiplies the reputation you gain, and with the UP 2 YOU DLC also the fame |
+| Teleports for you | Puts you in the office, in front of the barn find or where you middle-click on the map |
 | Time | Makes the day longer or stops the clock, and jumps to another hour or to the opening time |
 | Items | Changes the condition of items in the inventory and the storage, adds and deletes them |
 | Trophies | Adds a trophy of any model, color and type to your shelf |
@@ -471,6 +472,13 @@ still run, or when the next one arrives.
 - **Reputation, walking speed, jump height:** a multiplier from 1 to 99; 1 is normal. Reputation losses
   are not multiplied. Very high walking speeds are hard to control.
 - **Fame** works like the reputation and needs the UP 2 YOU DLC.
+- **Teleport to the office** puts you at the desk with the computer. Get out of your vehicle first.
+- **Teleport to the barn find** puts you in front of the barn, along with the vehicle you sit in. It needs an active
+  barn find, which starts with a ticket from the pawn shop.
+- **Teleport with a middle click on the map:** open the map in the game and click with the mouse wheel. The vehicle
+  you sit in comes along. On a building, you get to the nearest open place.
+- If the area of the destination is not loaded yet, that happens first. For the office and the map, the screen is
+  black meanwhile, usually for up to a second. A barn can take longer.
 
 Do not use the same option in another mod at the same time. These options, and those for the business and for
 driving, are put back to normal when they are switched off or the mod is closed. **Reset all** switches every

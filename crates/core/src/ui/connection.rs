@@ -94,6 +94,8 @@ impl Ui {
             controls.clock.hour_back,
             controls.clock.hour_on,
             controls.clock.to_opening,
+            controls.extras.to_office,
+            controls.extras.to_barn,
             controls.list.worn,
             controls.list.tick_current,
             controls.list.tick_all,

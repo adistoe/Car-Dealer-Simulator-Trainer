@@ -78,9 +78,9 @@ fn is_area_usable(world: &World, place: Place) -> bool {
 }
 
 /// Adds a streaming source to an object at the destination.
-fn start_stream(owner: Obj, place: Place) -> Result<Stream> {
+pub fn add_source(owner: Obj) -> Result<Obj> {
     let class = find_class("WorldPartitionStreamingSourceComponent").ok_or(NOT_LOADED)?;
-    let component = Call::new(owner, "AddComponentByClass")
+    Call::new(owner, "AddComponentByClass")
         .arg("Class", class)
         .arg("bManualAttachment", false)
         .arg("RelativeTransform", FTransform::default())
@@ -90,7 +90,11 @@ fn start_stream(owner: Obj, place: Place) -> Result<Stream> {
         .inspect_err(|error| log!("  area: {error}"))
         .ok()
         .filter(|component| component.is_alive())
-        .ok_or(NOT_LOADED)?;
+        .ok_or_else(|| NOT_LOADED.into())
+}
+
+fn start_stream(owner: Obj, place: Place) -> Result<Stream> {
+    let component = add_source(owner)?;
     log!("  loading area {}", place.0);
     Ok(Stream {
         component: Weak::new(component),

@@ -46,10 +46,17 @@ pub enum Manager {
     /// The customers who want their vehicle tuned
     TuningCustomers,
     VehicleLimit,
+    BarnFinds,
     TrophyShelf,
+    /// Loads the areas of the map
+    WorldPartition,
 }
 
-const CLASSES: [(&str, Kind); 28] = [
+const CLASSES: [(&str, Kind); 30] = [
+    (
+        "WorldPartitionSubsystem",
+        Kind::Manager(Manager::WorldPartition),
+    ),
     ("BP_ParkingSlot_Automation_C", Kind::Slot),
     ("BP_PhotoZone_C", Kind::PhotoZone),
     ("BP_EconomySystem_C", Kind::Manager(Manager::Economy)),
@@ -88,6 +95,7 @@ const CLASSES: [(&str, Kind); 28] = [
         "BP_VehicleLimitSubsystem_C",
         Kind::Manager(Manager::VehicleLimit),
     ),
+    ("BP_BarnFindsSubsystem_C", Kind::Manager(Manager::BarnFinds)),
     ("BP_TrophyShelf_C", Kind::Manager(Manager::TrophyShelf)),
     ("BP_Worker_Base_C", Kind::Worker),
     ("BP_CarPartsRepairMachine_C", Kind::RepairMachine),

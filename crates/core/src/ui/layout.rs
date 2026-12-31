@@ -825,7 +825,10 @@ impl<'a> Arrangement<'a> {
     fn extras(&self, y: i32) -> i32 {
         let extras = &self.ui.controls.extras;
         let y = self.hint(extras.hint, y);
-        self.options(y, Section::Extras)
+        let y = self.options(y, Section::Extras) + self.s(LINE - ROW);
+        self.button(extras.to_office, self.left, y, self.s(210));
+        self.button(extras.to_barn, self.left + self.s(216), y, self.s(210));
+        y + self.s(ROW)
     }
 
     /// The switches and number fields of a section. Returns the bottom.

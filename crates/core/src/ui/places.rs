@@ -1,12 +1,20 @@
-//! The drop-down lists with the parking areas.
+//! The drop-down lists with the parking areas and the teleports of the player.
+
+use std::time::{Duration, Instant};
+
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_MBUTTON;
 
 use super::Ui;
 use super::format::compare;
 use super::state::State;
-use crate::game::types::{Area, Place};
+use crate::app::{game_window, run_on_main, run_on_main_within};
+use crate::game::trips::{Goal, go_to, go_to_mouse, is_travelling, trip_tick};
+use crate::game::types::{Area, Lock, Place};
 use crate::jobs::start::place_name;
 use crate::lang::{t, tf};
-use crate::win::Combo;
+use crate::ue::Result;
+use crate::win::window::{cursor, key_state};
+use crate::win::{Combo, Window};
 
 /// The areas in a drop-down list, in its order.
 #[derive(Default)]
@@ -77,6 +85,102 @@ fn space_text(area: &Area) -> String {
 }
 
 impl Ui {
+    fn is_in_locked_vehicle(&self) -> bool {
+        let is_sitting = self.current.with(|current| current.sitting);
+        let is_locked = is_sitting && self.current_lock() == Some(Lock::Hard);
+        if is_locked {
+            self.status(t("Hard-locked by you, cannot be changed"));
+        }
+        is_locked
+    }
+
+    pub fn teleport_player(&self, goal: Goal) {
+        if !self.is_in_locked_vehicle() {
+            self.show_start(goal, run_on_main(move || go_to(goal)));
+        }
+    }
+
+    /// Whether the middle mouse button was clicked and not used for dragging. Counts when it is
+    /// released, so that the game notices that too.
+    fn is_middle_clicked(&self) -> bool {
+        const TOLERANCE: i32 = 8;
+        let (is_down, was_pressed) = key_state(VK_MBUTTON);
+        let at = cursor();
+        match self.middle_down.get() {
+            None if is_down => {
+                self.middle_down.set(Some((at.x, at.y)));
+                false
+            }
+            None => was_pressed,
+            Some(_) if is_down => false,
+            Some((x, y)) => {
+                self.middle_down.set(None);
+                (at.x - x).abs() <= TOLERANCE && (at.y - y).abs() <= TOLERANCE
+            }
+        }
+    }
+
+    /// Teleports the player after a middle click on the map of the game.
+    pub fn watch_map(&self) {
+        if !self.is_middle_clicked()
+            || !self.controls.extras.map_click.is_checked()
+            || !game_window().is_some_and(|window| Window(window).is_foreground())
+            || self.is_in_locked_vehicle()
+        {
+            return;
+        }
+        if let Some((goal, answer)) = run_on_main(go_to_mouse).flatten() {
+            self.show_start(goal, Some(answer));
+        }
+    }
+
+    /// Goes on with a teleport that waits for its area.
+    pub fn continue_trip(&self) {
+        if self.trip_check.get().is_none_or(|at| Instant::now() < at) {
+            return;
+        }
+        // No answer while the game is loading: just look again.
+        match run_on_main_within(Duration::from_millis(500), || {
+            (trip_tick(), is_travelling())
+        }) {
+            Some((Some((goal, result)), _)) => {
+                self.trip_check.set(None);
+                self.show_trip(goal, Some(result));
+            }
+            Some((None, false)) => self.trip_check.set(None),
+            _ => self.check_trip_soon(),
+        }
+    }
+
+    fn check_trip_soon(&self) {
+        self.trip_check
+            .set(Some(Instant::now() + Duration::from_millis(200)));
+    }
+
+    fn show_start(&self, goal: Goal, answer: Option<Result<bool>>) {
+        match answer {
+            Some(Ok(false)) => {
+                self.check_trip_soon();
+                self.status(t(match goal {
+                    Goal::Barn => "Loading the area around the barn …",
+                    Goal::Office => "Loading the area around the office …",
+                    Goal::Map(_) => "Loading the area …",
+                }));
+            }
+            answer => self.show_trip(goal, answer.map(|result| result.map(|_| ()))),
+        }
+    }
+
+    /// The end of a teleport of the player.
+    pub fn show_trip(&self, goal: Goal, answer: Option<Result<()>>) {
+        let done = match goal {
+            Goal::Barn => "You are at the barn find.",
+            Goal::Office => "You are in the office.",
+            Goal::Map(_) => "You are at the chosen point of the map.",
+        };
+        self.show_answer(answer, t(done));
+    }
+
     fn fill_places(&self, list: &PlaceList, combo: Combo, key: &str, only_parking: bool) {
         if combo.is_open() {
             return;
