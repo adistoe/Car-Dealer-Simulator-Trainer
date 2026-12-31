@@ -167,9 +167,20 @@ unsafe extern "C" fn run_directly(
 fn prepare(folder: &Path, language: &str) -> std::io::Result<LoaderApi> {
     let settings = folder.join("Car Dealer Simulator Trainer");
     fs::create_dir_all(&settings)?;
-    let tuning = i32::from(env::var_os("SHOW_TUNING").is_some());
+    // Pages and tabs by their numbers, such as `PAGE=0 PINNED=24 TAB=4 PINNED_TABS=0`
+    let number = |name: &str| env::var(name).unwrap_or_else(|_| "0".to_owned());
+    let pins = |name: &str, key: &str| -> String {
+        let numbers = env::var(name).unwrap_or_default();
+        numbers
+            .chars()
+            .map(|number| format!("{key}{number}=1\r\n"))
+            .collect()
+    };
+    let pinned = pins("PINNED", "Pinned") + &pins("PINNED_TABS", "PinnedTab");
     let text = format!(
-        "[Settings]\r\nLanguage={language}\r\nOpen0=1\r\nOpen1=0\r\nOpen2=0\r\nOpen3=1\r\nOpen4=1\r\nOpen5=0\r\nOpen6=0\r\nOpen8={tuning}\r\nOpen9=1\r\nOpen10=1\r\nOpen11=1\r\n[LockedVehicles]\r\nA10000=1\r\n"
+        "[Settings]\r\nLanguage={language}\r\nPage={}\r\nTab={}\r\n{pinned}[LockedVehicles]\r\nA10000=1\r\n",
+        number("PAGE"),
+        number("TAB"),
     );
     fs::write(settings.join("CDSTrainer.ini"), text)?;
     let mut api = LoaderApi::new();

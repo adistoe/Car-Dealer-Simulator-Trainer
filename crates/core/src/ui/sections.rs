@@ -1,90 +1,191 @@
-//! The sections that can be folded, with the summaries in their title rows.
+//! The pages of the sidebar with their sections, and the summaries next to their titles.
 
 use super::Ui;
 use super::activity::ActKind;
 use super::controls::ExtraControls;
 use super::layout::Scope;
 use super::trading::{NO_TIMES, times_of};
+use crate::game::tuning_orders::OrderMode;
 use crate::game::types::Lock;
-use crate::jobs::start::model_name;
 use crate::lang::{t, tf};
 use crate::win::Window;
 
 /// The numbers are part of the settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Section {
-    Edit,
-    Trade,
-    Deals,
-    Extras,
-    Sale,
+pub enum Page {
+    Vehicles,
     Spawn,
-    Items,
-    Activity,
-    Tuning,
-    Time,
-    Driving,
+    Trading,
     Business,
+    Player,
+    Inventory,
+    Activity,
+    Settings,
 }
 
-impl Section {
-    pub const COUNT: usize = 12;
+impl Page {
+    pub const COUNT: usize = 8;
+    /// In the order of the sidebar
     pub const ALL: [Self; Self::COUNT] = [
-        Self::Edit,
-        Self::Trade,
-        Self::Deals,
-        Self::Extras,
-        Self::Sale,
+        Self::Vehicles,
         Self::Spawn,
-        Self::Items,
-        Self::Activity,
-        Self::Tuning,
-        Self::Time,
-        Self::Driving,
+        Self::Trading,
         Self::Business,
+        Self::Player,
+        Self::Inventory,
+        Self::Activity,
+        Self::Settings,
     ];
 
     pub fn title(self) -> &'static str {
         match self {
-            Self::Edit => "Edit vehicles",
-            Self::Trade => "Trading and balance",
-            Self::Deals => "Contracts and offers",
-            Self::Extras => "Player and tools",
-            Self::Sale => "Put up for sale",
-            Self::Spawn => "Spawn a vehicle",
-            Self::Items => "Inventory and storage",
-            Self::Activity => "Activity and sale queue",
-            Self::Tuning => "Tuning (UP 2 YOU DLC)",
-            Self::Time => "Time",
-            Self::Driving => "Driving and races",
-            Self::Business => "Employees and business",
+            Self::Vehicles => "Vehicles",
+            Self::Spawn => "Spawn",
+            Self::Trading => "Trading",
+            Self::Business => "Business",
+            Self::Player => "Player",
+            Self::Inventory => "Inventory",
+            Self::Activity => "Activity",
+            Self::Settings => "Settings",
         }
     }
 
-    /// The key in the settings that tells whether it is open.
-    pub fn key(self) -> String {
-        format!("Open{}", self as usize)
+    /// A character of the icon font.
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Vehicles => "\u{E804}",
+            Self::Spawn => "\u{E710}",
+            Self::Trading => "\u{E8C7}",
+            Self::Business => "\u{E716}",
+            Self::Player => "\u{E77B}",
+            Self::Inventory => "\u{E7B8}",
+            Self::Activity => "\u{E81C}",
+            Self::Settings => "\u{E713}",
+        }
     }
 
-    /// Whether it is open the first time.
-    pub fn starts_open(self) -> bool {
-        matches!(self, Self::Edit | Self::Sale | Self::Activity)
+    pub fn sections(self) -> &'static [Section] {
+        match self {
+            Self::Vehicles => &[
+                Section::Table,
+                Section::Repair,
+                Section::Teleport,
+                Section::Paint,
+                Section::Tuning,
+                Section::Sale,
+            ],
+            Self::Spawn => &[Section::Spawn],
+            Self::Trading => &[
+                Section::Negotiation,
+                Section::AutoSale,
+                Section::AutoPurchase,
+                Section::Deals,
+                Section::Showroom,
+                Section::Orders,
+                Section::Balance,
+            ],
+            Self::Business => &[Section::Business, Section::Time],
+            Self::Player => &[Section::Player, Section::Tools, Section::Driving],
+            Self::Inventory => &[Section::Items, Section::NewItem, Section::NewTrophy],
+            Self::Activity => &[Section::Activity],
+            Self::Settings => &[Section::Settings],
+        }
+    }
+
+    /// Whether it needs the whole width because of its table.
+    pub fn is_wide(self) -> bool {
+        matches!(self, Self::Vehicles | Self::Inventory)
+    }
+
+    /// The key in the settings that tells whether it is pinned.
+    pub fn key(self) -> String {
+        format!("Pinned{}", self as usize)
     }
 }
+
+/// The controls of a card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Section {
+    Table,
+    Repair,
+    Teleport,
+    Paint,
+    Tuning,
+    Sale,
+    Spawn,
+    Negotiation,
+    AutoSale,
+    AutoPurchase,
+    Deals,
+    Showroom,
+    Orders,
+    Balance,
+    Business,
+    Time,
+    Player,
+    Tools,
+    Driving,
+    Items,
+    NewItem,
+    NewTrophy,
+    Activity,
+    Settings,
+}
+
+impl Section {
+    pub const COUNT: usize = 24;
+
+    /// The title above the card, empty if that of the page is enough.
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Negotiation => "Negotiations",
+            Self::AutoSale => "Automatic sale",
+            Self::AutoPurchase => "Automatic purchase",
+            Self::Deals => "Contracts and offers",
+            Self::Showroom => "Showroom",
+            Self::Orders => "Tuning customers",
+            Self::Balance => "Balance",
+            Self::Business => "Employees and customers",
+            Self::Time => "Time",
+            Self::Player => "Movement and progress",
+            Self::Tools => "Tools",
+            Self::Driving => "Driving and races",
+            Self::NewItem => "New item",
+            Self::NewTrophy => "New trophy",
+            _ => {
+                let tab = TABS.iter().find(|&&(tab, _)| tab == self);
+                tab.map_or("", |&(_, name)| name)
+            }
+        }
+    }
+}
+
+/// The key in the settings that tells whether a tab is pinned.
+pub fn tab_key(index: usize) -> String {
+    format!("PinnedTab{index}")
+}
+
+/// The tabs below the vehicle table with their names.
+pub const TABS: [(Section, &str); 5] = [
+    (Section::Repair, "Repair"),
+    (Section::Teleport, "Teleport"),
+    (Section::Paint, "Change color"),
+    (Section::Tuning, "Tuning"),
+    (Section::Sale, "Sale"),
+];
 
 impl ExtraControls {
     /// The switches of a section, in their order.
     pub fn checks(&self, section: Section) -> Vec<Window> {
         match section {
-            Section::Extras => vec![
+            Section::Player => vec![self.full_speed, self.map_click],
+            Section::Tools => vec![
                 self.tablet,
                 self.strong_wash,
-                self.full_speed,
                 self.odometer,
                 self.safes,
                 self.lockpicks,
                 self.unlock,
-                self.map_click,
             ],
             Section::Business => vec![self.trucks, self.tireless, self.repair_machine],
             Section::Driving => vec![self.endless_fuel, self.win_races, self.instant_win],
@@ -95,48 +196,55 @@ impl ExtraControls {
 }
 
 impl Ui {
-    pub fn section_summary(&self, section: Section) -> String {
-        let controls = &self.controls;
-        match section {
-            Section::Edit => self.scope_text(self.layout.scope.get()),
-            Section::Trade => self.trade_summary(),
-            Section::Deals if controls.hold.is_checked() => t("time is held").to_owned(),
-            Section::Deals | Section::Items => String::new(),
-            Section::Extras | Section::Business | Section::Driving | Section::Time => {
-                self.options_summary(section)
-            }
-            Section::Sale => {
-                let mut text = self.scope_text(self.layout.scope.get());
-                if controls.show.keep_full.is_checked() {
-                    text += " · ";
-                    text += t("showroom");
-                }
-                text
-            }
-            Section::Spawn => controls
-                .spawn
-                .model
-                .selected_data()
-                .map(model_name)
-                .unwrap_or_default(),
-            Section::Activity => self.activity_summary(),
-            Section::Tuning => self.tuning_summary(),
+    /// What is switched on or running on a page.
+    pub fn page_summary(&self, page: Page) -> String {
+        match page {
+            Page::Trading => self.trade_summary(),
+            Page::Business | Page::Player => self.options_summary(page),
+            Page::Activity => self.activity_summary(),
+            _ => String::new(),
         }
     }
 
-    /// Whether the content is shown. The tuning section needs the DLC.
-    pub fn is_section_open(&self, section: Section) -> bool {
-        self.layout.is_open(section) && (section != Section::Tuning || self.has_dlc())
+    /// The open tabs, at least one. Tuning needs the DLC.
+    pub fn open_tabs(&self) -> Vec<Section> {
+        let has_dlc = self.has_dlc();
+        let mut open: Vec<Section> = TABS
+            .iter()
+            .enumerate()
+            .filter(|&(index, &(tab, _))| {
+                let is_open = self.layout.tab.get() == tab || self.layout.pinned_tabs[index].get();
+                is_open && (tab != Section::Tuning || has_dlc)
+            })
+            .map(|(_, &(tab, _))| tab)
+            .collect();
+        if open.is_empty() {
+            open.push(Section::Repair);
+        }
+        open
     }
 
-    /// How many options of a section are in use.
-    fn options_summary(&self, section: Section) -> String {
-        let checks = self.controls.extras.checks(section);
-        let checked = checks.iter().filter(|check| check.is_checked()).count();
-        let times = &self.times_in_use()[times_of(section)];
-        let unchanged = &NO_TIMES[times_of(section)];
-        let times = times.iter().zip(unchanged).filter(|(a, b)| a != b).count();
-        match checked + times {
+    pub fn is_section_visible(&self, page: Page, section: Section) -> bool {
+        let is_tab = TABS.iter().any(|&(tab, _)| tab == section);
+        self.layout.is_visible(page)
+            && (!is_tab || self.open_tabs().contains(&section))
+            && (section != Section::Orders || self.has_dlc())
+    }
+
+    /// How many options of a page are in use.
+    fn options_summary(&self, page: Page) -> String {
+        let number: usize = page
+            .sections()
+            .iter()
+            .map(|&section| {
+                let checks = self.controls.extras.checks(section);
+                let checked = checks.iter().filter(|check| check.is_checked()).count();
+                let times = &self.times_in_use()[times_of(section)];
+                let unchanged = &NO_TIMES[times_of(section)];
+                checked + times.iter().zip(unchanged).filter(|(a, b)| a != b).count()
+            })
+            .sum();
+        match number {
             0 => String::new(),
             number => tf("{0} active", &[&number]),
         }
@@ -162,6 +270,15 @@ impl Ui {
         }
         if trade.exchange_cars.is_checked() {
             parts.push(t("automatic exchange").to_owned());
+        }
+        if self.controls.hold.is_checked() {
+            parts.push(t("time is held").to_owned());
+        }
+        if self.controls.show.keep_full.is_checked() {
+            parts.push(t("showroom").to_owned());
+        }
+        if self.order_mode() != OrderMode::ByPlayer {
+            parts.push(t("tuning customers").to_owned());
         }
         parts.join(" · ")
     }
@@ -234,5 +351,28 @@ impl Ui {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_section_is_on_one_page() {
+        let sections = Page::ALL.iter().flat_map(|page| page.sections());
+        let numbers: Vec<usize> = sections.map(|&section| section as usize).collect();
+        // The titles are stored in this order.
+        assert_eq!(numbers, (0..Section::COUNT).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn pages_are_in_order() {
+        assert!(
+            Page::ALL
+                .iter()
+                .enumerate()
+                .all(|(i, &page)| i == page as usize)
+        );
     }
 }

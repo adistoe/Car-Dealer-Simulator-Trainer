@@ -25,7 +25,7 @@ use crate::win::gdi::{Canvas, paint_window, shrink};
 use crate::win::list::headings;
 use crate::win::{List, Window};
 
-/// The space around the text of a status label, with that of the cell
+/// The space around the text of a status, with that of the cell and the dot
 pub const LABEL_SPACE: i32 = 28;
 
 fn text_format(format: HEADER_CONTROL_FORMAT_FLAGS) -> DRAW_TEXT_FORMAT {
@@ -143,7 +143,7 @@ impl Ui {
                 && let Some(car) = self.table.car(row)
             {
                 let label = self.state_label(&car);
-                self.draw_label(canvas, area, &label, color, background);
+                self.draw_status(canvas, area, &label, color);
                 continue;
             }
             let text = table.cell(row, index);
@@ -154,32 +154,28 @@ impl Ui {
         }
     }
 
-    /// The status on a rounded area in a shade of its color.
-    fn draw_label(
-        &self,
-        canvas: Canvas,
-        area: RECT,
-        text: &str,
-        color: COLORREF,
-        background: COLORREF,
-    ) {
-        let height = self.s(18);
-        let top = i32::midpoint(area.top, area.bottom) - height / 2;
-        let width = canvas.text_size(text).cx + self.s(16);
-        let label = RECT {
+    /// The status with a dot in its color.
+    fn draw_status(&self, canvas: Canvas, area: RECT, text: &str, color: COLORREF) {
+        let size = self.s(8);
+        let top = i32::midpoint(area.top, area.bottom) - size / 2;
+        let dot = RECT {
             top,
-            bottom: top + height,
-            right: area.right.min(area.left + width),
+            bottom: top + size,
+            right: area.left + size,
             ..area
         };
-        let fill = if matches!(color, theme::TEXT | theme::LOCKED) {
-            theme::FIELD
+        let dot_color = if color == theme::TEXT {
+            theme::MUTED
         } else {
-            theme::mix(background, color, 16)
+            color
         };
-        canvas.smooth_box(label, height / 2, fill, None);
+        canvas.smooth_box(dot, size / 2, dot_color, None);
         canvas.set_text_color(color);
-        canvas.text_in(shrink(label, self.s(8), 0), text, text_format(HDF_LEFT));
+        let area = RECT {
+            left: dot.right + self.s(7),
+            ..area
+        };
+        canvas.text_in(area, text, text_format(HDF_LEFT));
     }
 
     /// A bar with the condition, if there is room for the number too. Returns where that starts.

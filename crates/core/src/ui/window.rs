@@ -26,9 +26,7 @@ use windows_sys::Win32::System::SystemInformation::GetTickCount;
 use windows_sys::Win32::System::Threading::{
     EVENT_MODIFY_STATE, OpenEventW, SetEvent, WaitForSingleObject,
 };
-use windows_sys::Win32::UI::Controls::{
-    DRAWITEMSTRUCT, EM_SETSEL, MEASUREITEMSTRUCT, ODT_COMBOBOX, ODT_MENU,
-};
+use windows_sys::Win32::UI::Controls::{DRAWITEMSTRUCT, MEASUREITEMSTRUCT, ODT_COMBOBOX, ODT_MENU};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetForegroundWindow, GetMessageW, HWND_TOP,
@@ -46,6 +44,7 @@ use super::connection::{Connection, Link};
 use super::controls::Controls;
 use super::items::ItemTable;
 use super::layout::Layout;
+use super::sections::Page;
 use super::state::State;
 use super::table::VehicleTable;
 use super::theme::Theme;
@@ -215,15 +214,14 @@ fn run(instance: HINSTANCE, settings: Settings, setup: Setup, ready: impl FnOnce
     main.start_timer(timer::APPS, 100);
     main.start_timer(timer::MAP, 30);
     ui.show_first();
-    let search = ui.controls.list.search;
     drop(ui);
     ready();
-    run_messages(main, search);
+    run_messages(main);
     MAIN.store(null_mut(), Ordering::Release);
     UI.set(None);
 }
 
-fn run_messages(main: Window, search: Window) {
+fn run_messages(main: Window) {
     let mut message = MSG::default();
     // SAFETY: The structure is valid, and the windows belong to this thread.
     unsafe {
@@ -232,8 +230,7 @@ fn run_messages(main: Window, search: Window) {
                 && message.wParam == usize::from(b'F')
                 && GetKeyState(VK_CONTROL.into()) < 0;
             if is_find {
-                search.focus();
-                search.send_number(EM_SETSEL, 0, -1);
+                with_ui(Ui::find);
             } else if IsDialogMessageW(main.0, &message) == 0 {
                 TranslateMessage(&message);
                 DispatchMessageW(&message);
@@ -338,12 +335,13 @@ impl Ui {
             )
         });
         use_dark_title_bar(main);
+        let side = create_panel(main, 0, instance);
         let content = create_panel(main, WS_VSCROLL, instance);
         use_dark_look(content, DarkLook::Explorer);
         let bar = create_panel(main, 0, instance);
         let trading = Trading::load(&settings);
         let minimum = trading.minimum.get();
-        let controls = Controls::create(content, bar, instance, &theme, &settings, minimum);
+        let controls = Controls::create(side, content, bar, instance, &theme, &settings, minimum);
         let current = CurrentVehicle {
             id: settings.text("LastVehicle"),
             ..CurrentVehicle::default()
@@ -352,6 +350,7 @@ impl Ui {
             instance,
             setup,
             main,
+            side,
             content,
             bar,
             controls,
@@ -541,15 +540,21 @@ impl Ui {
         let list = &self.controls.list;
         let control = Window(item.hwndItem);
         let canvas = Canvas(item.hDC);
-        if control != list.legend && control != list.spaces {
-            self.draw_button(item);
-            return;
-        }
-        canvas.fill(item.rcItem, &self.theme.card);
+        let controls = &self.controls;
         if control == list.spaces {
+            canvas.fill(item.rcItem, &self.theme.card);
             self.draw_spaces(canvas, item.rcItem.right, true);
+        } else if let Some(page) = controls.heads.iter().position(|&head| head == control) {
+            self.draw_page_title(canvas, item.rcItem, Page::ALL[page]);
+        } else if controls
+            .groups
+            .hints
+            .iter()
+            .any(|(hint, _)| *hint == control)
+        {
+            self.draw_hint(canvas, item.rcItem, control);
         } else {
-            self.legend(canvas, item.rcItem.right, true);
+            self.draw_button(item);
         }
     }
 

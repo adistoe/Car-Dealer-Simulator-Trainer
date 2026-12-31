@@ -1,4 +1,4 @@
-//! The two panels of the window.
+//! The three panels of the window.
 
 use windows_sys::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{HDC, SetBkColor};
@@ -100,6 +100,8 @@ impl Ui {
         let groups = &self.controls.groups;
         if groups.on_background.contains(&control) {
             (theme::BACKGROUND, &self.theme.background)
+        } else if groups.on_sidebar.contains(&control) {
+            (theme::SIDEBAR, &self.theme.sidebar)
         } else if groups.fields.contains(&control) {
             (theme::FIELD, &self.theme.field)
         } else if groups.wells.contains(&control) {

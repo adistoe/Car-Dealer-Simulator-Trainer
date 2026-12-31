@@ -6,7 +6,7 @@ use std::ptr::null;
 use trainer_common::wide::wide;
 use windows_sys::Win32::Foundation::HINSTANCE;
 use windows_sys::Win32::System::SystemServices::{
-    SS_ENDELLIPSIS, SS_LEFT, SS_NOPREFIX, SS_NOTIFY, SS_OWNERDRAW, SS_RIGHT,
+    SS_ENDELLIPSIS, SS_LEFT, SS_NOPREFIX, SS_NOTIFY, SS_OWNERDRAW,
 };
 use windows_sys::Win32::UI::Controls::{
     EM_SETLIMITTEXT, LVCFMT_CENTER, LVCFMT_LEFT, LVCFMT_RIGHT, LVS_EX_CHECKBOXES,
@@ -26,7 +26,7 @@ use super::drawing::{on_activity_header, on_button, on_header, on_progress, on_s
 use super::fields::{on_combo, on_field, on_open_list, set_combo_height};
 use super::items::{ItemColumn, on_items};
 use super::rows::on_table_head;
-use super::sections::Section;
+use super::sections::{Page, Section, TABS};
 use super::table::{Column, on_vehicles, saved_widths};
 use super::theme::{self, Theme};
 use super::trading::{DEAL_NAMES, TIMES, times_of};
@@ -41,6 +41,7 @@ use crate::win::{Combo, List, Window};
 pub mod id {
     use crate::game::contracts::Deal;
     use crate::ui::model_menu::MODEL_KEYS;
+    use crate::ui::sections::Page;
 
     pub const NONE: u16 = 0;
     pub const SPAWN: u16 = 60;
@@ -75,8 +76,8 @@ pub mod id {
     pub const OFF_SALE: u16 = 123;
     pub const LOAD_AD: u16 = 124;
     pub const PRICE: u16 = 125;
-    pub const WORN: u16 = 126;
-    pub const LIMIT: u16 = 127;
+    /// Opens the menu that ticks vehicles
+    pub const TICK: u16 = 126;
     pub const FILTER: u16 = 128;
     pub const MINIMUM: u16 = 129;
     pub const ITEMS: u16 = 130;
@@ -92,7 +93,6 @@ pub mod id {
     pub const QUEUE_PAUSE: u16 = 142;
     pub const SHOP: u16 = 143;
     pub const PAUSE_ALL: u16 = 144;
-    pub const TICK_CURRENT: u16 = 145;
     pub const TUNING_KIND: u16 = 146;
     pub const TUNING_PART: u16 = 147;
     pub const TUNE: u16 = 148;
@@ -124,14 +124,16 @@ pub mod id {
     pub const TIMES: u16 = 300;
     /// Minus and plus of each number field
     pub const TIMES_STEP: u16 = 350;
-    pub const SECTION: u16 = 400;
+    pub const PAGE: u16 = 400;
+    pub const TAB: u16 = 420;
 
     // The ranges must not overlap.
     const _: () = {
         assert!(DEAL_END <= FULFILL);
         assert!(MODELS + MODEL_KEYS.len() as u16 <= TIMES);
         assert!(TIMES + TIMES_COUNT <= TIMES_STEP);
-        assert!(TIMES_STEP + 2 * TIMES_COUNT <= SECTION);
+        assert!(TIMES_STEP + 2 * TIMES_COUNT <= PAGE);
+        assert!(PAGE + Page::COUNT as u16 <= TAB);
     };
     const TIMES_COUNT: u16 = super::TIMES.len() as u16;
 }
@@ -139,10 +141,13 @@ pub mod id {
 /// Controls that are treated alike.
 #[derive(Default)]
 pub struct Groups {
-    /// The controls of each section, hidden while it is folded
+    /// The controls of each section, hidden along with it
     pub sections: [Vec<Window>; Section::COUNT],
     /// Texts and buttons on the window background
     pub on_background: BTreeSet<Window>,
+    pub on_sidebar: BTreeSet<Window>,
+    /// Icons that show their text when the mouse rests on them
+    pub hints: Vec<(Window, Tooltip)>,
     pub fields: BTreeSet<Window>,
     /// Tables inside a card with their headers, and the buttons of a choice
     pub wells: BTreeSet<Window>,
@@ -154,38 +159,44 @@ pub struct Groups {
     pub translated: Vec<(Window, &'static str)>,
 }
 
+/// The sidebar, and the controls of the settings page.
 pub struct TitleBar {
     pub title: Window,
     pub version: Window,
     /// Whether the shop is open
     pub shop: Window,
+    /// The pages, in the order of `Page::ALL`
+    pub nav: [Window; Page::COUNT],
+    /// Explain the pins
+    pub nav_tips: [Tooltip; Page::COUNT],
     pub language_label: Window,
     pub language: Combo,
+    pub reset_label: Window,
     pub reset: Window,
-    pub diagnostics: Window,
+    pub reload_label: Window,
     pub reload: Window,
+    pub diagnostics_label: Window,
+    pub diagnostics: Window,
 }
 
 /// The vehicle table and the row above it.
 pub struct ListControls {
-    pub title: Window,
     pub count: Window,
     pub search: Window,
     pub clear: Window,
     pub filter: Combo,
-    pub worn: Window,
-    pub tick_current: Window,
-    pub limit_label: Window,
-    pub limit_unit: Window,
-    /// The condition for "Tick unrepaired"
-    pub limit: Window,
+    /// Opens a menu that ticks vehicles
+    pub tick: Window,
     pub table: List,
     /// The whole status of a vehicle
     pub state_tip: Tooltip,
     /// How to lock a vehicle and to sort
     pub legend: Window,
     pub scope_label: Window,
-    /// Which vehicles the sections below use, in the order of `Scope::ALL`
+    /// The options for the vehicles, in the order of `TABS`
+    pub tabs: [Window; TABS.len()],
+    pub tab_tips: [Tooltip; TABS.len()],
+    /// Which vehicles the tabs use, in the order of `Scope::ALL`
     pub scope: [Window; 3],
     /// Free spaces; an area that is not loaded keeps its last known numbers in gray
     pub spaces: Window,
@@ -194,9 +205,6 @@ pub struct ListControls {
 }
 
 pub struct EditControls {
-    pub repair_title: Window,
-    pub teleport_title: Window,
-    pub paint_title: Window,
     pub wash: Window,
     pub repair: Window,
     pub body: Window,
@@ -228,13 +236,13 @@ pub struct TradeControls {
     pub haggling_label: Window,
     pub haggling: Combo,
     pub minimum_label: Window,
-    pub minimum_unit: Window,
     pub minimum: Window,
     pub sell_hint: Window,
     pub buy_cars: Window,
     pub exchange_cars: Window,
     /// Open the lists of the models to accept, in the order of `OfferKind::ALL`
     pub models: [Window; 2],
+    pub model_labels: [Window; 2],
     pub offer_hint: Window,
     pub balance: Window,
     /// The new balance
@@ -273,6 +281,9 @@ pub struct ShowroomControls {
 }
 
 pub struct SaleButtons {
+    pub ad_label: Window,
+    pub front_label: Window,
+    pub price_label: Window,
     pub price: Window,
     pub sell: Window,
     /// Everything on the front parking
@@ -296,8 +307,11 @@ pub struct SpawnControls {
 }
 
 pub struct TuningControls {
-    pub parts_title: Window,
     pub parts_hint: Window,
+    pub kind_label: Window,
+    pub part_label: Window,
+    pub color_label: Window,
+    pub reset_label: Window,
     /// Everything, or one kind of parts
     pub kind: Combo,
     /// The parts of that kind
@@ -306,7 +320,7 @@ pub struct TuningControls {
     pub color: Combo,
     pub tune_now: Window,
     pub reset: Window,
-    pub orders_title: Window,
+    pub orders_label: Window,
     /// What to do with customers, in the order of `OrderMode::ALL`
     pub orders: Combo,
     pub orders_hint: Window,
@@ -339,6 +353,7 @@ pub struct ExtraControls {
     pub instant_win: Window,
     pub freeze: Window,
     pub map_click: Window,
+    pub trip_label: Window,
     pub to_office: Window,
     pub to_barn: Window,
     /// In the order of `TIMES`
@@ -347,6 +362,7 @@ pub struct ExtraControls {
 
 /// The clock of the game.
 pub struct ClockControls {
+    pub label: Window,
     pub hour_back: Window,
     pub hour_on: Window,
     pub to_opening: Window,
@@ -354,7 +370,9 @@ pub struct ClockControls {
 
 /// A new trophy, below the items.
 pub struct TrophyControls {
-    pub label: Window,
+    pub model_label: Window,
+    pub color_label: Window,
+    pub kind_label: Window,
     /// One of `MODELS`
     pub model: Combo,
     /// One of `COLORS`
@@ -373,10 +391,10 @@ pub struct ItemControls {
     pub count: Window,
     pub hint: Window,
     pub table: List,
+    pub kind_label: Window,
     pub item_label: Window,
     pub number_label: Window,
     pub condition_label: Window,
-    pub condition_unit: Window,
     pub kind: Combo,
     pub item: Combo,
     pub number: Window,
@@ -403,8 +421,10 @@ pub struct StatusBar {
 pub struct Controls {
     pub title: TitleBar,
     pub list: ListControls,
-    /// The title rows of the sections
-    pub heads: [Window; Section::COUNT],
+    /// The titles of the pages
+    pub heads: [Window; Page::COUNT],
+    /// The titles above the cards
+    pub titles: [Option<Window>; Section::COUNT],
     pub edit: EditControls,
     pub trade: TradeControls,
     pub deals: [DealControls; Deal::COUNT],
@@ -524,7 +544,7 @@ impl Builder<'_> {
     }
 
     fn label(&mut self, text: &'static str) -> Window {
-        self.styled_label(text, SS_LEFT)
+        self.styled_label(text, SS_ENDELLIPSIS)
     }
 
     fn styled_label(&mut self, text: &'static str, style: u32) -> Window {
@@ -532,16 +552,38 @@ impl Builder<'_> {
         self.translated(label, text)
     }
 
-    /// A gray text
-    fn hint(&mut self, text: &'static str, style: u32) -> Window {
-        let label = self.styled_label(text, style);
-        self.muted(label)
+    /// An icon that shows an explanation when the mouse rests on it.
+    fn hint(&mut self, text: &'static str) -> Window {
+        let hint = self.plain_hint();
+        self.translated(hint, text)
     }
 
-    fn heading(&mut self, text: &'static str) -> Window {
-        let label = self.label(text);
-        label.set_font(self.theme.bold.as_font());
-        label
+    /// One whose text is not translated.
+    fn plain_hint(&mut self) -> Window {
+        let hint = self.text("", SS_OWNERDRAW | SS_NOTIFY);
+        self.groups.hints.push((
+            hint,
+            Tooltip::wrapped(hint, self.instance, self.theme.scale(360)),
+        ));
+        hint
+    }
+
+    /// One next to the title of a card.
+    fn title_hint(&mut self, text: &'static str) -> Window {
+        let hint = self.hint(text);
+        self.on_background(hint)
+    }
+
+    /// The title above the card of a section.
+    fn card_title(&mut self, section: Section) -> Option<Window> {
+        let text = section.title();
+        if text.is_empty() {
+            return None;
+        }
+        self.section = Some(section);
+        let title = self.styled_label(text, SS_LEFT);
+        self.muted(title);
+        Some(self.on_background(title))
     }
 
     fn check(&mut self, text: &'static str) -> Window {
@@ -561,6 +603,11 @@ impl Builder<'_> {
     fn button(&mut self, text: &'static str, id: u16) -> Window {
         let button = self.plain_button("", id);
         self.translated(button, text)
+    }
+
+    fn on_sidebar(&mut self, control: Window) -> Window {
+        self.groups.on_sidebar.insert(control);
+        control
     }
 
     /// A button of a choice lies on a darker area.
@@ -607,52 +654,50 @@ impl Builder<'_> {
         table
     }
 
-    fn title_bar(&mut self) -> TitleBar {
-        let title = self.text(super::TITLE, SS_LEFT);
-        title.set_font(self.theme.title.as_font());
-        self.on_background(title);
-        let version = self.text(VERSION, SS_LEFT);
-        self.on_background(version);
+    fn title_bar(&mut self, side: Window) -> TitleBar {
+        let content = std::mem::replace(&mut self.parent, side);
+        let title = self.text(super::NAME, SS_LEFT);
+        title.set_font(self.theme.section.as_font());
+        self.on_sidebar(title);
+        let version = self.text(&format!("Trainer {VERSION}"), SS_LEFT);
+        self.on_sidebar(version);
         self.muted(version);
         let shop = self.plain_button("", id::SHOP);
-        self.on_background(shop);
-        let language_label = self.hint("Language:", SS_RIGHT);
-        self.on_background(language_label);
-        let language = self.combo(id::LANGUAGE);
-        let mut button = |text, id| {
-            let button = self.button(text, id);
-            self.on_background(button)
-        };
-        TitleBar {
+        self.on_sidebar(shop);
+        let nav = Page::ALL.map(|page| {
+            let button = self.button(page.title(), id::PAGE + page as u16);
+            self.on_sidebar(button)
+        });
+        self.parent = content;
+        self.section = Some(Section::Settings);
+        let bar = TitleBar {
             title,
             version,
             shop,
-            language_label,
-            language,
-            reset: button("Reset all", id::RESET),
-            diagnostics: button("Diagnostics", id::DIAGNOSTICS),
-            reload: button("Reload", id::RELOAD),
-        }
+            nav,
+            nav_tips: nav.map(|button| Tooltip::new(button, self.instance)),
+            language_label: self.label("Language:"),
+            language: self.combo(id::LANGUAGE),
+            reset_label: self.label("Switch off all options"),
+            reset: self.button("Reset all", id::RESET),
+            reload_label: self.label("Restart the trainer"),
+            reload: self.button("Reload", id::RELOAD),
+            diagnostics_label: self.label("Write a file for problem reports"),
+            diagnostics: self.button("Diagnostics", id::DIAGNOSTICS),
+        };
+        self.section = None;
+        bar
     }
 
     fn vehicle_table(&mut self) -> ListControls {
-        let title = self.label("Vehicles");
-        title.set_font(self.theme.section.as_font());
+        self.section = Some(Section::Table);
         let count = self.text("", SS_ENDELLIPSIS);
         self.muted(count);
+        self.on_background(count);
         let search = self.edit("", ES_AUTOHSCROLL, id::SEARCH, 60);
         let clear = self.plain_button("×", id::CLEAR);
         let filter = self.combo(id::FILTER);
-        let worn = self.button("Tick unrepaired", id::WORN);
-        let tick_current = self.button("Tick current/last", id::TICK_CURRENT);
-        let limit_label = self.styled_label("below", SS_RIGHT);
-        let limit_unit = self.text("%", SS_LEFT);
-        let limit = self
-            .settings
-            .int("ConditionLimit", 100)
-            .clamp(1, 100)
-            .to_string();
-        let limit = self.edit(&limit, ES_NUMBER | ES_CENTER, id::LIMIT, 3);
+        let tick = self.button("Tick …", id::TICK);
         let ex_style = LVS_EX_CHECKBOXES | LVS_EX_HEADERDRAGDROP;
         let table = self.table(LVS_SHOWSELALWAYS, ex_style, id::VEHICLES);
         subclass(*table, on_vehicles);
@@ -671,21 +716,29 @@ impl Builder<'_> {
             };
             table.insert_column(index, width, format);
         }
+        let tabs: [Window; TABS.len()] = std::array::from_fn(|index| {
+            let button = self.button(TABS[index].1, id::TAB + index as u16);
+            self.on_background(button)
+        });
         ListControls {
-            title,
             count,
             search,
             clear,
             filter,
-            worn,
-            tick_current,
-            limit_label,
-            limit_unit,
-            limit,
+            tick,
             table,
             state_tip: Tooltip::new(*table, self.instance),
-            legend: self.text("", SS_OWNERDRAW),
-            scope_label: self.hint("Apply to:", SS_LEFT),
+            legend: {
+                let legend = self.plain_hint();
+                self.on_background(legend)
+            },
+            tabs,
+            tab_tips: tabs.map(|button| Tooltip::new(button, self.instance)),
+            scope_label: {
+                let label = self.label("Apply to:");
+                self.muted(label);
+                self.on_background(label)
+            },
             scope: [0, 1, 2].map(|index| {
                 let button = self.plain_button("", id::SCOPE + index);
                 self.choice(button)
@@ -720,65 +773,96 @@ impl Builder<'_> {
     }
 
     fn edit_controls(&mut self) -> EditControls {
-        self.section = Some(Section::Edit);
+        self.section = Some(Section::Repair);
+        let wash = self.check("Wash and polish");
+        let repair = self.check("Repair (parts, exhaust, fluids, tires)");
+        let body = self.check("Bodywork and rust");
+        let fuel = self.check("Fill the tank");
+        let plates = self.check("Replace license plates");
+        let mileage = self.check("Set mileage to 0");
+        let photos = self.check("Take photos");
+        let parts_label = self.label("Parts:");
+        let parts = self.combo(id::PARTS);
+        let repair_now = self.button("Repair now", id::REPAIR);
+        self.section = Some(Section::Teleport);
+        let place_label = self.label("Destination:");
+        let place = self.combo(id::PLACE);
+        let teleport_now = self.button("Teleport now", id::TELEPORT);
+        self.section = Some(Section::Paint);
         EditControls {
-            repair_title: self.heading("Care and repair"),
-            teleport_title: self.heading("Teleport"),
-            paint_title: self.heading("Change color"),
-            wash: self.check("Wash and polish"),
-            repair: self.check("Repair (parts, exhaust, fluids, tires)"),
-            body: self.check("Bodywork and rust"),
-            fuel: self.check("Fill the tank"),
-            plates: self.check("Replace license plates"),
-            mileage: self.check("Set mileage to 0"),
-            parts_label: self.hint("Parts:", SS_LEFT),
-            parts: self.combo(id::PARTS),
-            photos: self.check("Take photos"),
-            repair_now: self.button("Repair now", id::REPAIR),
-            place_label: self.hint("Destination:", SS_LEFT),
-            place: self.combo(id::PLACE),
-            teleport_now: self.button("Teleport now", id::TELEPORT),
-            color_label: self.hint("New color:", SS_LEFT),
+            wash,
+            repair,
+            body,
+            fuel,
+            plates,
+            mileage,
+            photos,
+            parts_label,
+            parts,
+            repair_now,
+            place_label,
+            place,
+            teleport_now,
+            color_label: self.label("New color:"),
+            color_note: self
+                .hint("Not for tuned vehicles. Special colors need a condition of 95 %."),
             color: self.combo(id::COLOR),
-            color_note: self.hint(
-                "Not for tuned vehicles. Special colors need a condition of 95 %.",
-                SS_LEFT,
-            ),
             paint_now: self.button("Paint now", id::PAINT),
         }
     }
 
     fn trade_controls(&mut self, minimum: i32) -> TradeControls {
-        self.section = Some(Section::Trade);
+        self.section = Some(Section::Negotiation);
+        let talk_label = self.label("Range");
+        let talk_hint =
+            self.title_hint("Also applies online. The customer agrees within the chosen range.");
+        let talk = self.combo(id::TALK);
+        let buying = self.check("Buying");
+        let selling = self.check("Selling");
+
+        self.section = Some(Section::AutoSale);
+        let sell_on_site = self.check("Sell to customers on site automatically");
+        let sell_online = self.check("Sell to online customers automatically");
+        let haggling_label = self.label("Haggling:");
+        let haggling = self.combo(id::HAGGLING);
+        let minimum_label = self.label("Sell from (% of the market value)");
+        let minimum = minimum.to_string();
+        let minimum = self.edit(&minimum, ES_NUMBER | ES_CENTER, id::MINIMUM, 3);
+        let sell_hint = self.plain_hint();
+        self.on_background(sell_hint);
+
+        self.section = Some(Section::AutoPurchase);
+        let buy_cars = self.check("Buy from customers automatically");
+        let buy_label = self.label("Models to buy");
+        let buy_models = self.plain_button("", id::MODELS);
+        let exchange_cars = self.check("Exchange with customers automatically");
+        let exchange_label = self.label("Models to exchange");
+        let exchange_models = self.plain_button("", id::MODELS + 1);
+        let offer_hint = self.title_hint(
+            "While switched on, vehicles that are not ticked in the list are rejected automatically. If money or space is missing, the customer is left to you.",
+        );
+
+        self.section = Some(Section::Balance);
         let amount = self.settings.text("Amount");
         TradeControls {
-            talk_label: self.hint("Negotiations:", SS_LEFT),
-            talk: self.combo(id::TALK),
-            buying: self.check("Buying"),
-            selling: self.check("Selling"),
-            talk_hint: self.hint(
-                "Also applies online. The customer agrees within the chosen range.",
-                SS_ENDELLIPSIS,
-            ),
-            sell_on_site: self.check("Sell to customers on site automatically"),
-            sell_online: self.check("Sell to online customers automatically"),
-            haggling_label: self.hint("Haggling:", SS_LEFT),
-            haggling: self.combo(id::HAGGLING),
-            minimum_label: self.label("Sell from"),
-            minimum_unit: self.label("% of the market value"),
-            minimum: self.edit(&minimum.to_string(), ES_NUMBER | ES_CENTER, id::MINIMUM, 3),
-            sell_hint: {
-                let hint = self.text("", SS_ENDELLIPSIS);
-                self.muted(hint)
-            },
-            buy_cars: self.check("Buy from customers automatically"),
-            exchange_cars: self.check("Exchange with customers automatically"),
-            models: [0, 1].map(|index| self.plain_button("", id::MODELS + index)),
-            offer_hint: self.hint(
-                "While switched on, vehicles that are not ticked in the list are rejected automatically. If money or space is missing, the customer is left to you.",
-                SS_ENDELLIPSIS,
-            ),
-            balance: self.text("", SS_LEFT),
+            talk_label,
+            talk,
+            buying,
+            selling,
+            talk_hint,
+            sell_on_site,
+            sell_online,
+            haggling_label,
+            haggling,
+            minimum_label,
+            minimum,
+            sell_hint,
+            buy_cars,
+            exchange_cars,
+            models: [buy_models, exchange_models],
+            model_labels: [buy_label, exchange_label],
+            offer_hint,
+            balance: self.text("", SS_ENDELLIPSIS),
             money: self.edit(&amount, ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL, id::MONEY, 9),
             set_money: self.button("Set balance", id::SET_MONEY),
         }
@@ -789,7 +873,10 @@ impl Builder<'_> {
         let first = id::DEAL + 3 * index as u16;
         DealControls {
             name: self.label(DEAL_NAMES[index]),
-            time: self.text("–", SS_LEFT),
+            time: {
+                let time = self.text("–", SS_ENDELLIPSIS);
+                self.muted(time)
+            },
             buttons: [
                 self.button("−1 day", first),
                 self.button("+1 day", first + 1),
@@ -806,9 +893,8 @@ impl Builder<'_> {
         AdControls {
             hint: self.hint(
                 "The same ad as on the office computer. The price is the highest one within the color range.",
-                SS_LEFT,
             ),
-            range_label: self.hint("Price:", SS_LEFT),
+            range_label: self.label("Price:"),
             range: self.combo(id::RANGE),
             fixed: self.check("Non-negotiable"),
             leasing: self.check("Allow leasing (from level 12)"),
@@ -818,12 +904,12 @@ impl Builder<'_> {
     }
 
     fn showroom_controls(&mut self) -> ShowroomControls {
-        self.section = Some(Section::Sale);
+        self.section = Some(Section::Showroom);
         ShowroomControls {
             keep_full: self.check("Keep the showroom full"),
-            order_label: self.hint("Prefer:", SS_LEFT),
-            model_label: self.hint("Model:", SS_LEFT),
-            color_label: self.hint("Color:", SS_LEFT),
+            order_label: self.label("Prefer:"),
+            model_label: self.label("Model:"),
+            color_label: self.label("Color:"),
             order: self.combo(id::SHOW_ORDER),
             model: self.combo(id::SHOW_MODEL),
             color: self.combo(id::SHOW_COLOR),
@@ -834,11 +920,14 @@ impl Builder<'_> {
         self.section = Some(Section::Sale);
         let price = self.settings.text("SalePrice");
         SaleButtons {
+            ad_label: self.label("Existing ads"),
+            front_label: self.label("Everything on the front parking"),
+            price_label: self.label("Own price"),
             price: self.edit(&price, ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL, id::PRICE, 9),
             load: self.button("Load ad", id::LOAD_AD),
             remove: self.button("Take off sale", id::OFF_SALE),
             edit: self.button("Change ad", id::EDIT_AD),
-            sell_front: self.button("Put all from front parking up for sale", id::SELL_FRONT),
+            sell_front: self.button("Put up for sale", id::SELL_FRONT),
             sell: self.button("Put up for sale", id::SELL),
         }
     }
@@ -848,12 +937,11 @@ impl Builder<'_> {
         SpawnControls {
             hint: self.hint(
                 "The new vehicle belongs to you: condition 100 %, full tank, 0 km. Free of charge; it counts towards the vehicle limit.",
-                SS_ENDELLIPSIS,
             ),
-            brand_label: self.hint("Brand:", SS_LEFT),
-            model_label: self.hint("Model:", SS_LEFT),
-            color_label: self.hint("Color:", SS_LEFT),
-            place_label: self.hint("Destination:", SS_LEFT),
+            brand_label: self.label("Brand:"),
+            model_label: self.label("Model:"),
+            color_label: self.label("Color:"),
+            place_label: self.label("Destination:"),
             brand: self.combo(id::BRAND),
             model: self.combo(id::MODEL),
             color: self.combo(id::NEW_COLOR),
@@ -863,24 +951,28 @@ impl Builder<'_> {
     }
 
     fn tuning_controls(&mut self) -> TuningControls {
+        self.section = Some(Section::Orders);
+        let orders_label = self.label("What happens to them");
+        let orders = self.combo(id::TUNING_ORDERS);
+        let orders_hint =
+            self.title_hint("The automatic service also finishes orders you accepted yourself.");
         self.section = Some(Section::Tuning);
         TuningControls {
-            parts_title: self.heading("Tune vehicles"),
+            kind_label: self.label("Kind of part"),
+            part_label: self.label("Variant"),
+            color_label: self.label("Color:"),
+            reset_label: self.label("Installed tuning"),
             parts_hint: self.hint(
                 "Not for vehicles in the garage. The parts are free of charge and add to the value like those from the tuning workshop.",
-                SS_ENDELLIPSIS,
             ),
             kind: self.combo(id::TUNING_KIND),
             part: self.combo(id::TUNING_PART),
             color: self.combo(id::TUNING_COLOR),
             tune_now: self.button("Tune now", id::TUNE),
             reset: self.button("Remove all tuning", id::RESET_TUNING),
-            orders_title: self.heading("Tuning customers"),
-            orders: self.combo(id::TUNING_ORDERS),
-            orders_hint: self.hint(
-                "The automatic service also finishes orders you accepted yourself.",
-                SS_ENDELLIPSIS,
-            ),
+            orders_label,
+            orders,
+            orders_hint,
         }
     }
 
@@ -890,7 +982,7 @@ impl Builder<'_> {
         let number = number.clamp(times.least, times.most).to_string();
         let digits = times.most.ilog10() as usize + 1;
         let index = index as u16;
-        let label = self.hint(times.label, SS_LEFT);
+        let label = self.label(times.label);
         let sign = self.text(if times.is_multiplier() { "×" } else { "" }, SS_LEFT);
         TimesControls {
             label,
@@ -914,22 +1006,22 @@ impl Builder<'_> {
         let repair_machine = self.check("Repair machine finishes parts at once");
         let business = self.section_times();
 
-        self.section = Some(Section::Extras);
-        let hint = self.hint(
-            "If another mod has the same option, switch it off there.",
-            SS_LEFT,
-        );
+        self.section = Some(Section::Player);
+        let full_speed = self.check("Full speed at once (on foot)");
+        let map_click = self.check("Teleport with a middle click on the map");
+        let mut times = self.section_times();
+        let trip_label = self.label("Teleport to");
+        let to_office = self.button("Office", id::TO_OFFICE);
+        let to_barn = self.button("Barn find", id::TO_BARN);
+
+        self.section = Some(Section::Tools);
+        let hint = self.title_hint("If another mod has the same option, switch it off there.");
         let tablet = self.check("Computer and tablet both have all apps");
         let strong_wash = self.check("Stronger washing, waxing and polishing");
-        let full_speed = self.check("Full speed at once (on foot)");
         let odometer = self.check("Unlimited odometer rollback (needle stays at zero)");
         let safes = self.check("Take safes from vehicles into the inventory");
         let lockpicks = self.check("Lockpicks do not break");
         let unlock = self.check("Pick locks at once (safes and vehicles)");
-        let map_click = self.check("Teleport with a middle click on the map");
-        let mut times = self.section_times();
-        let to_office = self.button("Teleport to the office", id::TO_OFFICE);
-        let to_barn = self.button("Teleport to the barn find", id::TO_BARN);
 
         self.section = Some(Section::Driving);
         let endless_fuel = self.check("Endless fuel (vehicle you are driving)");
@@ -959,6 +1051,7 @@ impl Builder<'_> {
             instant_win,
             freeze,
             map_click,
+            trip_label,
             to_office,
             to_barn,
             times,
@@ -968,6 +1061,7 @@ impl Builder<'_> {
     fn clock_controls(&mut self) -> ClockControls {
         self.section = Some(Section::Time);
         ClockControls {
+            label: self.label("Clock"),
             hour_back: self.button("− 1 hour", id::HOUR_BACK),
             hour_on: self.button("+ 1 hour", id::HOUR_ON),
             to_opening: self.button("Skip to opening", id::TO_OPENING),
@@ -975,16 +1069,17 @@ impl Builder<'_> {
     }
 
     fn trophy_controls(&mut self) -> TrophyControls {
-        self.section = Some(Section::Items);
+        self.section = Some(Section::NewTrophy);
         TrophyControls {
-            label: self.hint("New trophy:", SS_LEFT),
+            model_label: self.label("Model:"),
+            color_label: self.label("Color:"),
+            kind_label: self.label("Kind"),
             model: self.combo(id::TROPHY_MODEL),
             color: self.combo(id::TROPHY_COLOR),
             kind: self.combo(id::TROPHY_KIND),
             add: self.button("Add trophy", id::ADD_TROPHY),
-            hint: self.hint(
+            hint: self.title_hint(
                 "Trophies stand on your shelf and count for the collection. To make one of a vehicle, right-click on it.",
-                SS_ENDELLIPSIS,
             ),
         }
     }
@@ -1002,7 +1097,6 @@ impl Builder<'_> {
         self.muted(count);
         let hint = self.hint(
             "Click a condition or a number in the table to change it. Several rows: select them with Ctrl or Shift, then change one of them.",
-            SS_ENDELLIPSIS,
         );
         let table = self.table(LVS_SHOWSELALWAYS | WS_CLIPCHILDREN, 0, id::ITEMS);
         subclass(*table, on_items);
@@ -1016,6 +1110,7 @@ impl Builder<'_> {
             table.insert_column(index, self.theme.scale(100), format);
         }
         let style = ES_NUMBER | ES_CENTER | ES_AUTOHSCROLL;
+        self.section = Some(Section::NewItem);
         ItemControls {
             stores,
             search,
@@ -1023,10 +1118,10 @@ impl Builder<'_> {
             count,
             hint,
             table,
-            item_label: self.hint("New item:", SS_LEFT),
-            number_label: self.hint("Number:", SS_LEFT),
-            condition_label: self.hint("Condition:", SS_LEFT),
-            condition_unit: self.text("%", SS_LEFT),
+            kind_label: self.label("Kind"),
+            item_label: self.label("Item"),
+            number_label: self.label("Number:"),
+            condition_label: self.label("Condition (%)"),
             kind: self.combo(id::NEW_KIND),
             item: self.combo(id::NEW_ITEM),
             number: self.edit("1", style, id::NONE, 3),
@@ -1093,6 +1188,7 @@ impl Builder<'_> {
 
 impl Controls {
     pub fn create(
+        side: Window,
         content: Window,
         bar: Window,
         instance: HINSTANCE,
@@ -1109,12 +1205,22 @@ impl Controls {
             groups: Groups::default(),
         };
         let b = &mut builder;
-        let title = b.title_bar();
+        let title = b.title_bar(side);
+        let heads = Page::ALL.map(|page| {
+            let head = b.styled_label(page.title(), SS_OWNERDRAW);
+            b.on_background(head)
+        });
+        let titles = Page::ALL
+            .iter()
+            .flat_map(|page| page.sections())
+            .map(|&section| b.card_title(section))
+            .collect::<Vec<_>>()
+            .try_into()
+            .unwrap_or([None; Section::COUNT]);
         let list = b.vehicle_table();
-        let heads = std::array::from_fn(|index| b.plain_button("", id::SECTION + index as u16));
         let edit = b.edit_controls();
         let trade = b.trade_controls(minimum);
-        let deals = std::array::from_fn(|index| b.deal_controls(index));
+        let deals: [_; Deal::COUNT] = std::array::from_fn(|index| b.deal_controls(index));
         let hold = b.check("Hold the time (open offers do not run out)");
         let force = b.check("Force fulfill (missing vehicles are skipped)");
         let force_pawn = b.check("Pawn shop ignores its requirements");
@@ -1133,6 +1239,7 @@ impl Controls {
             title,
             list,
             heads,
+            titles,
             edit,
             trade,
             deals,

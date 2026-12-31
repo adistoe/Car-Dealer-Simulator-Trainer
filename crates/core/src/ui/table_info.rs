@@ -1,4 +1,4 @@
-//! The hints below the vehicle table and the free spaces.
+//! The hints for the vehicle table and the free spaces.
 
 use windows_sys::Win32::Foundation::RECT;
 use windows_sys::Win32::Graphics::Gdi::{DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER};
@@ -35,30 +35,12 @@ fn space_name(place: Place) -> String {
     first.chain(letters).collect()
 }
 
-impl Ui {
-    /// Draws the hints, or only measures them. What does not fit goes to the next line. Returns the
-    /// height.
-    pub fn legend(&self, canvas: Canvas, width: i32, draw: bool) -> i32 {
-        let line = self.s(18);
-        let (mut x, mut y) = (0, 0);
-        let _font = canvas.select(&self.theme.font);
-        canvas.set_transparent();
-        canvas.set_text_color(theme::MUTED);
-        for text in HINTS {
-            let text = t(text);
-            let size = canvas.text_size(text);
-            if x > 0 && x + size.cx > width {
-                x = 0;
-                y += line;
-            }
-            if draw {
-                canvas.text_at(x, y + (line - size.cy) / 2, text);
-            }
-            x += size.cx + line;
-        }
-        y + line
-    }
+/// How to use the table.
+pub fn legend() -> String {
+    HINTS.map(t).join("\n")
+}
 
+impl Ui {
     /// Draws the free spaces, or only measures them. Returns the height.
     pub fn draw_spaces(&self, canvas: Canvas, width: i32, draw: bool) -> i32 {
         let line = self.s(18);
@@ -108,11 +90,11 @@ impl Ui {
                 y += line;
             }
             let color = |color| if *is_known { color } else { theme::LOCKED };
-            text(x, y, &name, color(theme::TEXT));
+            text(x, y, &name, color(theme::MUTED));
             if area.total > 0 {
                 let _bold = canvas.select(&self.theme.bold);
                 let free_color = if area.free > 0 {
-                    theme::NEW
+                    theme::TEXT
                 } else {
                     theme::FULL
                 };
@@ -143,7 +125,12 @@ impl Ui {
                 Space { area, is_known }
             })
             .collect();
-        spaces.sort_by_key(|space| space.area.place == Place::HAND_BACK);
+        spaces.sort_by_key(|space| match space.area.place {
+            Place::FRONT => 0,
+            Place::SHOWROOM => 1,
+            Place::HAND_BACK => 3,
+            _ => 2,
+        });
         if spaces == *old {
             return;
         }

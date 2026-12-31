@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use windows_sys::Win32::Graphics::Gdi::{RDW_FRAME, RDW_UPDATENOW};
 
+use super::table_info::legend;
 use super::{TITLE, Ui};
 use crate::app::{VERSION, run_on_main_within};
 use crate::game::spawn::MODELS;
@@ -146,8 +147,10 @@ impl Ui {
         lang::select(&self.language_code(selected));
         self.main.set_text(&format!("{TITLE} ({VERSION})"));
         for (control, text) in &controls.groups.translated {
-            control.set_text(t(text));
+            // Texts of rows need no colon.
+            control.set_text(t(text).trim_end_matches(':'));
         }
+        controls.list.legend.set_text(&legend());
         self.show_headers();
         controls.list.table.redraw_all(RDW_FRAME | RDW_UPDATENOW);
         self.translate_lists();

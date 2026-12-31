@@ -1,7 +1,9 @@
 //! Colors, fonts and sizes, like the HUD and the logo of the game.
 
 use windows_sys::Win32::Foundation::COLORREF;
-use windows_sys::Win32::Graphics::Gdi::{FW_BOLD, GetDeviceCaps, LOGPIXELSY};
+use windows_sys::Win32::Graphics::Gdi::{
+    ANTIALIASED_QUALITY, FW_BOLD, GetDeviceCaps, LOGFONTW, LOGPIXELSY,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     NONCLIENTMETRICSW, SPI_GETNONCLIENTMETRICS, SystemParametersInfoW,
 };
@@ -9,8 +11,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use crate::win::gdi::{FontFile, Object, WindowCanvas, rgb};
 
 pub const BACKGROUND: COLORREF = rgb(24, 25, 27);
+pub const SIDEBAR: COLORREF = rgb(19, 20, 22);
 pub const CARD: COLORREF = rgb(36, 38, 41);
-/// The title row of a section under the mouse
+/// A button of a choice under the mouse
 pub const CARD_HOT: COLORREF = rgb(44, 47, 51);
 /// Tables inside a card
 pub const WELL: COLORREF = rgb(30, 32, 34);
@@ -58,6 +61,7 @@ pub const WAITING: COLORREF = rgb(190, 165, 255);
 
 /// The font of the game. Only this process sees it.
 const FACE: &str = "Lato";
+const ICONS: &str = "Segoe MDL2 Assets";
 const REGULAR: &[u8] = include_bytes!("../../assets/lato/Lato-Regular.ttf");
 const BOLD: &[u8] = include_bytes!("../../assets/lato/Lato-Bold.ttf");
 
@@ -70,13 +74,23 @@ pub fn mix(base: COLORREF, other: COLORREF, percent: u32) -> COLORREF {
     rgb(part(0), part(1), part(2))
 }
 
+fn set_face(font: &mut LOGFONTW, name: &str) {
+    font.lfFaceName = [0; 32];
+    for (to, from) in font.lfFaceName.iter_mut().zip(name.encode_utf16()) {
+        *to = from;
+    }
+}
+
 pub struct Theme {
     pub dpi: i32,
     pub font: Object,
     pub bold: Object,
     pub section: Object,
     pub title: Object,
+    /// Symbols of Windows
+    pub icons: Object,
     pub background: Object,
+    pub sidebar: Object,
     pub card: Object,
     pub well: Object,
     pub field: Object,
@@ -103,11 +117,12 @@ impl Theme {
         }
         let files = FontFile::load(REGULAR).zip(FontFile::load(BOLD));
         let mut normal = metrics.lfMessageFont;
+        let mut icons = normal;
+        set_face(&mut icons, ICONS);
+        icons.lfHeight = normal.lfHeight * 7 / 6;
+        icons.lfQuality = ANTIALIASED_QUALITY;
         if files.is_some() {
-            normal.lfFaceName = [0; 32];
-            for (to, from) in normal.lfFaceName.iter_mut().zip(FACE.encode_utf16()) {
-                *to = from;
-            }
+            set_face(&mut normal, FACE);
         }
         let mut font = normal;
         font.lfWeight = FW_BOLD as i32;
@@ -121,7 +136,9 @@ impl Theme {
             bold,
             section,
             title: Object::font(&font),
+            icons: Object::font(&icons),
             background: Object::brush(BACKGROUND),
+            sidebar: Object::brush(SIDEBAR),
             card: Object::brush(CARD),
             well: Object::brush(WELL),
             field: Object::brush(FIELD),

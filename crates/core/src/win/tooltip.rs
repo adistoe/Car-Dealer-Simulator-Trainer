@@ -6,8 +6,9 @@ use std::ptr::null;
 use trainer_common::wide::wide;
 use windows_sys::Win32::Foundation::{HINSTANCE, LPARAM, RECT};
 use windows_sys::Win32::UI::Controls::{
-    TOOLTIPS_CLASSW, TTF_SUBCLASS, TTM_ADDTOOLW, TTM_NEWTOOLRECTW, TTM_POP, TTM_UPDATETIPTEXTW,
-    TTS_ALWAYSTIP, TTS_NOPREFIX, TTTOOLINFOW,
+    TOOLTIPS_CLASSW, TTDT_AUTOPOP, TTF_SUBCLASS, TTM_ADDTOOLW, TTM_NEWTOOLRECTW, TTM_POP,
+    TTM_SETDELAYTIME, TTM_SETMAXTIPWIDTH, TTM_UPDATETIPTEXTW, TTS_ALWAYSTIP, TTS_NOPREFIX,
+    TTTOOLINFOW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{CW_USEDEFAULT, CreateWindowExW, WS_POPUP};
 
@@ -47,6 +48,16 @@ impl Tooltip {
             shown: RefCell::default(),
         };
         tooltip.send(TTM_ADDTOOLW, "", RECT::default());
+        tooltip
+    }
+
+    /// One that breaks long texts into lines.
+    pub fn wrapped(control: Window, instance: HINSTANCE, width: i32) -> Self {
+        let tooltip = Self::new(control, instance);
+        let window = tooltip.window;
+        window.send_number(TTM_SETMAXTIPWIDTH, 0, width as LPARAM);
+        // Long texts stay as long as Windows allows.
+        window.send_number(TTM_SETDELAYTIME, TTDT_AUTOPOP as usize, 32_000);
         tooltip
     }
 

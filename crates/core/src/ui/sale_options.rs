@@ -29,6 +29,7 @@ impl Ui {
                 "Customers who pay less are turned down. Locked vehicles are not sold; leasing requests are left to you."
             }
         }));
+        self.show_hints();
     }
 
     /// The models of the player's own vehicles.

@@ -1,8 +1,8 @@
-//! The section for the "UP 2 YOU" DLC.
+//! Tuning, for the "UP 2 YOU" DLC.
 
 use super::Ui;
 use super::format::number;
-use super::sections::Section;
+use super::sections::{Section, TABS};
 use super::trading::{FAME, TIMES};
 use crate::game::tuning::{PartKind, Tuning, TuningColor};
 use crate::game::tuning_orders::{OrderEvent, OrderMode, OrderReport};
@@ -48,42 +48,21 @@ impl Ui {
         self.table.snapshot.with(|snapshot| snapshot.dlc)
     }
 
-    /// Grays out the whole section without the DLC.
+    /// Without the DLC, the tab is gray and the options for customers are hidden.
     pub fn show_tuning(&self) {
         let has_dlc = self.has_dlc();
-        let head = self.controls.heads[Section::Tuning as usize];
-        if head.is_enabled() != has_dlc {
-            head.enable(has_dlc);
-            if self.layout.is_open(Section::Tuning) {
-                self.arrange();
-            }
+        let tab = TABS.iter().position(|&(tab, _)| tab == Section::Tuning);
+        if let Some(tab) = tab.map(|index| self.controls.list.tabs[index])
+            && tab.is_enabled() != has_dlc
+        {
+            tab.enable(has_dlc);
+            self.arrange();
+            self.redraw_heads();
         }
-        head.invalidate();
         let fame = &self.controls.extras.times[FAME];
         for control in [fame.minus, fame.field, fame.plus] {
             control.enable(has_dlc);
         }
-    }
-
-    pub fn tuning_summary(&self) -> String {
-        if !self.has_dlc() {
-            let text = if self.is_ready() {
-                "DLC not available"
-            } else {
-                ""
-            };
-            return t(text).to_owned();
-        }
-        let mut text = self.scope_text(self.layout.scope.get());
-        if self.order_mode() != OrderMode::ByPlayer {
-            let orders = self.controls.tuning.orders.selected_text();
-            text += &format!(
-                " · {} {}",
-                t("Tuning customers:"),
-                orders.unwrap_or_default()
-            );
-        }
-        text
     }
 
     fn chosen_kind(&self) -> Option<PartKind> {

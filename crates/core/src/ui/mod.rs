@@ -66,6 +66,7 @@ use theme::Theme;
 use trading::Trading;
 use vehicle_menu::MenuRow;
 
+const NAME: &str = "Car Dealer Simulator";
 const TITLE: &str = "Car Dealer Simulator Trainer";
 const NOT_RESPONDING: &str =
     "The game is not responding right now (loading?). Try again in a moment.";
@@ -120,6 +121,8 @@ pub struct Ui {
     pub settings: Settings,
     pub theme: Theme,
     pub main: Window,
+    /// The sidebar
+    pub side: Window,
     /// Scrolls if the window is too small
     pub content: Window,
     /// The status bar at the bottom

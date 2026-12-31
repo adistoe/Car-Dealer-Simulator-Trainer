@@ -109,7 +109,7 @@ pub const NO_TIMES: [i32; TIMES.len()] = {
 /// The number fields of a section, as a part of `TIMES`.
 pub fn times_of(section: Section) -> Range<usize> {
     match section {
-        Section::Extras => 0..4,
+        Section::Player => 0..4,
         Section::Business => 4..8,
         Section::Driving => 8..11,
         Section::Time => 11..TIMES.len(),

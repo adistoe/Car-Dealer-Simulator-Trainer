@@ -9,7 +9,7 @@ No files in the game folder are changed. The window is available in English and 
 This is a fan project and has no connection to the developer or publisher of the game. Changes to
 vehicles, money and contracts become part of your save, so make a backup of it first.
 
-![The trainer window with the vehicle table and the sections for editing, selling and extras](docs/screenshot.png)
+![The trainer window with the sidebar, the vehicle table and two more pages](docs/screenshot.png)
 
 ## Features
 
@@ -38,7 +38,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Showroom | Fills free spaces of the showroom with your vehicles for sale, the ones you prefer first |
 | Change ads | Changes the price and options of ads, or takes vehicles off sale |
 | Negotiations | Makes customers accept a wider price range when buying, selling or both |
-| Shop sign | Shows at the top whether your shop is open and opens or closes it with a click |
+| Shop sign | Shows in the sidebar whether your shop is open and opens or closes it with a click |
 | Contracts and offers | Shows and changes the time left, fetches the next one right away, or hands over the vehicles for a contract with a click |
 | Automatic sale | Sells to customers on site or online on its own, at the best price they accept or above your limit |
 | Automatic purchase and exchange | Accepts or turns down customers who want to sell or exchange their vehicle, by your list of vehicles |
@@ -114,9 +114,30 @@ runs, but malware uses the same technique. The files are also not signed and har
 
 ## Manual
 
+### Pages
+
+The sidebar at the left leads to the pages:
+
+| Page | Content |
+|---|---|
+| Vehicles | The vehicle table, with tabs for repairing, teleporting, painting, tuning and selling |
+| Spawn | [Spawn a vehicle](#spawn-a-vehicle) |
+| Trading | [Negotiations, automatic sale and purchase, balance](#trading-and-balance), [contracts](#contracts-and-offers), showroom, [tuning customers](#tuning) |
+| Business | [Employees and customers](#employees-and-business), [time](#time) |
+| Player | [Movement, tools](#player-and-tools), [driving and races](#driving-and-races) |
+| Inventory | [Inventory and storage](#inventory-and-storage), trophies |
+| Activity | [Activity and sale queue](#activity-and-sale-queue) |
+| Settings | Language, **Reset all**, **Reload** and **Diagnostics** |
+
+- **Click** a page to open it instead of the last one.
+- **Pin** a page to keep it open next to others: Shift+click it, or click the pin at its right end. Do the same
+  again to unpin it. The trainer remembers the pins.
+- A **green dot** means that something on the page is switched on or running. The title of the page tells what.
+- Rest the mouse on an **ⓘ** to read an explanation.
+
 ### Shop sign
 
-The sign next to the title is green while your shop is open and red while it is closed. A click opens or
+The sign in the sidebar is green while your shop is open and red while it is closed. A click opens or
 closes the shop, like the sign at your office, which turns too. As in the game, closing sends waiting customers
 home, and new ones come only during the opening hours. It does not work while you are negotiating.
 
@@ -126,9 +147,10 @@ home, and new ones come only during the opening hours. It does not work while yo
   order (vehicles locked by you, then the nearest ones). With Shift, the next column is added, so that you
   can sort by type, then by color, and so on; the numbers in the titles show the order. Vehicles for sale
   always stay at the end.
-- **Columns:** right-click a column title to show or hide columns.
+- **Columns:** right-click a column title to show or hide columns. At first, some details are hidden.
 - **Search:** shows only the vehicles that contain all words you type: name, type, color, plates,
   number, year, parts, location or status (`suv red front`). Ctrl+F jumps there, Esc clears it.
+  If only the inventory is open, Ctrl+F jumps to its search instead.
   Hidden vehicles keep their ticks for later, but the buttons leave them alone: **Ticked** always means
   the ticked vehicles you can see.
 - **Filter:** the list next to the search shows only editable, new, for sale, locked or other vehicles, or
@@ -145,20 +167,21 @@ home, and new ones come only during the opening hours. It does not work while yo
   the window, [sell them at once](#sell-now-junkyard-and-remove) or remove them. The menu shows only what is possible
   right now. Vehicles that cannot be edited are left out. Ticks and highlights stay, so you can choose
   the next action right away.
-- **Tick current/last:** ticks and highlights the vehicle you are sitting in or sat in last and scrolls to
-  it. Other ticks stay. If the search or the filter hides it, they are cleared.
-- **Tick unrepaired:** ticks all vehicles in the list whose condition is below the percentage next to
-  it; 100 means everything that is not perfect.
+- **Tick …** opens a menu:
+  - **Condition below … %** ticks all vehicles in the list whose condition is below that percentage; 100 means
+    everything that is not perfect. The menu remembers the last percentage you entered.
+  - **Current/last vehicle** ticks and highlights the vehicle you are sitting in or sat in last and scrolls to
+    it. Other ticks stay. If the search or the filter hides it, they are cleared.
 - **While a job is running** everything stays usable, see [Activity and sale queue](#activity-and-sale-queue).
   Vehicles of the running job are gray until it is done with them. Ticks stay as you set them, so you can
   line up the next job for the same vehicles or tick others meanwhile. Only vehicles that you put up
   for sale lose their ticks.
-- **Free spaces:** the line above the table shows the free and the total number of spaces of every parking
+- **Free spaces:** the line below the table shows the free and the total number of spaces of every parking
   area, the showroom, the underground garage and the Tow Transporter, with the DLC also of the customer
   pickup for tuned vehicles; a red 0 means it is full. An area that is too far away to be loaded keeps the
   last known numbers in gray.
-- **Colors:** each row has the color of its status, which stands in the last column. Point at a shortened
-  status to read all of it.
+- **Colors:** each row has the color of its status, which stands in the last column. Vehicles that cannot be
+  edited are gray. Point at a shortened status to read all of it.
 - **Lock:** right-click a vehicle and choose **Lock**, for example for your own car or the one you use with
   the trailer. A locked vehicle (orange) cannot be ticked, does not count as part of **All** and is left
   alone by the automatic functions. You can still change it on its own: with its right-click menu, or as the
@@ -188,9 +211,12 @@ home, and new ones come only during the opening hours. It does not work while yo
 
 ### Apply to
 
-The choice below the vehicle table sets which vehicles all sections use: the ticked ones, all (without the tow
-vehicles, after a confirmation), or the current/last vehicle you used. The title rows of **Edit vehicles**, **Put up
-for sale** and **Tuning** show it too, also while they are folded. Ticking a vehicle switches back to **Ticked**.
+Below the vehicle table are the tabs **Repair**, **Teleport**, **Change color**, **Tuning** and **Sale**. They can be
+pinned like the [pages](#pages), so that several stay open, for example **Repair** and **Sale**.
+
+The choice next to **Apply to** sets which vehicles all of them use: the ticked ones, all (without the tow vehicles,
+after a confirmation), or the current/last vehicle you used. Ticking a vehicle switches back to
+**Ticked**.
 **All** always means all vehicles, also those hidden by the search or the filter.
 
 ### Repair
@@ -259,7 +285,7 @@ special one.
 
 ### Tuning
 
-This section needs the UP 2 YOU DLC and is gray without it.
+This needs the UP 2 YOU DLC. Without it, the tab is gray and the options for tuning customers are hidden.
 
 - **Tune now** adds parts to the vehicles chosen under [Apply to](#apply-to): a kind of part and one of its
   variants, a random one, or random parts of every kind. Parts that do not exist for the model are left out. They
@@ -271,7 +297,7 @@ This section needs the UP 2 YOU DLC and is gray without it.
 - Vehicles in the underground garage have to be driven out first. As in the workshop, vehicles in special colors
   cannot be tuned.
 
-**Tuning customers** are the ones who want their vehicle tuned:
+**Tuning customers**, on the **Trading** page, are the ones who want their vehicle tuned:
 
 | Choice | What happens |
 |---|---|
@@ -288,7 +314,7 @@ limit is reached, a customer is left to you. Everything waits while a menu of th
 - **Put up for sale** posts the same ad as the office computer. It uses all photos of the vehicle and
   sets the highest price at which the game's bar still shows the chosen color (blue, green, yellow or
   red). **Own price** takes the amount you enter.
-- **Put all from front parking up for sale** does this for every vehicle on the front parking that
+- **Everything on the front parking** does this for every vehicle on the front parking that
   has no ad yet, no matter what is ticked. It asks first. Vehicles locked by you, in use or in the sale queue are
   left alone.
 - Vehicles have to stand on a sales space (front parking or showroom) and need photos of all sides. Both are
@@ -363,10 +389,10 @@ vehicles cannot be spawned.
   - **I negotiate myself** leaves these customers to you. Online, only offers at the full price are
     accepted. On site, only ads with a fixed price are sold, because the game does not show the customer's
     offer before the talk has started.
-- **Sell from … % of the market value:** customers who pay less are turned down; the vehicle stays for sale. The
+- **Sell from (% of the market value):** customers who pay less are turned down; the vehicle stays for sale. The
   value is the one in the vehicle table. For online offers, the fee of the website is deducted first.
 - **Buy from customers automatically** and **Exchange with customers automatically:** answer customers who
-  come in to sell or exchange their vehicle. The button next to each option opens its own list of vehicles:
+  come in to sell or exchange their vehicle. The button below each option opens its own list of vehicles:
   while the option is on, ticked ones are accepted and **all others are rejected automatically**, so the
   customer leaves. **Mark all** and **Unmark all** change the whole
   list; at first, everything is ticked.
@@ -458,8 +484,8 @@ still run, or when the next one arrives.
 - **Reputation, walking speed, jump height:** a multiplier from 1 to 99; 1 is normal. Reputation losses
   are not multiplied. Very high walking speeds are hard to control.
 - **Fame** works like the reputation and needs the UP 2 YOU DLC.
-- **Teleport to the office** puts you at the desk with the computer. Get out of your vehicle first.
-- **Teleport to the barn find** puts you in front of the barn, along with the vehicle you sit in. It needs an active
+- **Teleport to → Office** puts you at the desk with the computer. Get out of your vehicle first.
+- **Teleport to → Barn find** puts you in front of the barn, along with the vehicle you sit in. It needs an active
   barn find, which starts with a ticket from the pawn shop.
 - **Teleport with a middle click on the map:** open the map in the game and click with the mouse wheel. The vehicle
   you sit in comes along. On a building, you get to the nearest open place.
@@ -506,7 +532,7 @@ Serving customers and taking safes wait while the tablet, the PC or another menu
 list then shows what they wait for, for example "paused by the tablet".
 
 The status bar at the bottom of the window always shows the latest message and the progress of the running job.
-Click its text to open this section and scroll to it.
+Click its text to open this page.
 
 **Jobs line up:** if you start a job while another one is running, it runs afterwards, with the options
 chosen when you clicked. You can start the next job for the same vehicles right away, for example repair
@@ -572,8 +598,10 @@ The EXE and both DLLs are in `target/release`.
 An example draws the window with invented vehicles for the screenshot:
 
 ```powershell
-cargo run --example demo -- <existing folder> 1572 1310 en
+$env:PINNED = "34"; cargo run --example demo -- <existing folder> 1500 1420 en
 ```
+
+`PAGE`, `PINNED`, `TAB` and `PINNED_TABS` choose the pages and tabs by their numbers, starting at 0.
 
 ### Tests and static analysis
 
@@ -607,7 +635,7 @@ cargo fmt --all
 | `ue` | Access to the reflection system of Unreal Engine |
 | `game` | Everything that reads or changes the game, one module per topic |
 | `jobs` | Jobs, the sale queue and locked vehicles |
-| `ui` | The window: controls, layout, drawing and the sections |
+| `ui` | The window: controls, layout, drawing and the pages |
 | `lang` | Translations |
 | `win` | Wrappers for windows, controls and drawing |
 

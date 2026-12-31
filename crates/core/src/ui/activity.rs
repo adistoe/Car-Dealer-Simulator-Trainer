@@ -6,7 +6,6 @@ use std::time::Instant;
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXVSCROLL};
 
 use super::Ui;
-use super::sections::Section;
 use super::state::State;
 use super::vehicle_menu::Entry;
 use crate::game::tuning_orders::OrderMode;
@@ -463,7 +462,7 @@ impl Ui {
                 table.select(row, is_chosen);
             }
             table.invalidate();
-            self.controls.heads[Section::Activity as usize].invalidate();
+            self.redraw_heads();
             self.activity.is_filling.set(false);
         }
         self.show_pause_buttons();

@@ -21,6 +21,7 @@ use super::layout::Scope;
 use super::rows::LABEL_SPACE;
 use super::state::State;
 use super::theme::Theme;
+use super::vehicle_menu::Entry;
 use super::{NOT_RESPONDING, Ui, with_ui};
 use crate::app::run_on_main;
 use crate::game::types::{Car, Lock, Place, Snapshot};
@@ -247,6 +248,9 @@ impl VehicleTable {
             .with(|snapshot| snapshot.cars.get(index).cloned())
     }
 }
+
+/// Details that the condition already sums up, so that the status fits into the window
+const HIDDEN_AT_FIRST: &str = "Paint|Body|Technical|Parts|Photos";
 
 /// Set once the condition column was made wide enough for its bar
 const GAUGE_SHOWN: &str = "ConditionGauge";
@@ -966,12 +970,43 @@ impl Ui {
         });
     }
 
+    /// The choices that tick several vehicles at once, or the current one.
+    pub fn tick_menu(&self) {
+        #[derive(Clone, Copy)]
+        enum Choice {
+            Below(i32),
+            Ask,
+            Current,
+        }
+        let limit = self.settings.int("ConditionLimit", 100).clamp(1, 100);
+        let below = |limit: i32| tf("Condition below {0} %", &[&limit]);
+        let mut entries = vec![Entry::new(&below(100), Choice::Below(100), true)];
+        if limit < 100 {
+            entries.push(Entry::new(&below(limit), Choice::Below(limit), true));
+        }
+        entries.push(Entry::new(t("Condition below …"), Choice::Ask, true));
+        entries.push(Entry::Line);
+        let has_current = self.current_id().is_some();
+        let current = t("Current/last vehicle");
+        entries.push(Entry::new(current, Choice::Current, has_current));
+        match self.show_menu(&entries) {
+            Some(Choice::Below(limit)) => self.tick_worn(limit),
+            Some(Choice::Ask) => {
+                let text = t("Tick all vehicles with a condition below (in %):");
+                let start = limit as u32;
+                if let Some(limit) = self.ask_number(t("Condition"), text, start, 3) {
+                    let limit = limit.clamp(1, 100) as i32;
+                    self.settings.set("ConditionLimit", limit);
+                    self.tick_worn(limit);
+                }
+            }
+            Some(Choice::Current) => self.tick_current(),
+            None => {}
+        }
+    }
+
     /// Ticks all vehicles in the table whose condition is below the limit.
-    pub fn tick_worn(&self) {
-        let field = self.controls.list.limit;
-        let limit = field.text().parse().unwrap_or(100).clamp(1, 100);
-        field.set_text(&limit.to_string());
-        self.settings.set("ConditionLimit", limit);
+    fn tick_worn(&self, limit: i32) {
         let least = f64::from(limit) / 100.0 - 1e-9;
         let selling = self.selling_ids();
         let keep = self.with_hidden(|car| is_meant(car, &selling) && car.condition < least);
@@ -1112,7 +1147,11 @@ impl Ui {
     }
 
     pub fn hide_saved_columns(&self) {
-        let titles = self.settings.text("HiddenColumns");
+        let titles = if self.settings.text("ColumnWidths").is_empty() {
+            HIDDEN_AT_FIRST.to_owned()
+        } else {
+            self.settings.text("HiddenColumns")
+        };
         for column in Column::ALL {
             if titles.split('|').any(|title| title == column.title()) {
                 self.show_column(column, false);

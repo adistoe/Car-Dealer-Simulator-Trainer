@@ -8,7 +8,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetCapture;
 
 use super::connection::Link;
 use super::format::number;
-use super::sections::Section;
+use super::sections::Page;
 use super::state::{State, has_passed, is_due};
 use super::trading::{FACTORS, TIMES};
 use super::{Ui, timer};
@@ -125,7 +125,7 @@ impl Ui {
         // No sales while the limit is being typed
         let is_active = !self.all_paused.get();
         let can_sell = is_active && !trade.minimum.has_focus();
-        let reads_items = self.layout.is_open(Section::Items)
+        let reads_items = self.layout.is_visible(Page::Inventory)
             && is_visible
             && has_passed(self.items.read_at.get(), Duration::from_secs(3));
         PollRequest {
@@ -425,13 +425,6 @@ impl Ui {
         for (times, row) in TIMES.iter().zip(&self.controls.extras.times) {
             self.settings.set(times.key, times.read(row.field));
         }
-        for section in [
-            Section::Extras,
-            Section::Business,
-            Section::Driving,
-            Section::Time,
-        ] {
-            self.controls.heads[section as usize].invalidate();
-        }
+        self.redraw_heads();
     }
 }

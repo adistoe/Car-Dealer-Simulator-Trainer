@@ -4,7 +4,8 @@ use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::time::{Duration, Instant};
 
-use windows_sys::Win32::UI::Controls::BST_CHECKED;
+use windows_sys::Win32::UI::Controls::{BST_CHECKED, EM_SETSEL};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_SHIFT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BM_GETCHECK, BN_CLICKED, BN_DOUBLECLICKED, CBN_CLOSEUP, CBN_DROPDOWN, CBN_SELCHANGE, EN_CHANGE,
     EN_KILLFOCUS, IDCANCEL, IDOK, STN_CLICKED,
@@ -13,7 +14,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use super::controls::id;
 use super::dialog::Suggested;
 use super::layout::Scope;
-use super::sections::Section;
+use super::sections::{Page, TABS, tab_key};
 use super::trading::{NO_TIMES, TIMES};
 use super::{NOT_RESPONDING, Ui};
 use crate::app::{VERSION, dir, is_in_game, request_reload, run_on_main, run_on_main_within};
@@ -72,8 +73,10 @@ impl Ui {
 
     /// The controls of which there are several.
     fn on_group_command(&self, id: u16, event: u32) -> bool {
-        if let Some(index) = index_in(id, id::SECTION, Section::COUNT) {
-            self.toggle_section(Section::ALL[index]);
+        if let Some(index) = index_in(id, id::PAGE, Page::COUNT) {
+            self.on_page(Page::ALL[index]);
+        } else if let Some(index) = index_in(id, id::TAB, TABS.len()) {
+            self.on_tab(index);
         } else if let Some(index) = index_in(id, id::SCOPE, Scope::ALL.len()) {
             self.set_scope(Scope::ALL[index]);
         } else if let Some(index) = index_in(id, id::DEAL, usize::from(id::DEAL_END - id::DEAL)) {
@@ -103,7 +106,7 @@ impl Ui {
             id::RELOAD => self.reload(),
             id::LANGUAGE if event == CBN_SELCHANGE => self.change_language(),
             id::CANCEL_JOB => self.cancel_job(),
-            id::STATUS if event == STN_CLICKED => self.open_section(Section::Activity),
+            id::STATUS if event == STN_CLICKED => self.open_page(Page::Activity),
             ENTER => self.on_enter(),
             ESCAPE => {
                 for search in [self.controls.list.search, self.controls.items.search] {
@@ -122,8 +125,7 @@ impl Ui {
         let controls = &self.controls;
         let is_selected = event == CBN_SELCHANGE;
         match id {
-            id::WORN => self.tick_worn(),
-            id::TICK_CURRENT => self.tick_current(),
+            id::TICK => self.tick_menu(),
             id::FILTER if is_selected => self.fill(&self.ticked()),
             id::SEARCH if event == EN_CHANGE => self.fill(&self.ticked()),
             id::CLEAR => {
@@ -182,7 +184,7 @@ impl Ui {
             id::RESET_TUNING => self.start_tuning_reset(),
             id::TUNING_ORDERS if is_selected => {
                 self.store_choice(tuning.orders, "TuningOrders");
-                self.controls.heads[Section::Tuning as usize].invalidate();
+                self.redraw_heads();
             }
             _ => return false,
         }
@@ -261,19 +263,70 @@ impl Ui {
         self.settings.set(key, field.text());
     }
 
-    fn open_section(&self, section: Section) {
-        if !self.layout.is_open(section) {
-            self.toggle_section(section);
-        }
-        self.scroll_to_section(section);
+    /// Whether the click was on a pin or with Shift.
+    fn is_pin_click(&self) -> bool {
+        // SAFETY: Has no requirements.
+        let is_shift_down = unsafe { GetKeyState(VK_SHIFT.into()) < 0 };
+        self.layout.on_pin.take() || is_shift_down
     }
 
-    fn toggle_section(&self, section: Section) {
+    /// A click on a page opens it. With Shift or on the pin, it stays open next to others.
+    fn on_page(&self, page: Page) {
+        if self.is_pin_click() {
+            self.toggle_pin(page);
+        } else {
+            self.open_page(page);
+        }
+    }
+
+    /// Shows the page instead of the last one. Pinned pages stay.
+    fn open_page(&self, page: Page) {
+        if self.layout.page.get() != page {
+            self.close_cell(false);
+            self.layout.page.set(page);
+            self.settings.set("Page", page as usize);
+            self.arrange();
+            self.redraw_heads();
+        }
+        self.scroll_to_page(page);
+    }
+
+    fn toggle_pin(&self, page: Page) {
         self.close_cell(false);
-        let is_open = !self.layout.is_open(section);
-        self.layout.open[section as usize].set(is_open);
-        self.settings.set_flag(&section.key(), is_open);
+        let is_pinned = !self.layout.is_pinned(page);
+        self.layout.pinned[page as usize].set(is_pinned);
+        self.settings.set_flag(&page.key(), is_pinned);
         self.arrange();
+        self.redraw_heads();
+    }
+
+    /// Works like a click on a page.
+    fn on_tab(&self, index: usize) {
+        if self.is_pin_click() {
+            let is_pinned = !self.layout.pinned_tabs[index].get();
+            self.layout.pinned_tabs[index].set(is_pinned);
+            self.settings.set_flag(&tab_key(index), is_pinned);
+        } else {
+            self.layout.tab.set(TABS[index].0);
+            self.settings.set("Tab", index);
+        }
+        self.arrange();
+        for tab in self.controls.list.tabs {
+            tab.invalidate();
+        }
+    }
+
+    /// Goes to the search of the items if only they are visible, otherwise to that of the vehicles.
+    pub fn find(&self) {
+        let is_visible = |page| self.layout.is_visible(page);
+        let search = if is_visible(Page::Inventory) && !is_visible(Page::Vehicles) {
+            self.controls.items.search
+        } else {
+            self.open_page(Page::Vehicles);
+            self.controls.list.search
+        };
+        search.focus();
+        search.send_number(EM_SETSEL, 0, -1);
     }
 
     /// Switches every option off, so that the game behaves as without the mod. What was already
@@ -436,9 +489,7 @@ impl Ui {
         if !self.is_ready() {
             return;
         }
-        if self.controls.list.limit.has_focus() {
-            self.tick_worn();
-        } else if self.controls.trade.money.has_focus() {
+        if self.controls.trade.money.has_focus() {
             self.change_balance();
         }
     }
@@ -462,7 +513,6 @@ impl Ui {
         if let Some(model) = self.controls.spawn.model.selected_data() {
             self.settings.set("SpawnModel", MODELS[model].name);
         }
-        self.controls.heads[Section::Spawn as usize].invalidate();
     }
 
     fn on_times_typed(&self, index: usize, event: u32) {

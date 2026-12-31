@@ -97,8 +97,7 @@ impl Ui {
             controls.clock.to_opening,
             controls.extras.to_office,
             controls.extras.to_barn,
-            controls.list.worn,
-            controls.list.tick_current,
+            controls.list.tick,
             controls.list.tick_all,
         ];
         let deals = controls
