@@ -308,7 +308,7 @@ impl Service<'_> {
                 return Ok(());
             }
             MOVED.set(None);
-            return Err("the hand-back space does not accept the vehicle".into());
+            return Err("the customer pickup does not accept the vehicle".into());
         }
         check_free(info, vehicle, self.pawn)?;
         if !NEXT.start(Duration::from_secs(5)) {
@@ -325,7 +325,7 @@ impl Service<'_> {
         };
         move_vehicle(vehicle, spot.position, level)?;
         MOVED.set(Some((id.to_owned(), Instant::now())));
-        log!("tuning customer: [{id}] parked for the hand-back");
+        log!("tuning customer: [{id}] parked for the customer");
         Ok(())
     }
 

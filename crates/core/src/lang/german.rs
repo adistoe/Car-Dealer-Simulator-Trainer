@@ -1407,11 +1407,8 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Tuning (UP 2 YOU DLC)", "Tuning (UP 2 YOU DLC)"),
     ("Tuning", "Tuning"),
     ("DLC not available", "DLC nicht vorhanden"),
-    (
-        "Hand-back parking (UP 2 YOU DLC)",
-        "Rückgabe-Parkplatz (UP 2 YOU DLC)",
-    ),
-    ("hand-back parking", "Rückgabe-Parkplatz"),
+    ("Customer pickup (tuning)", "Kundenabholung (Tuning)"),
+    ("customer pickup (tuning)", "Kundenabholung (Tuning)"),
     (
         "Not for vehicles in the garage. The parts are free of charge and add to the value like those from the tuning workshop.",
         "Nicht für Fahrzeuge in der Garage. Die Teile sind kostenlos und zählen zum Wert wie jene aus der Tuning-Werkstatt.",
@@ -1551,8 +1548,8 @@ pub const TEXTS: &[(&str, &str)] = &[
         "das Spiel akzeptiert die Teile nicht",
     ),
     (
-        "the hand-back space does not accept the vehicle",
-        "der Rückgabe-Parkplatz nimmt das Fahrzeug nicht an",
+        "the customer pickup does not accept the vehicle",
+        "die Kundenabholung nimmt das Fahrzeug nicht an",
     ),
     (
         "the customer did not take the vehicle back",

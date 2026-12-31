@@ -27,7 +27,7 @@ fn space_name(place: Place) -> String {
     let name = match place {
         Place::GARAGE => t("underground garage"),
         Place::SHOWROOM => t("showroom"),
-        Place::HAND_BACK => t("hand-back parking"),
+        Place::HAND_BACK => t("customer pickup (tuning)"),
         _ => place_name(place),
     };
     let mut letters = name.chars();

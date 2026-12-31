@@ -153,9 +153,9 @@ home, and new ones come only during the opening hours. It does not work while yo
   line up the next job for the same vehicles or tick others meanwhile. Only vehicles that you put up
   for sale lose their ticks.
 - **Free spaces:** the line above the table shows the free and the total number of spaces of every parking
-  area, the showroom, the underground garage and the Tow Transporter, with the DLC also of the hand-back
-  parking; a red 0 means it is full. An area that is too far away to be loaded keeps the last known numbers in
-  gray.
+  area, the showroom, the underground garage and the Tow Transporter, with the DLC also of the customer
+  pickup for tuned vehicles; a red 0 means it is full. An area that is too far away to be loaded keeps the
+  last known numbers in gray.
 - **Colors:** each row has the color of its status, which stands in the last column. Point at a shortened
   status to read all of it.
 - **Lock:** right-click a vehicle and choose **Lock**, for example for your own car or the one you use with
@@ -238,8 +238,8 @@ game charges its usual energy costs.
 - **Transporter places** behind the office and at the wholesaler: the Tow Transporter takes its
   trailer and the loaded vehicles along if the trailer is attached. Other vehicles fit there one at a
   time.
-- **Hand-back parking (UP 2 YOU DLC):** the spaces where customers pick up their tuned vehicles. It is the last
-  destination in the list, only with the DLC. Your own vehicles can stand there too, but nobody picks them up.
+- **Customer pickup (tuning)**, with the UP 2 YOU DLC: the spaces where customers pick up their tuned vehicles. It
+  is the last destination in the list. Your own vehicles can stand there too, but nobody picks them up.
 - **Underground garage:** stores the vehicles as long as there is room. Wait a few seconds after
   washing a vehicle or driving it out, so that its paint is stored correctly.
 
@@ -277,7 +277,7 @@ This section needs the UP 2 YOU DLC and is gray without it.
 | Leave them to me | Nothing |
 | Turn all down | They are sent away |
 | Accept all | Their orders are accepted, the work is up to you |
-| Accept, tune and hand back | Installs random parts of the kinds the customer wants, parks the vehicle on the hand-back parking and hands it back for the full price once the customer is there |
+| Accept, tune and hand back | Installs random parts of the kinds the customer wants, parks the vehicle at the customer pickup and hands it back for the full price once the customer is there |
 
 The last one also finishes orders you accepted yourself. Vehicles you are sitting in are left alone. If the vehicle
 limit is reached, a customer is left to you. Everything waits while a menu of the game is open.
