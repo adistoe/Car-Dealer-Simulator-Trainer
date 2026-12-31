@@ -5,10 +5,11 @@ use std::time::{Duration, Instant};
 
 use super::extras::{tune, untune};
 use super::timer::Throttle;
+use super::tracker;
 use super::trucks::move_item;
 use super::types::{Lock, World};
 use super::vehicles::{car_name, find_infos, safes_in, trunk_of};
-use super::world::is_menu_open;
+use super::world::{is_menu_open, location};
 use crate::log;
 use crate::sync::Shared;
 use crate::ue::{Call, MapView, Obj, Var, Weak};
@@ -18,7 +19,7 @@ use crate::ue::{Call, MapView, Obj, Var, Weak};
 pub struct SafeRules {
     /// Move safes into the inventory
     pub take: bool,
-    /// Lockpicks never break
+    /// Lockpicks never break, and barn doors always open
     pub keep: bool,
     /// Picking a lock takes no time
     pub instant: bool,
@@ -106,81 +107,128 @@ fn take_safes(
     Some(())
 }
 
-/// The lockpick tool with the odds of the game.
-struct Lockpick {
-    handler: Weak,
-    odds: Vec<f64>,
+/// Picking a lock is one roll: up to `Success` the lock opens, up to `Fail` nothing happens, above
+/// that the lockpick breaks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Limit {
+    Success,
+    Fail,
 }
 
-static LOCKPICK: Shared<Option<Lockpick>> = Shared::new(None);
+/// Limits that were raised to 1, with those of the game.
+struct Raised {
+    limit: Limit,
+    handler: Weak,
+    originals: Vec<f64>,
+}
 
-/// Picking a lock takes `LootTime` seconds. The result is one roll: up to "Success" the lock opens,
-/// up to "Fail" nothing happens, above that the lockpick breaks. With "Fail" at 1 it never breaks.
-fn odds_of(handler: Obj) -> Vec<Var<f64>> {
+static RAISED: Shared<Vec<Raised>> = Shared::new(Vec::new());
+
+/// The limits for all locks and lockpicks.
+fn odds_of(handler: Obj, limit: Limit) -> Vec<Var<f64>> {
+    let name = match limit {
+        Limit::Success => "Success",
+        Limit::Fail => "Fail",
+    };
     ["CommonSuccessMap", "UncommonSuccessMap", "RareSuccessMap"]
         .iter()
-        .filter_map(|name| {
-            let map = MapView::new(handler.prop(name)?, *handler)?;
-            let fail = map
+        .filter_map(|map| {
+            let map = MapView::new(handler.prop(map)?, *handler)?;
+            let odds = map
                 .value
                 .structure()?
-                .find_prop_prefix("Fail")
+                .find_prop_prefix(name)
                 .filter(|p| p.size() == 8)?;
             Some(
                 map.items
                     .into_iter()
-                    .map(move |(_, value)| Var::new(fail.at(value))),
+                    .map(move |(_, value)| Var::new(odds.at(value))),
             )
         })
         .flatten()
         .collect()
 }
 
-fn odds_off() {
-    let Some(lockpick) = LOCKPICK.take() else {
-        return;
-    };
-    if let Some(handler) = lockpick.handler.get() {
-        for (odds, original) in odds_of(handler).into_iter().zip(lockpick.odds) {
-            if odds.get() == 1.0 {
-                odds.set(original);
+/// Raises a limit to 1, so that no roll is above it.
+fn raise(handler: Obj, limit: Limit) {
+    let odds = odds_of(handler, limit);
+    let mut raised = RAISED.lock();
+    if !raised
+        .iter()
+        .any(|r| r.limit == limit && r.handler.is(handler))
+    {
+        raised.retain(|r| r.limit != limit);
+        raised.push(Raised {
+            limit,
+            handler: Weak::new(handler),
+            originals: odds.iter().map(|odds| odds.get()).collect(),
+        });
+    }
+    for odds in odds {
+        odds.set(1.0);
+    }
+}
+
+/// Puts a limit of the game back.
+fn restore(limit: Limit) {
+    RAISED.lock().retain(|raised| {
+        if raised.limit != limit {
+            return true;
+        }
+        if let Some(handler) = raised.handler.get() {
+            for (odds, &original) in odds_of(handler, limit).into_iter().zip(&raised.originals) {
+                if odds.get() == 1.0 {
+                    odds.set(original);
+                }
             }
         }
-    }
+        false
+    });
 }
 
 /// Puts the values of the game back.
 pub fn locks_off() {
-    odds_off();
+    restore(Limit::Success);
+    restore(Limit::Fail);
     untune("LootTime");
 }
 
-pub fn lock_tick(controller: Obj, keep: bool, instant: bool) {
+/// Whether the player stands at the locked door of a barn.
+fn is_at_barn(player: Obj) -> bool {
+    const REACH: f64 = 1000.0;
+    let mut doors = tracker::barn_doors()
+        .into_iter()
+        .filter(|door| door.get("bIsUnlocked") == Some(false))
+        .peekable();
+    if doors.peek().is_none() {
+        return false;
+    }
+    location(player).is_some_and(|player| {
+        doors
+            .filter_map(location)
+            .any(|door| door.distance(player) < REACH)
+    })
+}
+
+pub fn lock_tick(player: Obj, controller: Obj, keep: bool, instant: bool) {
     let Some(handler) = controller.get_obj("BPC_LootHandler") else {
         return;
     };
+    // Picking a lock takes `LootTime` seconds.
     if instant {
         tune(handler, "LootTime", 0.01);
     } else {
         untune("LootTime");
     }
-    if !keep {
-        odds_off();
-        return;
+    if keep {
+        raise(handler, Limit::Fail);
+    } else {
+        restore(Limit::Fail);
     }
-    let odds = odds_of(handler);
-    let is_known = LOCKPICK
-        .lock()
-        .as_ref()
-        .is_some_and(|l| l.handler.is(handler));
-    if !is_known {
-        let original = odds.iter().map(|odds| odds.get()).collect();
-        LOCKPICK.set(Some(Lockpick {
-            handler: Weak::new(handler),
-            odds: original,
-        }));
-    }
-    for odds in odds {
-        odds.set(1.0);
+    // A barn takes the lockpick before the roll, so there the attempt must not fail.
+    if keep && is_at_barn(player) {
+        raise(handler, Limit::Success);
+    } else {
+        restore(Limit::Success);
     }
 }

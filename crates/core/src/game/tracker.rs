@@ -19,6 +19,7 @@ enum Kind {
     Place,
     TruckZone,
     Computer,
+    BarnDoor,
     Manager(Manager),
     /// The class of a widget
     WidgetClass,
@@ -44,7 +45,7 @@ pub enum Manager {
     TuningCustomers,
 }
 
-const CLASSES: [(&str, Kind); 23] = [
+const CLASSES: [(&str, Kind); 24] = [
     ("BP_ParkingSlot_Automation_C", Kind::Slot),
     ("BP_PhotoZone_C", Kind::PhotoZone),
     ("BP_EconomySystem_C", Kind::Manager(Manager::Economy)),
@@ -79,6 +80,7 @@ const CLASSES: [(&str, Kind); 23] = [
         "BP_HotDealDrivingClientManager_C",
         Kind::Manager(Manager::TuningCustomers),
     ),
+    ("BP_BarnLock_Interactive_Base_C", Kind::BarnDoor),
     ("BP_ParkingSlot_Base_C", Kind::Place),
     ("BP_InteractableZone_C", Kind::Place),
     ("BP_PaintZone_C", Kind::Place),
@@ -96,6 +98,7 @@ struct Tracker {
     places: Vec<Weak>,
     truck_zones: Vec<Weak>,
     computers: Vec<Weak>,
+    barn_doors: Vec<Weak>,
     managers: HashMap<Manager, Weak>,
     /// What each class is
     kinds: HashMap<Obj, Option<Kind>>,
@@ -113,13 +116,14 @@ fn kind_of(object: Obj) -> Option<Kind> {
 }
 
 impl Tracker {
-    fn lists(&mut self) -> [&mut Vec<Weak>; 5] {
+    fn lists(&mut self) -> [&mut Vec<Weak>; 6] {
         [
             &mut self.slots,
             &mut self.photo_zones,
             &mut self.places,
             &mut self.truck_zones,
             &mut self.computers,
+            &mut self.barn_doors,
         ]
     }
 
@@ -130,6 +134,7 @@ impl Tracker {
             Kind::Place => &mut self.places,
             Kind::TruckZone => &mut self.truck_zones,
             Kind::Computer => &mut self.computers,
+            Kind::BarnDoor => &mut self.barn_doors,
             Kind::Manager(manager) => {
                 self.managers.insert(manager, Weak::new(object));
                 return;
@@ -226,6 +231,11 @@ pub fn truck_zones() -> Vec<Obj> {
 
 pub fn computers() -> Vec<Obj> {
     living(|t| &t.computers)
+}
+
+/// The locks of the barns.
+pub fn barn_doors() -> Vec<Obj> {
+    living(|t| &t.barn_doors)
 }
 
 /// An object that exists only once, if it was found and is still alive.

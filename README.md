@@ -412,8 +412,8 @@ still run, or when the next one arrives.
 - **Take safes from vehicles into the inventory:** takes safes out of the trunks of your vehicles, wherever
   they are parked. 8 slots of the inventory stay free, because the game needs them to open a safe.
   Vehicles for sale, in use or locked by you are left alone, and so are those in the underground garage.
-- **Lockpicks do not break:** the attempt can still fail, but you keep the lockpick. Barns are different:
-  the game takes a lockpick for every attempt there.
+- **Lockpicks do not break:** with safes and vehicles, the attempt can still fail, but you keep the lockpick. A barn
+  always takes one lockpick, so there the first attempt always works.
 - **Pick locks at once:** no waiting when you open safes and vehicles. The chance stays the same. Barn doors
   still take their time.
 - **Unlimited odometer rollback:** the wear needle of the odometer tool stays at zero. It takes effect

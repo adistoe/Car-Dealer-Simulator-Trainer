@@ -117,7 +117,8 @@ pub fn poll(request: &PollRequest) -> Option<PollReport> {
         tracker::step();
         report.snapshot = read_live();
     }
-    if request.track && !request.live {
+    let needs_tracker = request.track || request.safes.keep;
+    if needs_tracker && !request.live {
         tracker::step(); // finds the parking spaces again after the player was away
     }
     if is_quiet {
@@ -143,8 +144,10 @@ pub fn poll(request: &PollRequest) -> Option<PollReport> {
     }
     transport_tick(&world, request.transport);
     let pawn = world.player();
-    if let Some(controller) = pawn.and_then(|pawn| pawn.get_obj("Controller")) {
-        lock_tick(controller, request.safes.keep, request.safes.instant);
+    if let Some((pawn, controller)) =
+        pawn.and_then(|pawn| Some((pawn, pawn.get_obj("Controller")?)))
+    {
+        lock_tick(pawn, controller, request.safes.keep, request.safes.instant);
         if request.safes.take {
             report.safes = safe_tick(&world, controller, &request.safes.locked);
         }
