@@ -4,8 +4,7 @@ An unofficial trainer for the single-player game **Car Dealer Simulator**. It op
 next to the running game, lists all your vehicles and does the tedious work for you: repairing,
 washing, painting, teleporting, taking photos and selling, for one vehicle or for many at once.
 
-No files in the game folder are changed, and the trainer can be updated while the game is running. The
-window is available in English and German.
+No files in the game folder are changed. The window is available in English and German.
 
 This is a fan project and has no connection to the developer or publisher of the game. Changes to
 vehicles, money and contracts become part of your save, so make a backup of it first.
@@ -83,37 +82,24 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 |---|---|
 | Safe by default | Never touches customer vehicles (except for tuning orders, if you want) or vehicles in use, and leaves vehicles for sale alone |
 | Activity | Shows what the trainer is doing, what comes next, what it is waiting for and what happened lately |
-| Live update | Loads a new version while the game is running |
 | Reset all | Switches every option off with one click |
 | Languages | English and German, following the game |
 
 ## Installation
 
-1. Put `CDSTrainer.exe`, `CDSTrainerLoader.dll` and `CDSTrainerCore.dll` in the same folder.
+1. Download the ZIP from the [latest release](https://github.com/adistoe/Car-Dealer-Simulator-Trainer/releases/latest)
+   and unpack all files into one folder.
 2. Start the game, load your save and save once manually.
 3. Start `CDSTrainer.exe`. The window lists your own vehicles and keeps itself up to date.
 
-**Starting the trainer first:** you can also open `CDSTrainer.exe` before the game. The window then waits, and you
-can already choose options; the buttons that need the game are gray. When the game starts, the window closes for a
-moment and opens again in the same place. A few seconds after you have loaded your save, everything is available.
-In the main menu the trainer waits for a save again, and after you quit the game it waits for the next start.
+You can also start the trainer before the game. It then waits until a save is loaded.
 
-**Update without restarting the game:** copy the new `CDSTrainerCore.dll` over the old one and click
-**Reload**, or start `CDSTrainer.exe` again. Only a new `CDSTrainerLoader.dll` needs a game restart. To replace
-`CDSTrainer.exe`, close the trainer window first, because the program keeps running in the background.
+**Update:** close the game and the trainer, then replace all files with those from the new ZIP. Your settings are
+kept, because they are stored in `%APPDATA%\Car Dealer Simulator Trainer`.
 
-**Update from version 1.1.0 or older:** replace all three files and restart the game once.
-
-**Update from version 0.26.0 or older:** the files were called `CDTrainer…` then. Replace all three, delete the old
-ones and restart the game once.
-
-**Settings** and the window position are stored in `%APPDATA%\Car Dealer Simulator Trainer`, so you can
-replace or move the trainer folder. Settings from version 0.26.0 or older are taken over
-at the first start.
-
-**Closing the window** ends the mod: extras are switched off and offers run normally again. Start
-`CDSTrainer.exe` to open it again. To keep the extras running, minimize the window instead. If the photo
-studio is busy, the window closes when the current pictures are done and the vehicle is back.
+**Closing the window** ends the mod: extras are switched off and offers run normally again. To keep them running,
+minimize the window instead. If the photo studio is busy, the window closes when the current pictures are done and
+the vehicle is back.
 
 ## Antivirus warnings
 
