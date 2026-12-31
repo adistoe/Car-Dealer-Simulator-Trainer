@@ -106,6 +106,8 @@ pub struct ItemTable {
     pub list: State<Option<ItemList>>,
     pub catalog: State<Vec<CatalogItem>>,
     pub store: Cell<Store>,
+    /// The kind that was chosen for a new item
+    new_kind: Cell<usize>,
     pub read_at: Cell<Option<Instant>>,
     sort: Cell<(ItemColumn, bool)>,
     /// The items of the rows; the search hides the others
@@ -124,6 +126,7 @@ impl ItemTable {
             } else {
                 Store::Inventory
             }),
+            new_kind: Cell::new(0),
             read_at: Cell::new(None),
             sort: Cell::new((ItemColumn::Name, false)),
             shown: State::default(),
@@ -138,6 +141,25 @@ impl ItemTable {
 
 fn kind_name(item: &Item) -> &'static str {
     t(KIND_NAMES[item.kind.0])
+}
+
+/// Whether the name or the kind of an item contains the search, which is in lowercase.
+fn matches_search(name: &str, kind: ItemKind, search: &str) -> bool {
+    search.is_empty()
+        || name.to_lowercase().contains(search)
+        || t(KIND_NAMES[kind.0]).to_lowercase().contains(search)
+}
+
+/// The kinds with items that match, all of them without a search.
+fn matching_kinds(catalog: &[CatalogItem], search: &str) -> Vec<usize> {
+    let is_found = |kind: usize| {
+        catalog
+            .iter()
+            .any(|item| item.kind.0 == kind && matches_search(&item.name, item.kind, search))
+    };
+    (0..ItemKind::COUNT)
+        .filter(|&kind| search.is_empty() || is_found(kind))
+        .collect()
 }
 
 fn compare_items(a: &Item, b: &Item, (column, down): (ItemColumn, bool)) -> Ordering {
@@ -196,12 +218,7 @@ impl Ui {
             .as_ref()
             .map_or(&[][..], |list| &list.rows[..]);
         let search = controls.search.text().to_lowercase();
-        let is_found = |item: &&Item| {
-            search.is_empty()
-                || format!("{}\n{}", item.name, kind_name(item))
-                    .to_lowercase()
-                    .contains(&search)
-        };
+        let is_found = |item: &&Item| matches_search(&item.name, item.kind, &search);
         let mut shown: Vec<Item> = all.iter().filter(is_found).cloned().collect();
         let sort = self.items.sort.get();
         shown.sort_by(|a, b| compare_items(a, b, sort));
@@ -243,16 +260,50 @@ impl Ui {
         });
     }
 
-    /// Shows the items of the chosen kind that can be added.
-    pub fn fill_new_items(&self) {
+    /// Filters the table and the lists for a new item.
+    pub fn search_items(&self) {
+        self.fill_items();
+        self.fill_new_kinds();
+    }
+
+    /// Shows the kinds with items that match the search. The chosen kind comes back once it matches
+    /// again.
+    pub fn fill_new_kinds(&self) {
         let controls = &self.controls.items;
-        let kind = controls.kind.selected();
+        let search = controls.search.text().to_lowercase();
+        let kinds = self
+            .items
+            .catalog
+            .with(|catalog| matching_kinds(catalog, &search));
+        let chosen = self.items.new_kind.get();
+        controls.kind.clear();
+        for &kind in &kinds {
+            controls.kind.add(t(KIND_NAMES[kind]), kind);
+        }
+        let selected = kinds.iter().position(|&kind| kind == chosen);
+        controls.kind.select(selected.unwrap_or(0));
+        self.fill_new_items();
+    }
+
+    pub fn choose_new_kind(&self) {
+        if let Some(kind) = self.controls.items.kind.selected_data() {
+            self.items.new_kind.set(kind);
+        }
+        self.fill_new_items();
+    }
+
+    /// Shows the items of the chosen kind that can be added and match the search.
+    fn fill_new_items(&self) {
+        let controls = &self.controls.items;
+        let kind = controls.kind.selected_data();
         let before = controls.item.selected_data();
+        let search = controls.search.text().to_lowercase();
         let catalog = self.items.catalog.get();
         let mut entries: Vec<(usize, &CatalogItem)> = catalog
             .iter()
             .enumerate()
             .filter(|(_, item)| Some(item.kind.0) == kind)
+            .filter(|(_, item)| matches_search(&item.name, item.kind, &search))
             .collect();
         entries.sort_by(|(_, a), (_, b)| compare(&a.name, &b.name));
         controls.item.0.set_redraw(false);
@@ -539,6 +590,7 @@ impl Ui {
         let index = controls.item.selected_data();
         let catalog = self.items.catalog.get();
         let Some(item) = index.and_then(|index| catalog.get(index)) else {
+            self.status(t("Choose an item"));
             return;
         };
         let (done, problem) = self.add_in_parts(&item.id, number as usize, percent);
@@ -642,6 +694,27 @@ fn on_cell(message: Message) -> Option<LRESULT> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn searching_new_items() {
+        let item = |name: &str, kind| CatalogItem {
+            id: String::new(),
+            name: name.to_owned(),
+            kind: ItemKind(kind),
+        };
+        let catalog = [
+            item("Brake Disc", 0),
+            item("Fuse", 1),
+            item("Brake Fluid", 2),
+        ];
+        assert_eq!(matching_kinds(&catalog, "brake"), [0, 2]);
+        assert_eq!(matching_kinds(&catalog, "nothing"), []);
+        assert_eq!(matching_kinds(&catalog, "").len(), ItemKind::COUNT);
+        // The name of a kind finds everything in it.
+        assert_eq!(matching_kinds(&catalog, "consum"), [2]);
+        assert!(matches_search("Brake Disc", ItemKind(0), "disc"));
+        assert!(!matches_search("Brake Disc", ItemKind(0), "fluid"));
+    }
 
     #[test]
     fn sorting_items() {

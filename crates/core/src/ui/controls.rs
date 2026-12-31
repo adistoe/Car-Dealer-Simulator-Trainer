@@ -99,6 +99,7 @@ pub mod id {
     pub const TUNING_ORDERS: u16 = 150;
     pub const STATUS: u16 = 151;
     pub const TUNING_COLOR: u16 = 152;
+    pub const ITEM_CLEAR: u16 = 161;
 
     // The first of several controls of the same kind
     pub const TIMES: u16 = 200;
@@ -317,6 +318,7 @@ pub struct ItemControls {
     /// Inventory and storage
     pub stores: [Window; 2],
     pub search: Window,
+    pub clear: Window,
     pub count: Window,
     pub hint: Window,
     pub table: List,
@@ -871,6 +873,7 @@ impl Builder<'_> {
         ]
         .map(|button| self.choice(button));
         let search = self.edit("", ES_AUTOHSCROLL, id::ITEM_SEARCH, 60);
+        let clear = self.plain_button("×", id::ITEM_CLEAR);
         let count = self.text("", SS_ENDELLIPSIS);
         self.muted(count);
         let hint = self.hint(
@@ -892,6 +895,7 @@ impl Builder<'_> {
         ItemControls {
             stores,
             search,
+            clear,
             count,
             hint,
             table,

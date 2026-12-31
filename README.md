@@ -443,6 +443,8 @@ changed in the save (vehicles, balance, contracts) stays.
   A higher number adds items, a lower one deletes some.
 - **Delete** removes the row, and so does the Del key. Deleted items only come back with an older save.
 - If you select several rows with Ctrl or Shift, a change to one of them applies to all of them.
+- **Search** filters the table and the lists for a new item: only categories with matching items are left, and in
+  them only these items. The name of a category finds everything in it. **×** or Esc clears the search.
 - **New item** adds any item. Not in the list are items that do something as soon as they are added
   (shop upgrades, robots, packs, trophies) and items of a DLC you do not own.
 - The colors, the infinite fuel and the upgrade for the tow trucks are under **Other**. Take them from the inventory

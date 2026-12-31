@@ -877,7 +877,8 @@ impl<'a> Arrangement<'a> {
         let stores = items.stores.map(|button| (button, self.s(124)));
         self.choice(&stores, left, y);
         self.field(items.search, left + self.s(264), y, self.s(240));
-        let count = self.s(516);
+        self.button(items.clear, left + self.s(510), y, self.s(ROW));
+        let count = self.s(548);
         self.text(items.count, left + count, y, self.width - count);
         y = self.hint(items.hint, y + self.s(LINE));
         let height = self.s(280);

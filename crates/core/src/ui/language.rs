@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use windows_sys::Win32::Graphics::Gdi::{RDW_FRAME, RDW_UPDATENOW};
 
-use super::items::KIND_NAMES;
 use super::{TITLE, Ui};
 use crate::app::{VERSION, run_on_main_within};
 use crate::game::tuning::PartKind;
@@ -127,9 +126,6 @@ impl Ui {
         talk.extend(ranges);
         talk.push(t("Every price is accepted").to_owned());
         self.refill(controls.trade.talk, &talk, "Negotiation", 0);
-        let kind = controls.items.kind;
-        let selected = kind.selected().unwrap_or(0);
-        kind.fill(KIND_NAMES.map(t), selected);
         self.fill_filters();
         self.fill_show_models();
         self.fill_models(controls.spawn.model.selected_data());
@@ -152,7 +148,7 @@ impl Ui {
         }
         self.show_item_headers();
         self.fill_items();
-        self.fill_new_items();
+        self.fill_new_kinds();
         let names = LANGUAGES.iter().map(|language| language.name);
         language.fill(std::iter::once(t("As in game")).chain(names), selected);
         self.show_sell_hint();

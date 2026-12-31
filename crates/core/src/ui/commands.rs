@@ -102,9 +102,10 @@ impl Ui {
             id::STATUS if event == STN_CLICKED => self.open_section(Section::Activity),
             ENTER => self.on_enter(),
             ESCAPE => {
-                let search = self.controls.list.search;
-                if search.has_focus() {
-                    search.set_text("");
+                for search in [self.controls.list.search, self.controls.items.search] {
+                    if search.has_focus() {
+                        search.set_text("");
+                    }
                 }
             }
             _ => return false,
@@ -205,8 +206,13 @@ impl Ui {
     fn on_other_command(&self, id: u16, event: u32) -> bool {
         match id {
             id::OPTION if event == BN_CLICKED => self.save_settings(),
-            id::ITEM_SEARCH if event == EN_CHANGE => self.fill_items(),
-            id::NEW_KIND if event == CBN_SELCHANGE => self.fill_new_items(),
+            id::ITEM_SEARCH if event == EN_CHANGE => self.search_items(),
+            id::ITEM_CLEAR => {
+                let search = self.controls.items.search;
+                search.set_text("");
+                search.focus();
+            }
+            id::NEW_KIND if event == CBN_SELCHANGE => self.choose_new_kind(),
             id::ADD_ITEM => self.add_item(),
             id::PAUSE_ALL => self.pause_all(!self.all_paused.get()),
             id::QUEUE_PAUSE => {

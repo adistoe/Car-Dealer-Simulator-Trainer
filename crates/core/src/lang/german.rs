@@ -206,6 +206,7 @@ pub const TEXTS: &[(&str, &str)] = &[
         "The vehicle is already there. It is only being finished …",
         "Das Fahrzeug ist schon da. Es wird nur noch fertig eingerichtet …",
     ),
+    ("Choose an item", "Wähle einen Gegenstand"),
     (
         "Choose a model and a color",
         "Wähle ein Modell und eine Farbe",

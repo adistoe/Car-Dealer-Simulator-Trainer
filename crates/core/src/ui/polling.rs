@@ -262,7 +262,7 @@ impl Ui {
             }
             if let Some(catalog) = &report.catalog {
                 self.items.catalog.set(catalog.clone());
-                self.fill_new_items();
+                self.fill_new_kinds();
             }
         }
         if report.talk.accepted > 0 {
