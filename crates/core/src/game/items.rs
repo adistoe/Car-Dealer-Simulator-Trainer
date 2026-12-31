@@ -300,16 +300,15 @@ pub fn add_items(
     }
 }
 
-/// These are not items but do something when they are added: upgrades, packs that are unpacked at
-/// once, and items that need further data.
+/// Not addable is what does something at once: unlocks, packs that are unpacked, and items that need
+/// further data. The upgrades for the tow trucks are ordinary items.
 fn is_addable(id: &str) -> bool {
-    const SPECIAL: [&str; 12] = [
+    const SPECIAL: [&str; 11] = [
         "ElectricTools",
         "RepairMachine",
         "PhotoStudioUpgrade",
         "AutomationRobot",
         "StorageUpgrade",
-        "TowTruck",
         "VehicleTrophy",
         "BarnFinds",
         "CustomWallpaperFrame",
@@ -428,6 +427,7 @@ mod tests {
         assert!(!is_addable("StorageUpgrade_2"));
         assert!(!is_addable("CandyPack"));
         assert!(is_addable("CandyOne"));
+        assert!(is_addable("TowTruckBigUnicCarPaint"));
     }
 
     #[test]

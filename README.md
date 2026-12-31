@@ -444,7 +444,9 @@ changed in the save (vehicles, balance, contracts) stays.
 - **Delete** removes the row, and so does the Del key. Deleted items only come back with an older save.
 - If you select several rows with Ctrl or Shift, a change to one of them applies to all of them.
 - **New item** adds any item. Not in the list are items that do something as soon as they are added
-  (upgrades, robots, packs, trophies) and items of a DLC you do not own.
+  (shop upgrades, robots, packs, trophies) and items of a DLC you do not own.
+- The colors, the infinite fuel and the upgrade for the tow trucks are under **Other**. Take them from the inventory
+  into your hand and use them on the tow truck, as if you had bought them.
 - The game sets fuses back to 100 % when it loads a save, and employees who sell parts also sell the ones
   you add.
 
