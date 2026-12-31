@@ -74,7 +74,7 @@ impl NumberField {
 }
 
 /// The number fields. Those of a section stand together, see `times_of`.
-pub const TIMES: [NumberField; 8] = [
+pub const TIMES: [NumberField; 11] = [
     NumberField::times("Reputation:", "ReputationTimes"),
     NumberField::times("Fame (DLC):", "FameTimes"),
     NumberField::times("Walking speed:", "WalkSpeedTimes"),
@@ -89,6 +89,9 @@ pub const TIMES: [NumberField; 8] = [
         most: 999,
         step: 10,
     },
+    NumberField::times("Engine power:", "EnginePowerTimes"),
+    NumberField::times("Brakes:", "BrakeTimes"),
+    NumberField::times("Grip:", "GripTimes"),
 ];
 
 /// The lowest number of each field, which changes nothing.
@@ -107,6 +110,7 @@ pub fn times_of(section: Section) -> Range<usize> {
     match section {
         Section::Extras => 0..4,
         Section::Business => 4..8,
+        Section::Driving => 8..11,
         _ => 0..0,
     }
 }

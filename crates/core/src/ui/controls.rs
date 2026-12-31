@@ -316,7 +316,7 @@ pub struct TimesControls {
     pub plus: Window,
 }
 
-/// The options of the sections for the player and the business.
+/// The options of the sections for the player, the business and driving.
 pub struct ExtraControls {
     pub hint: Window,
     pub trucks: Window,
@@ -330,6 +330,8 @@ pub struct ExtraControls {
     pub unlock: Window,
     pub tireless: Window,
     pub repair_machine: Window,
+    pub win_races: Window,
+    pub instant_win: Window,
     /// In the order of `TIMES`
     pub times: Vec<TimesControls>,
 }
@@ -901,7 +903,6 @@ impl Builder<'_> {
             SS_LEFT,
         );
         let tablet = self.check("Computer and tablet both have all apps");
-        let endless_fuel = self.check("Endless fuel (vehicle you are driving)");
         let strong_wash = self.check("Stronger washing, waxing and polishing");
         let full_speed = self.check("Full speed at once (on foot)");
         let odometer = self.check("Unlimited odometer rollback (needle stays at zero)");
@@ -910,8 +911,14 @@ impl Builder<'_> {
         let unlock = self.check("Pick locks at once (safes and vehicles)");
         let mut times = self.section_times();
 
+        self.section = Some(Section::Driving);
+        let endless_fuel = self.check("Endless fuel (vehicle you are driving)");
+        let win_races = self.check("Win races automatically (just reach the finish)");
+        let instant_win = self.check("Win races instantly");
         // In the order of `TIMES`
         times.extend(business);
+        times.extend(self.section_times());
+
         ExtraControls {
             hint,
             trucks,
@@ -925,6 +932,8 @@ impl Builder<'_> {
             unlock,
             tireless,
             repair_machine,
+            win_races,
+            instant_win,
             times,
         }
     }
@@ -1112,7 +1121,7 @@ impl Controls {
     }
 
     /// The check boxes with their keys in the settings and their first state.
-    pub fn stored_checks(&self) -> [(Window, &'static str, bool); 32] {
+    pub fn stored_checks(&self) -> [(Window, &'static str, bool); 34] {
         let Self {
             edit,
             trade,
@@ -1142,6 +1151,8 @@ impl Controls {
             (extras.trucks, "UnloadTrucks", false),
             (extras.tireless, "TirelessEmployees", false),
             (extras.repair_machine, "InstantRepairMachine", false),
+            (extras.win_races, "WinRaces", false),
+            (extras.instant_win, "InstantRaceWins", false),
             (self.show.keep_full, "KeepShowroomFull", false),
             (trade.sell_on_site, "SellOnSite", false),
             (trade.sell_online, "SellOnline", false),

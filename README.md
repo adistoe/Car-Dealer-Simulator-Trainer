@@ -60,12 +60,17 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Repair machine | Finishes damaged parts at once |
 | Vehicle limit | Allows more vehicles on the map |
 
+| Driving and races | |
+|---|---|
+| Endless fuel | Keeps the tank of the vehicle you are driving full |
+| Driving | Multiplies the engine power, brakes and grip of the vehicle you are driving |
+| Races | Wins track, off-road and drag races |
+
 | Player and tools | |
 |---|---|
 | All apps everywhere | Adds the missing apps to the tablet and the office computer, in the same order on both |
 | Safes and locks | Shows which vehicles contain a safe, takes safes into the inventory, and picks locks at once without breaking lockpicks |
 | Odometer | Lets you turn the mileage back as often as you like |
-| Endless fuel | Keeps the tank of the vehicle you are driving full |
 | Stronger tools | Washes, waxes and polishes with ten times the strength |
 | Movement | Changes walking speed and jump height, with full speed at once if you like |
 | Reputation and fame | Multiplies the reputation you gain, and with the UP 2 YOU DLC also the fame |
@@ -434,6 +439,17 @@ still run, or when the next one arrives.
 - **Max. vehicles on map:** how many vehicles may be on the map, from 50 (the limit of the game) to 999. Many vehicles
   can slow the game down. If you lower the number, the vehicles above it stay.
 
+### Driving and races
+
+- **Endless fuel:** keeps the tank of the vehicle you are driving full.
+- **Win races automatically:** you still drive, but you cannot lose. On a track, your opponents never finish a lap; in
+  off-road races the time does not run out; in drag races at most 15 seconds count.
+- **Win races instantly:** every race ends as a victory about a second after the start and pays its reward. This also
+  ends a race that is already running when you switch it on.
+- **Engine power, brakes, grip:** multipliers for the vehicle you are driving, in races too. They end when you get out.
+  The top speed also depends on the gears. Start low: with a lot of power, more grip and brakes help. Hard-locked
+  vehicles are left alone.
+
 ### Player and tools
 
 - **Computer and tablet both have all apps** (on by default): the tablet gets the Used Cars and
@@ -451,12 +467,12 @@ still run, or when the next one arrives.
   always takes one lockpick, so there the first attempt always works.
 - **Pick locks at once:** no waiting when you open safes and vehicles. The chance stays the same. Barn doors
   still take their time.
-- **Endless fuel:** keeps the tank of the vehicle you are driving full.
 - **Reputation, walking speed, jump height:** a multiplier from 1 to 99; 1 is normal. Reputation losses
   are not multiplied. Very high walking speeds are hard to control.
 - **Fame** works like the reputation and needs the UP 2 YOU DLC.
 
-Do not use the same option in another mod at the same time. These options, and those for the business, are put back to normal when they are switched off or the mod is closed. **Reset all** switches every
+Do not use the same option in another mod at the same time. These options, and those for the business and for
+driving, are put back to normal when they are switched off or the mod is closed. **Reset all** switches every
 option off. What was already changed in the save (vehicles, balance, contracts) stays.
 
 

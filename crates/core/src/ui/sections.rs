@@ -22,11 +22,12 @@ pub enum Section {
     Items,
     Activity,
     Tuning,
+    Driving,
     Business,
 }
 
 impl Section {
-    pub const COUNT: usize = 10;
+    pub const COUNT: usize = 11;
     pub const ALL: [Self; Self::COUNT] = [
         Self::Edit,
         Self::Trade,
@@ -37,6 +38,7 @@ impl Section {
         Self::Items,
         Self::Activity,
         Self::Tuning,
+        Self::Driving,
         Self::Business,
     ];
 
@@ -51,6 +53,7 @@ impl Section {
             Self::Items => "Inventory and storage",
             Self::Activity => "Activity and sale queue",
             Self::Tuning => "Tuning (UP 2 YOU DLC)",
+            Self::Driving => "Driving and races",
             Self::Business => "Employees and business",
         }
     }
@@ -72,7 +75,6 @@ impl ExtraControls {
         match section {
             Section::Extras => vec![
                 self.tablet,
-                self.endless_fuel,
                 self.strong_wash,
                 self.full_speed,
                 self.odometer,
@@ -81,6 +83,7 @@ impl ExtraControls {
                 self.unlock,
             ],
             Section::Business => vec![self.trucks, self.tireless, self.repair_machine],
+            Section::Driving => vec![self.endless_fuel, self.win_races, self.instant_win],
             _ => Vec::new(),
         }
     }
@@ -94,7 +97,7 @@ impl Ui {
             Section::Trade => self.trade_summary(),
             Section::Deals if controls.hold.is_checked() => t("time is held").to_owned(),
             Section::Deals | Section::Items => String::new(),
-            Section::Extras | Section::Business => self.options_summary(section),
+            Section::Extras | Section::Business | Section::Driving => self.options_summary(section),
             Section::Sale => {
                 let mut text = self.scope_text(self.layout.scope.get());
                 if controls.show.keep_full.is_checked() {

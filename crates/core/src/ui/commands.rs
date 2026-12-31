@@ -295,6 +295,8 @@ impl Ui {
             extras.unlock,
             extras.tireless,
             extras.repair_machine,
+            extras.win_races,
+            extras.instant_win,
             trade.sell_on_site,
             trade.sell_online,
             trade.buy_cars,

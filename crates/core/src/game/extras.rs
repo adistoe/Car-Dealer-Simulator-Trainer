@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use super::area_loading::release_area;
 use super::contracts::MINUTE;
+use super::driving::{Driving, driving_tick};
 use super::employees::{repair_machine_tick, shift_tick, speed_tick};
 use super::pawn_shop::force_off;
 use super::safes::locks_off;
@@ -30,6 +31,7 @@ pub struct Extras {
     pub employees: f64,
     /// How many vehicles may be on the map
     pub vehicle_limit: i32,
+    pub driving: Driving,
     /// Employees work outside of their shifts too
     pub tireless: bool,
     pub repair_machine: bool,
@@ -58,6 +60,7 @@ impl Default for Extras {
             customers: 1.0,
             employees: 1.0,
             vehicle_limit: GAME_LIMIT,
+            driving: Driving::default(),
             tireless: false,
             repair_machine: false,
         }
@@ -256,14 +259,18 @@ static FAME: Gain = Gain {
     watch: Shared::new(None),
 };
 
-/// Holds the fame.
-fn racing(world: &World) -> Option<Obj> {
+/// Holds the races and the fame.
+pub fn racing(world: &World) -> Option<Obj> {
     Call::new(world.game_mode, "GetComponentByClass")
         .arg("ComponentClass", find_class("BP_RacingManagerComp_C")?)
         .run()
         .and_then(|mut r| r.out::<Obj>("ReturnValue"))
         .ok()
         .filter(|racing| racing.is_alive())
+}
+
+pub fn is_racing(world: &World) -> bool {
+    racing(world).is_some_and(|racing| racing.get("RaceStarted") == Some(true))
 }
 
 /// Adds to every gain, so that it is `factor` times as high.
@@ -529,6 +536,7 @@ pub fn extras_tick(world: &World, pawn: Option<Obj>, extras: &Extras) -> Option<
 
     let car = pawn.filter(|pawn| pawn.is_a("BP_VehicleBase_C"));
     fuel_tick(car.filter(|_| extras.fuel));
+    driving_tick(car, extras.driving);
 
     if extras.speed == 1.0 {
         ["WalkSpeed", "SprintSpeed", "MaxWalkSpeedCrouched"]

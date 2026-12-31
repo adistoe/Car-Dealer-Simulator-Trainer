@@ -15,9 +15,11 @@ use super::{Ui, timer};
 use crate::app::{run_on_main, run_on_main_within};
 use crate::game::auto_sell::SellRules;
 use crate::game::car_offers::OfferRules;
+use crate::game::driving::Driving;
 use crate::game::extras::Extras;
 use crate::game::negotiation::TalkRules;
 use crate::game::poll::{PollReport, PollRequest, poll};
+use crate::game::races::RaceRules;
 use crate::game::repair::{Repair, improve};
 use crate::game::safes::SafeRules;
 use crate::game::sale_ads::{QueueReport, SaleOptions, Waiting};
@@ -111,9 +113,13 @@ impl Ui {
             transport,
             employees,
             vehicle_limit,
+            power,
+            brakes,
+            grip,
         ] = self.times_in_use();
         let [reputation, fame, speed, jump] = [reputation, fame, speed, jump].map(f64::from);
         let [customers, transport, employees] = [customers, transport, employees].map(f64::from);
+        let [power, brakes, grip] = [power, brakes, grip].map(f64::from);
         let is_visible = !self.main.is_minimized();
         // No sales while the limit is being typed
         let is_active = !self.all_paused.get();
@@ -145,8 +151,17 @@ impl Ui {
                 customers,
                 employees,
                 vehicle_limit,
+                driving: Driving {
+                    power,
+                    brakes,
+                    grip,
+                },
                 tireless: extras.tireless.is_checked(),
                 repair_machine: extras.repair_machine.is_checked(),
+            },
+            races: RaceRules {
+                lead: extras.win_races.is_checked(),
+                instant: extras.instant_win.is_checked(),
             },
             sell: SellRules {
                 on_site: trade.sell_on_site.is_checked() && can_sell,
@@ -264,6 +279,9 @@ impl Ui {
         if let Some(name) = &report.shown {
             self.report(&tf("Moved into the showroom: {0}.", &[name]));
             self.refresh(true);
+        }
+        if let Some(race) = &report.race {
+            self.show_answer(Some(race.clone()), t("The race is won."));
         }
         if request.items.is_some() {
             self.items.read_at.set(Some(Instant::now()));
@@ -405,7 +423,7 @@ impl Ui {
         for (times, row) in TIMES.iter().zip(&self.controls.extras.times) {
             self.settings.set(times.key, times.read(row.field));
         }
-        for section in [Section::Extras, Section::Business] {
+        for section in [Section::Extras, Section::Business, Section::Driving] {
             self.controls.heads[section as usize].invalidate();
         }
     }

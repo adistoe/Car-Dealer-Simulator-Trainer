@@ -7,12 +7,14 @@ use super::area_loading::{release_area_tick, release_tick};
 use super::auto_sell::{Sale, SellRules, sell_tick};
 use super::car_offers::{CarOffer, OfferRules, offer_tick};
 use super::contracts::{Offers, deal_tick};
+use super::driving::Driving;
 use super::extras::{Extras, extras_tick};
 use super::items::{CatalogItem, ItemList, Store, read_catalog, read_items};
 use super::negotiation::{
     TalkReport, TalkRules, is_negotiating, online_tick, open_menu, talk_tick,
 };
 use super::pawn_shop::force_tick;
+use super::races::{RaceRules, race_tick};
 use super::safes::{SafeReport, SafeRules, lock_tick, safe_tick};
 use super::sale_ads::{QueueReport, Waiting, next_for_sale};
 use super::shop;
@@ -24,7 +26,7 @@ use super::tuning_orders::{OrderReport, OrderRules, order_tick};
 use super::types::{Lock, OpenMenu, Snapshot, World};
 use super::vehicles::{Reader, car_id, find_infos};
 use crate::sync::Shared;
-use crate::ue::{Call, Obj};
+use crate::ue::{Call, Obj, Result};
 
 /// What to do during a check.
 #[derive(Clone, Debug)]
@@ -44,6 +46,7 @@ pub struct PollRequest {
     /// How many times as fast the transporter is
     pub transport: f64,
     pub extras: Extras,
+    pub races: RaceRules,
     pub sell: SellRules,
     /// Customers who sell or exchange their vehicle
     pub car_offers: OfferRules,
@@ -88,6 +91,8 @@ pub struct PollReport {
     pub safes: SafeReport,
     /// The vehicle that was put into the showroom
     pub shown: Option<String>,
+    /// The result if a race was ended
+    pub race: Option<Result<()>>,
     pub queue: Option<QueueReport>,
     pub items: Option<ItemList>,
     pub catalog: Option<Vec<CatalogItem>>,
@@ -156,6 +161,7 @@ pub fn poll(request: &PollRequest) -> Option<PollReport> {
     if request.catalog && report.items.is_some() {
         report.catalog = read_catalog(&world);
     }
+    report.race = race_tick(&world, request.races);
     release_area_tick();
     release_tick(&world);
     let is_hard_locked = |holder: Obj, name: &str| {
@@ -163,9 +169,12 @@ pub fn poll(request: &PollRequest) -> Option<PollReport> {
         info.is_some_and(|info| request.hard_locked.contains(&car_id(info)))
     };
     let mut extras = request.extras;
-    extras.fuel &= !pawn.is_some_and(|pawn| {
+    if pawn.is_some_and(|pawn| {
         pawn.is_a("BP_VehicleBase_C") && is_hard_locked(pawn, "VehicleInfoObject")
-    });
+    }) {
+        extras.fuel = false;
+        extras.driving = Driving::default();
+    }
     report.money = extras_tick(&world, pawn, &extras);
     report.shop_open = shop::is_open(&world);
     report.menu = open_menu(&world);

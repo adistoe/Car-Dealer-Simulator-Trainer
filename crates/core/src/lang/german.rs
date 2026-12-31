@@ -1413,9 +1413,14 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Die Diagnose-Datei lässt sich nicht schreiben.",
     ),
     // time, places, races and trophies
+    ("Driving and races", "Fahren & Rennen"),
     ("Employees and business", "Angestellte & Betrieb"),
+    ("Win races instantly", "Rennen sofort gewinnen"),
     ("Employee work speed:", "Tempo der Angestellten:"),
     ("Max. vehicles on map:", "Max. Autos auf Karte:"),
+    ("Engine power:", "Motorleistung:"),
+    ("Brakes:", "Bremsen:"),
+    ("Grip:", "Bodenhaftung:"),
     (
         "Employees work around the clock",
         "Angestellte arbeiten rund um die Uhr",
@@ -1423,6 +1428,10 @@ pub const TEXTS: &[(&str, &str)] = &[
     (
         "Repair machine finishes parts at once",
         "Reparaturmaschine macht Teile sofort fertig",
+    ),
+    (
+        "Win races automatically (just reach the finish)",
+        "Rennen automatisch gewinnen (nur ins Ziel fahren)",
     ),
     ("New trophy:", "Neue Trophäe:"),
     ("Add trophy", "Trophäe hinzufügen"),
@@ -1436,6 +1445,11 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Diamond trophy", "Diamantene Trophäe"),
     ("Rust trophy", "Rostige Trophäe"),
     ("{0} added: {1} ({2}).", "{0} hinzugefügt: {1} ({2})."),
+    ("The race is won.", "Das Rennen ist gewonnen."),
+    (
+        "The game did not end the race",
+        "Das Spiel hat das Rennen nicht beendet",
+    ),
     (
         "The trophy shelf is not loaded right now. Go closer to it.",
         "Das Trophäenregal ist gerade nicht geladen. Geh näher heran.",
