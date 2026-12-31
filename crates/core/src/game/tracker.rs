@@ -19,6 +19,8 @@ enum Kind {
     Place,
     TruckZone,
     Computer,
+    Worker,
+    RepairMachine,
     BarnDoor,
     Manager(Manager),
     /// The class of a widget
@@ -43,10 +45,11 @@ pub enum Manager {
     Delivery,
     /// The customers who want their vehicle tuned
     TuningCustomers,
+    VehicleLimit,
     TrophyShelf,
 }
 
-const CLASSES: [(&str, Kind); 25] = [
+const CLASSES: [(&str, Kind); 28] = [
     ("BP_ParkingSlot_Automation_C", Kind::Slot),
     ("BP_PhotoZone_C", Kind::PhotoZone),
     ("BP_EconomySystem_C", Kind::Manager(Manager::Economy)),
@@ -81,7 +84,13 @@ const CLASSES: [(&str, Kind); 25] = [
         "BP_HotDealDrivingClientManager_C",
         Kind::Manager(Manager::TuningCustomers),
     ),
+    (
+        "BP_VehicleLimitSubsystem_C",
+        Kind::Manager(Manager::VehicleLimit),
+    ),
     ("BP_TrophyShelf_C", Kind::Manager(Manager::TrophyShelf)),
+    ("BP_Worker_Base_C", Kind::Worker),
+    ("BP_CarPartsRepairMachine_C", Kind::RepairMachine),
     ("BP_BarnLock_Interactive_Base_C", Kind::BarnDoor),
     ("BP_ParkingSlot_Base_C", Kind::Place),
     ("BP_InteractableZone_C", Kind::Place),
@@ -100,6 +109,8 @@ struct Tracker {
     places: Vec<Weak>,
     truck_zones: Vec<Weak>,
     computers: Vec<Weak>,
+    workers: Vec<Weak>,
+    repair_machines: Vec<Weak>,
     barn_doors: Vec<Weak>,
     managers: HashMap<Manager, Weak>,
     /// What each class is
@@ -118,13 +129,15 @@ fn kind_of(object: Obj) -> Option<Kind> {
 }
 
 impl Tracker {
-    fn lists(&mut self) -> [&mut Vec<Weak>; 6] {
+    fn lists(&mut self) -> [&mut Vec<Weak>; 8] {
         [
             &mut self.slots,
             &mut self.photo_zones,
             &mut self.places,
             &mut self.truck_zones,
             &mut self.computers,
+            &mut self.workers,
+            &mut self.repair_machines,
             &mut self.barn_doors,
         ]
     }
@@ -136,6 +149,8 @@ impl Tracker {
             Kind::Place => &mut self.places,
             Kind::TruckZone => &mut self.truck_zones,
             Kind::Computer => &mut self.computers,
+            Kind::Worker => &mut self.workers,
+            Kind::RepairMachine => &mut self.repair_machines,
             Kind::BarnDoor => &mut self.barn_doors,
             Kind::Manager(manager) => {
                 self.managers.insert(manager, Weak::new(object));
@@ -233,6 +248,16 @@ pub fn truck_zones() -> Vec<Obj> {
 
 pub fn computers() -> Vec<Obj> {
     living(|t| &t.computers)
+}
+
+/// The employees on the map.
+pub fn workers() -> Vec<Obj> {
+    living(|t| &t.workers)
+}
+
+/// The machines for damaged parts.
+pub fn repair_machines() -> Vec<Obj> {
+    living(|t| &t.repair_machines)
 }
 
 /// The locks of the barns.

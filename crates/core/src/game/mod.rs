@@ -7,6 +7,7 @@ pub mod contracts;
 pub mod deliveries;
 pub mod device_apps;
 pub mod diagnostics;
+mod employees;
 pub mod extras;
 pub mod items;
 pub mod junkyard;

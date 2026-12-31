@@ -51,19 +51,25 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Remove tuning | Turns a tuned vehicle back into an ordinary one |
 | Tuning customers | Turns them down, accepts them, or does the whole job: accept, tune, park and hand back |
 
-| Player and extras | |
+| Employees and business | |
+|---|---|
+| Delivery trucks | Puts deliveries into the storage and loads parts for sale at once |
+| Customers | Multiplies how many customers come, on site and online |
+| Tow Transporter | Shortens the trips of the employee who picks up vehicles, down to about a second per vehicle |
+| Employees | Makes them work faster and around the clock |
+| Repair machine | Finishes damaged parts at once |
+| Vehicle limit | Allows more vehicles on the map |
+
+| Player and tools | |
 |---|---|
 | All apps everywhere | Adds the missing apps to the tablet and the office computer, in the same order on both |
-| Delivery trucks | Puts deliveries into the storage and loads parts for sale at once |
 | Safes and locks | Shows which vehicles contain a safe, takes safes into the inventory, and picks locks at once without breaking lockpicks |
-| Items | Changes the condition of items in the inventory and the storage, adds and deletes them |
 | Odometer | Lets you turn the mileage back as often as you like |
 | Endless fuel | Keeps the tank of the vehicle you are driving full |
 | Stronger tools | Washes, waxes and polishes with ten times the strength |
 | Movement | Changes walking speed and jump height, with full speed at once if you like |
 | Reputation and fame | Multiplies the reputation you gain, and with the UP 2 YOU DLC also the fame |
-| Customers | Multiplies how many customers come, on site and online |
-| Tow Transporter | Shortens the trips of the employee who picks up vehicles, down to about a second per vehicle |
+| Items | Changes the condition of items in the inventory and the storage, adds and deletes them |
 | Trophies | Adds a trophy of any model, color and type to your shelf |
 
 | Trainer | |
@@ -408,16 +414,36 @@ still run, or when the next one arrives.
   - Items: the ones you have are handed over, missing ones are skipped. The game pays the full reward.
 - **Hold the time:** open offers do not run out while this is on and the mod is running.
 
-### Player and extras
+### Employees and business
+
+- **Load and unload delivery trucks at once:** does the work of the storage employee without waiting.
+  Deliveries go into the storage as soon as the truck has parked; if the storage is full, the rest stays on
+  the truck. The truck that picks up damaged parts only comes if an employee has this task, and gets the
+  parts up to the condition set there. With 100 % there, it sells every part that is not locked.
+- **Employees work around the clock:** if nobody is at a station, one of the employees assigned to it comes in, also
+  outside of the shift. Car wash, body shop and technical inspection go on to the next vehicle on their own.
+  Mechanics still need you to choose the work.
+- **Repair machine finishes parts at once:** the machine is done after its first second.
+- **Number of customers:** a multiplier from 1 to 99 for how often customers come during the opening hours and how
+  often someone answers your online ads. The number of customers at the same time grows too, up to 40.
+- **Tow Transporter speed:** a multiplier from 1 to 99 for the trips on which your employee picks up vehicles: your
+  own on the map, new ones from the dealer, car fleets and those from the junkyard. At 2, a trip takes half as long.
+  From about 40, only one second per vehicle is left, because the game loads one vehicle per second at most.
+  The drive from the parking space to the exit is cut short as well, but takes at least 5 seconds.
+- **Employee work speed:** a multiplier from 1 to 99 for the speed of the workshop, car wash and body shop.
+- **Max. vehicles on map:** how many vehicles may be on the map, from 50 (the limit of the game) to 999. Many vehicles
+  can slow the game down. If you lower the number, the vehicles above it stay.
+
+### Player and tools
 
 - **Computer and tablet both have all apps** (on by default): the tablet gets the Used Cars and
   Upgrades apps, the office computer the Automation app once you own the robots. The icons appear when
   you open the device, and both devices show their apps in the same order. Map, camera and emergency
   refuel stay on the tablet.
-- **Load and unload delivery trucks at once:** does the work of the storage employee without waiting.
-  Deliveries go into the storage as soon as the truck has parked; if the storage is full, the rest stays on
-  the truck. The truck that picks up damaged parts only comes if an employee has this task, and gets the
-  parts up to the condition set there. With 100 % there, it sells every part that is not locked.
+- **Stronger washing, waxing and polishing:** ten times the strength. The foam tool stays as it is.
+- **Full speed at once:** no speeding up or slowing down on foot.
+- **Unlimited odometer rollback:** the wear needle of the odometer tool stays at zero. It takes effect
+  as soon as you open the tool on a vehicle.
 - **Take safes from vehicles into the inventory:** takes safes out of the trunks of your vehicles, wherever
   they are parked. 8 slots of the inventory stay free, because the game needs them to open a safe.
   Vehicles for sale, in use or locked by you are left alone, and so are those in the underground garage.
@@ -425,24 +451,14 @@ still run, or when the next one arrives.
   always takes one lockpick, so there the first attempt always works.
 - **Pick locks at once:** no waiting when you open safes and vehicles. The chance stays the same. Barn doors
   still take their time.
-- **Unlimited odometer rollback:** the wear needle of the odometer tool stays at zero. It takes effect
-  as soon as you open the tool on a vehicle.
 - **Endless fuel:** keeps the tank of the vehicle you are driving full.
-- **Stronger washing, waxing and polishing:** ten times the strength. The foam tool stays as it is.
-- **Full speed at once:** no speeding up or slowing down on foot.
-- **Fame** works like the reputation and needs the UP 2 YOU DLC.
 - **Reputation, walking speed, jump height:** a multiplier from 1 to 99; 1 is normal. Reputation losses
   are not multiplied. Very high walking speeds are hard to control.
-- **Customers:** a multiplier from 1 to 99 for how often customers come during the opening hours and how
-  often someone answers your online ads. The number of customers at the same time grows too, up to 40.
-- **Tow Transporter:** a multiplier from 1 to 99 for the trips on which your employee picks up vehicles: your own
-  on the map, new ones from the dealer, car fleets and those from the junkyard. At 2, a trip takes half as long.
-  From about 40, only one second per vehicle is left, because the game loads one vehicle per second at most.
-  The drive from the parking space to the exit is cut short as well, but takes at least 5 seconds.
+- **Fame** works like the reputation and needs the UP 2 YOU DLC.
 
-Do not use the same option in another mod at the same time. The extras are put back to normal when they
-are switched off or the mod is closed. **Reset all** switches every option off. What was already
-changed in the save (vehicles, balance, contracts) stays.
+Do not use the same option in another mod at the same time. These options, and those for the business, are put back to normal when they are switched off or the mod is closed. **Reset all** switches every
+option off. What was already changed in the save (vehicles, balance, contracts) stays.
+
 
 ### Inventory and storage
 

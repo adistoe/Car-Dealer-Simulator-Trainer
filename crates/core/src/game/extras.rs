@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use super::area_loading::release_area;
 use super::contracts::MINUTE;
+use super::employees::{repair_machine_tick, shift_tick, speed_tick};
 use super::pawn_shop::force_off;
 use super::safes::locks_off;
 use super::shop;
@@ -26,6 +27,22 @@ pub struct Extras {
     /// The reputation of the tuning DLC
     pub fame: f64,
     pub customers: f64,
+    pub employees: f64,
+    /// How many vehicles may be on the map
+    pub vehicle_limit: i32,
+    /// Employees work outside of their shifts too
+    pub tireless: bool,
+    pub repair_machine: bool,
+}
+
+impl Extras {
+    /// Whether it needs objects that `tracker` finds.
+    pub fn needs_tracker(&self) -> bool {
+        self.tireless
+            || self.repair_machine
+            || self.employees != 1.0
+            || self.vehicle_limit != GAME_LIMIT
+    }
 }
 
 impl Default for Extras {
@@ -39,6 +56,10 @@ impl Default for Extras {
             reputation: 1.0,
             fame: 1.0,
             customers: 1.0,
+            employees: 1.0,
+            vehicle_limit: GAME_LIMIT,
+            tireless: false,
+            repair_machine: false,
         }
     }
 }
@@ -112,6 +133,43 @@ pub fn untune(name: &str) {
         }
         tuned.name != name
     });
+}
+
+/// How many vehicles the game itself allows on the map
+pub const GAME_LIMIT: i32 = 50;
+
+/// The vehicle limits that were changed: the object, the value of the game and the new one
+static LIMITS: Shared<Vec<(Weak, i32, i32)>> = Shared::new(Vec::new());
+
+/// Raises the number of vehicles that may be on the map. The game keeps it in two places.
+fn limit_tick(world: &World, limit: i32) {
+    const FIELD: &str = "PlayerVehicleLimit";
+    let mut limits = LIMITS.lock();
+    if limit == GAME_LIMIT {
+        for (object, original, written) in limits.drain(..) {
+            if let Some(object) = object.get()
+                && object.get(FIELD) == Some(written)
+            {
+                object.set(FIELD, original);
+            }
+        }
+        return;
+    }
+    limits.retain(|(object, ..)| object.get().is_some());
+    let subsystem = tracker::manager(Manager::VehicleLimit);
+    for object in subsystem.into_iter().chain([world.game_mode]) {
+        let Some(now) = object.get::<i32>(FIELD) else {
+            continue;
+        };
+        let known = limits.iter().position(|(known, ..)| known.is(object));
+        let original = known
+            .map(|index| limits.swap_remove(index))
+            .filter(|&(_, _, written)| written == now)
+            .map_or(now, |(_, original, _)| original);
+        let new = original.max(limit);
+        object.set(FIELD, new);
+        limits.push((Weak::new(object), original, new));
+    }
 }
 
 /// The economy system of the loaded save.
@@ -463,6 +521,10 @@ pub fn extras_tick(world: &World, pawn: Option<Obj>, extras: &Extras) -> Option<
     let racing = racing(world).filter(|_| extras.fame != 1.0);
     gain_tick(world, economy, economy, &REPUTATION, extras.reputation);
     gain_tick(world, economy, racing, &FAME, extras.fame);
+    limit_tick(world, extras.vehicle_limit);
+    speed_tick(extras.employees);
+    shift_tick(world, extras.tireless);
+    repair_machine_tick(world, extras.repair_machine);
     customer_tick(world, economy, extras.customers);
 
     let car = pawn.filter(|pawn| pawn.is_a("BP_VehicleBase_C"));

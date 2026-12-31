@@ -2,10 +2,13 @@
 
 use super::Ui;
 use super::activity::ActKind;
+use super::controls::ExtraControls;
 use super::layout::Scope;
+use super::trading::{NO_TIMES, times_of};
 use crate::game::types::Lock;
 use crate::jobs::start::model_name;
 use crate::lang::{t, tf};
+use crate::win::Window;
 
 /// The numbers are part of the settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,10 +22,11 @@ pub enum Section {
     Items,
     Activity,
     Tuning,
+    Business,
 }
 
 impl Section {
-    pub const COUNT: usize = 9;
+    pub const COUNT: usize = 10;
     pub const ALL: [Self; Self::COUNT] = [
         Self::Edit,
         Self::Trade,
@@ -33,6 +37,7 @@ impl Section {
         Self::Items,
         Self::Activity,
         Self::Tuning,
+        Self::Business,
     ];
 
     pub fn title(self) -> &'static str {
@@ -40,12 +45,13 @@ impl Section {
             Self::Edit => "Edit vehicles",
             Self::Trade => "Trading and balance",
             Self::Deals => "Contracts and offers",
-            Self::Extras => "Player and extras",
+            Self::Extras => "Player and tools",
             Self::Sale => "Put up for sale",
             Self::Spawn => "Spawn a vehicle",
             Self::Items => "Inventory and storage",
             Self::Activity => "Activity and sale queue",
             Self::Tuning => "Tuning (UP 2 YOU DLC)",
+            Self::Business => "Employees and business",
         }
     }
 
@@ -60,6 +66,26 @@ impl Section {
     }
 }
 
+impl ExtraControls {
+    /// The switches of a section, in their order.
+    pub fn checks(&self, section: Section) -> Vec<Window> {
+        match section {
+            Section::Extras => vec![
+                self.tablet,
+                self.endless_fuel,
+                self.strong_wash,
+                self.full_speed,
+                self.odometer,
+                self.safes,
+                self.lockpicks,
+                self.unlock,
+            ],
+            Section::Business => vec![self.trucks, self.tireless, self.repair_machine],
+            _ => Vec::new(),
+        }
+    }
+}
+
 impl Ui {
     pub fn section_summary(&self, section: Section) -> String {
         let controls = &self.controls;
@@ -68,27 +94,7 @@ impl Ui {
             Section::Trade => self.trade_summary(),
             Section::Deals if controls.hold.is_checked() => t("time is held").to_owned(),
             Section::Deals | Section::Items => String::new(),
-            Section::Extras => {
-                let extras = &controls.extras;
-                let checks = [
-                    extras.tablet,
-                    extras.trucks,
-                    extras.endless_fuel,
-                    extras.strong_wash,
-                    extras.full_speed,
-                    extras.odometer,
-                    extras.safes,
-                    extras.lockpicks,
-                    extras.unlock,
-                ];
-                let checked = checks.iter().filter(|check| check.is_checked()).count();
-                let times = self.times_in_use();
-                let times = times.iter().filter(|&&times| times > 1).count();
-                match checked + times {
-                    0 => String::new(),
-                    number => tf("{0} active", &[&number]),
-                }
-            }
+            Section::Extras | Section::Business => self.options_summary(section),
             Section::Sale => {
                 let mut text = self.scope_text(self.layout.scope.get());
                 if controls.show.keep_full.is_checked() {
@@ -111,6 +117,19 @@ impl Ui {
     /// Whether the content is shown. The tuning section needs the DLC.
     pub fn is_section_open(&self, section: Section) -> bool {
         self.layout.is_open(section) && (section != Section::Tuning || self.has_dlc())
+    }
+
+    /// How many options of a section are in use.
+    fn options_summary(&self, section: Section) -> String {
+        let checks = self.controls.extras.checks(section);
+        let checked = checks.iter().filter(|check| check.is_checked()).count();
+        let times = &self.times_in_use()[times_of(section)];
+        let unchanged = &NO_TIMES[times_of(section)];
+        let times = times.iter().zip(unchanged).filter(|(a, b)| a != b).count();
+        match checked + times {
+            0 => String::new(),
+            number => tf("{0} active", &[&number]),
+        }
     }
 
     fn trade_summary(&self) -> String {

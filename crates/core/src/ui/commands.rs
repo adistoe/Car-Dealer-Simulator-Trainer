@@ -14,7 +14,7 @@ use super::controls::id;
 use super::dialog::Suggested;
 use super::layout::Scope;
 use super::sections::Section;
-use super::trading::{TIMES, times};
+use super::trading::{NO_TIMES, TIMES};
 use super::{NOT_RESPONDING, Ui};
 use crate::app::{VERSION, dir, is_in_game, request_reload, run_on_main, run_on_main_within};
 use crate::game::contracts::DealChange;
@@ -293,6 +293,8 @@ impl Ui {
             extras.safes,
             extras.lockpicks,
             extras.unlock,
+            extras.tireless,
+            extras.repair_machine,
             trade.sell_on_site,
             trade.sell_online,
             trade.buy_cars,
@@ -306,8 +308,10 @@ impl Ui {
         for check in [edit.wash, edit.body, edit.repair, edit.plates, edit.fuel] {
             check.set_checked(true);
         }
-        extras.times.iter().for_each(|row| row.field.set_text("1"));
-        self.trading.times.set([1; TIMES.len()]);
+        for (row, number) in extras.times.iter().zip(NO_TIMES) {
+            row.field.set_text(&number.to_string());
+        }
+        self.trading.times.set(NO_TIMES);
         self.poll.typed_at.set(None);
         controls.tuning.orders.select(0);
         self.settings.set("TuningOrders", 0);
@@ -454,19 +458,20 @@ impl Ui {
         self.poll.typed_at.set(Some(Instant::now()));
         if event == EN_KILLFOCUS {
             let field = self.controls.extras.times[index].field;
-            // An empty field or 0 becomes 1.
-            field.update_text(&times(field).to_string());
+            // An empty field or a number that is too low becomes the lowest number.
+            field.update_text(&TIMES[index].read(field).to_string());
             self.save_settings();
         }
     }
 
     fn step_times(&self, index: usize, change: i32) {
         let field = self.controls.extras.times[index].field;
-        let number = (times(field) + change).clamp(1, 99);
+        let times = &TIMES[index];
+        let number = (times.read(field) + change * times.step).clamp(times.least, times.most);
         field.set_text(&number.to_string());
-        self.save_settings();
         let mut all = self.trading.times.get();
         all[index] = number;
         self.trading.times.set(all);
+        self.save_settings();
     }
 }

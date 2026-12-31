@@ -19,6 +19,7 @@ use super::Ui;
 use super::fields::FieldBox;
 use super::sections::Section;
 use super::state::State;
+use super::trading::times_of;
 use crate::game::sale_ads::PriceRange;
 use crate::lang::t;
 use crate::settings::Settings;
@@ -87,6 +88,7 @@ const ORDER: [Section; Section::COUNT] = [
     Section::Spawn,
     Section::Trade,
     Section::Deals,
+    Section::Business,
     Section::Extras,
     Section::Items,
     Section::Activity,
@@ -432,6 +434,7 @@ impl<'a> Arrangement<'a> {
                 Section::Trade => self.trade(top),
                 Section::Deals => self.deals(top),
                 Section::Extras => self.extras(top),
+                Section::Business => self.options(top, section),
                 Section::Sale => self.sale(top),
                 Section::Spawn => self.spawn(top),
                 Section::Items => self.items(top),
@@ -816,37 +819,29 @@ impl<'a> Arrangement<'a> {
         bottom
     }
 
-    fn extras(&self, mut y: i32) -> i32 {
+    fn extras(&self, y: i32) -> i32 {
         let extras = &self.ui.controls.extras;
-        y = self.hint(extras.hint, y);
-        let checks = [
-            extras.tablet,
-            extras.trucks,
-            extras.endless_fuel,
-            extras.strong_wash,
-            extras.full_speed,
-            extras.odometer,
-            extras.safes,
-            extras.lockpicks,
-            extras.unlock,
-        ];
-        y = self.check_grid(&checks, y, 340) + self.s(4);
-        let columns = if self.width >= self.s(1440) {
-            6
-        } else {
-            (self.width / self.s(290)).clamp(1, 3)
-        };
+        let y = self.hint(extras.hint, y);
+        self.options(y, Section::Extras)
+    }
+
+    /// The switches and number fields of a section. Returns the bottom.
+    fn options(&self, y: i32, section: Section) -> i32 {
+        let extras = &self.ui.controls.extras;
+        let y = self.check_grid(&extras.checks(section), y, 340) + self.s(4);
+        let columns = (self.width / self.s(310)).clamp(1, 4);
         let column = self.width / columns;
-        for (times, index) in extras.times.iter().zip(0..) {
+        let fields = &extras.times[times_of(section)];
+        for (times, index) in fields.iter().zip(0..) {
             let x = self.left + index % columns * column;
             let line = y + index / columns * self.s(LINE);
-            self.text(times.label, x, line, self.s(110));
-            self.text(times.sign, x + self.s(112), line, self.s(14));
-            self.button(times.minus, x + self.s(130), line, self.s(ROW));
-            self.field(times.field, x + self.s(160), line, self.s(46));
-            self.button(times.plus, x + self.s(210), line, self.s(ROW));
+            self.text(times.label, x, line, self.s(156));
+            self.text(times.sign, x + self.s(158), line, self.s(14));
+            self.button(times.minus, x + self.s(174), line, self.s(ROW));
+            self.field(times.field, x + self.s(204), line, self.s(46));
+            self.button(times.plus, x + self.s(254), line, self.s(ROW));
         }
-        let lines = div_ceil(extras.times.len() as i32, columns);
+        let lines = div_ceil(fields.len() as i32, columns);
         y + (lines - 1) * self.s(LINE) + self.s(ROW)
     }
 

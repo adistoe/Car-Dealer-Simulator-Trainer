@@ -413,8 +413,8 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Condition:", "Zustand:"),
     ("Delete", "Löschen"),
     ("Add", "Hinzufügen"),
-    ("Customers:", "Kundschaft:"),
-    ("Tow Transporter:", "Tow Transporter:"),
+    ("Number of customers:", "Anzahl Kunden:"),
+    ("Tow Transporter speed:", "Tempo Tow Transporter:"),
     (
         "This cannot be undone without loading a save.",
         "Das lässt sich nur durch Laden eines Spielstands rückgängig machen.",
@@ -1083,7 +1083,7 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Edit vehicles", "Fahrzeuge bearbeiten"),
     ("Trading and balance", "Handel & Kontostand"),
     ("Contracts and offers", "Aufträge & Angebote"),
-    ("Player and extras", "Spieler & Extras"),
+    ("Player and tools", "Spieler & Werkzeuge"),
     ("Apply to:", "Anwenden auf:"),
     ("Ticked ({0})", "Markierte ({0})"),
     ("All ({0})", "Alle ({0})"),
@@ -1413,6 +1413,17 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Die Diagnose-Datei lässt sich nicht schreiben.",
     ),
     // time, places, races and trophies
+    ("Employees and business", "Angestellte & Betrieb"),
+    ("Employee work speed:", "Tempo der Angestellten:"),
+    ("Max. vehicles on map:", "Max. Autos auf Karte:"),
+    (
+        "Employees work around the clock",
+        "Angestellte arbeiten rund um die Uhr",
+    ),
+    (
+        "Repair machine finishes parts at once",
+        "Reparaturmaschine macht Teile sofort fertig",
+    ),
     ("New trophy:", "Neue Trophäe:"),
     ("Add trophy", "Trophäe hinzufügen"),
     (

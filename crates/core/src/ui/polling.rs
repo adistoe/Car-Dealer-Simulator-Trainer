@@ -10,7 +10,7 @@ use super::connection::Link;
 use super::format::number;
 use super::sections::Section;
 use super::state::{State, has_passed, is_due};
-use super::trading::{FACTORS, TIMES, times};
+use super::trading::{FACTORS, TIMES};
 use super::{Ui, timer};
 use crate::app::{run_on_main, run_on_main_within};
 use crate::game::auto_sell::SellRules;
@@ -68,13 +68,10 @@ impl Ui {
             return;
         }
         self.trading.minimum.set(self.sell_minimum());
-        self.trading.times.set(
-            self.controls
-                .extras
-                .times
-                .each_ref()
-                .map(|row| times(row.field)),
-        );
+        let fields = &self.controls.extras.times;
+        self.trading.times.set(std::array::from_fn(|index| {
+            TIMES[index].read(fields[index].field)
+        }));
         if self.poll.typed_at.take().is_some() {
             self.save_settings();
         }
@@ -105,8 +102,18 @@ impl Ui {
     fn poll_request(&self, taken: &BTreeSet<String>) -> PollRequest {
         let controls = &self.controls;
         let (trade, extras, show) = (&controls.trade, &controls.extras, &controls.show);
-        let [reputation, fame, speed, jump, customers, transport] =
-            self.times_in_use().map(f64::from);
+        let [
+            reputation,
+            fame,
+            speed,
+            jump,
+            customers,
+            transport,
+            employees,
+            vehicle_limit,
+        ] = self.times_in_use();
+        let [reputation, fame, speed, jump] = [reputation, fame, speed, jump].map(f64::from);
+        let [customers, transport, employees] = [customers, transport, employees].map(f64::from);
         let is_visible = !self.main.is_minimized();
         // No sales while the limit is being typed
         let is_active = !self.all_paused.get();
@@ -136,6 +143,10 @@ impl Ui {
                 reputation,
                 fame,
                 customers,
+                employees,
+                vehicle_limit,
+                tireless: extras.tireless.is_checked(),
+                repair_machine: extras.repair_machine.is_checked(),
             },
             sell: SellRules {
                 on_site: trade.sell_on_site.is_checked() && can_sell,
@@ -391,8 +402,11 @@ impl Ui {
         }
         self.settings.set("SellHaggling", self.haggling() as i32);
         self.settings.set("SellMinimum", self.sell_minimum());
-        for ((_, key), row) in TIMES.iter().zip(&self.controls.extras.times) {
-            self.settings.set(key, times(row.field));
+        for (times, row) in TIMES.iter().zip(&self.controls.extras.times) {
+            self.settings.set(times.key, times.read(row.field));
+        }
+        for section in [Section::Extras, Section::Business] {
+            self.controls.heads[section as usize].invalidate();
         }
     }
 }

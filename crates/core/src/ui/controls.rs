@@ -29,7 +29,7 @@ use super::rows::on_table_head;
 use super::sections::Section;
 use super::table::{Column, on_vehicles, saved_widths};
 use super::theme::{self, Theme};
-use super::trading::{DEAL_NAMES, TIMES};
+use super::trading::{DEAL_NAMES, TIMES, times_of};
 use crate::app::VERSION;
 use crate::game::contracts::Deal;
 use crate::settings::Settings;
@@ -40,6 +40,7 @@ use crate::win::{Combo, List, Window};
 /// The numbers of the controls that send commands.
 pub mod id {
     use crate::game::contracts::Deal;
+    use crate::ui::model_menu::MODEL_KEYS;
 
     pub const NONE: u16 = 0;
     pub const SPAWN: u16 = 60;
@@ -107,18 +108,27 @@ pub mod id {
     pub const SELL_FRONT: u16 = 163;
 
     // The first of several controls of the same kind
-    pub const TIMES: u16 = 200;
-    /// Minus and plus of each number field
-    pub const TIMES_STEP: u16 = 210;
     /// Less, more and new for each offer
     pub const DEAL: u16 = 220;
     pub const DEAL_END: u16 = DEAL + 3 * Deal::COUNT as u16;
     pub const FULFILL: u16 = 236;
     pub const SCOPE: u16 = 240;
-    pub const SECTION: u16 = 250;
     pub const STORE: u16 = 260;
     /// The lists of the models to accept from customers
     pub const MODELS: u16 = 270;
+    pub const TIMES: u16 = 300;
+    /// Minus and plus of each number field
+    pub const TIMES_STEP: u16 = 350;
+    pub const SECTION: u16 = 400;
+
+    // The ranges must not overlap.
+    const _: () = {
+        assert!(DEAL_END <= FULFILL);
+        assert!(MODELS + MODEL_KEYS.len() as u16 <= TIMES);
+        assert!(TIMES + TIMES_COUNT <= TIMES_STEP);
+        assert!(TIMES_STEP + 2 * TIMES_COUNT <= SECTION);
+    };
+    const TIMES_COUNT: u16 = super::TIMES.len() as u16;
 }
 
 /// Controls that are treated alike.
@@ -306,6 +316,7 @@ pub struct TimesControls {
     pub plus: Window,
 }
 
+/// The options of the sections for the player and the business.
 pub struct ExtraControls {
     pub hint: Window,
     pub trucks: Window,
@@ -317,8 +328,10 @@ pub struct ExtraControls {
     pub safes: Window,
     pub lockpicks: Window,
     pub unlock: Window,
+    pub tireless: Window,
+    pub repair_machine: Window,
     /// In the order of `TIMES`
-    pub times: [TimesControls; TIMES.len()],
+    pub times: Vec<TimesControls>,
 }
 
 /// A new trophy, below the items.
@@ -853,37 +866,66 @@ impl Builder<'_> {
     }
 
     fn times_controls(&mut self, index: usize) -> TimesControls {
-        let (label, key) = TIMES[index];
-        let number = self.settings.int(key, 1).clamp(1, 99).to_string();
+        let times = &TIMES[index];
+        let number = self.settings.int(times.key, times.least);
+        let number = number.clamp(times.least, times.most).to_string();
+        let digits = times.most.ilog10() as usize + 1;
         let index = index as u16;
-        let label = self.hint(label, SS_LEFT);
-        let sign = self.text("×", SS_LEFT);
+        let label = self.hint(times.label, SS_LEFT);
+        let sign = self.text(if times.is_multiplier() { "×" } else { "" }, SS_LEFT);
         TimesControls {
             label,
             sign: self.muted(sign),
             minus: self.plain_button("−", id::TIMES_STEP + 2 * index),
-            field: self.edit(&number, ES_NUMBER | ES_CENTER, id::TIMES + index, 2),
+            field: self.edit(&number, ES_NUMBER | ES_CENTER, id::TIMES + index, digits),
             plus: self.plain_button("+", id::TIMES_STEP + 2 * index + 1),
         }
     }
 
+    /// The number fields of the current section.
+    fn section_times(&mut self) -> Vec<TimesControls> {
+        let range = self.section.map_or(0..0, times_of);
+        range.map(|index| self.times_controls(index)).collect()
+    }
+
     fn extra_controls(&mut self) -> ExtraControls {
+        self.section = Some(Section::Business);
+        let trucks = self.check("Load and unload delivery trucks at once");
+        let tireless = self.check("Employees work around the clock");
+        let repair_machine = self.check("Repair machine finishes parts at once");
+        let business = self.section_times();
+
         self.section = Some(Section::Extras);
+        let hint = self.hint(
+            "If another mod has the same option, switch it off there.",
+            SS_LEFT,
+        );
+        let tablet = self.check("Computer and tablet both have all apps");
+        let endless_fuel = self.check("Endless fuel (vehicle you are driving)");
+        let strong_wash = self.check("Stronger washing, waxing and polishing");
+        let full_speed = self.check("Full speed at once (on foot)");
+        let odometer = self.check("Unlimited odometer rollback (needle stays at zero)");
+        let safes = self.check("Take safes from vehicles into the inventory");
+        let lockpicks = self.check("Lockpicks do not break");
+        let unlock = self.check("Pick locks at once (safes and vehicles)");
+        let mut times = self.section_times();
+
+        // In the order of `TIMES`
+        times.extend(business);
         ExtraControls {
-            hint: self.hint(
-                "If another mod has the same option, switch it off there.",
-                SS_LEFT,
-            ),
-            trucks: self.check("Load and unload delivery trucks at once"),
-            tablet: self.check("Computer and tablet both have all apps"),
-            endless_fuel: self.check("Endless fuel (vehicle you are driving)"),
-            strong_wash: self.check("Stronger washing, waxing and polishing"),
-            full_speed: self.check("Full speed at once (on foot)"),
-            odometer: self.check("Unlimited odometer rollback (needle stays at zero)"),
-            safes: self.check("Take safes from vehicles into the inventory"),
-            lockpicks: self.check("Lockpicks do not break"),
-            unlock: self.check("Pick locks at once (safes and vehicles)"),
-            times: std::array::from_fn(|index| self.times_controls(index)),
+            hint,
+            trucks,
+            tablet,
+            endless_fuel,
+            strong_wash,
+            full_speed,
+            odometer,
+            safes,
+            lockpicks,
+            unlock,
+            tireless,
+            repair_machine,
+            times,
         }
     }
 
@@ -1070,7 +1112,7 @@ impl Controls {
     }
 
     /// The check boxes with their keys in the settings and their first state.
-    pub fn stored_checks(&self) -> [(Window, &'static str, bool); 30] {
+    pub fn stored_checks(&self) -> [(Window, &'static str, bool); 32] {
         let Self {
             edit,
             trade,
@@ -1098,6 +1140,8 @@ impl Controls {
             (extras.lockpicks, "KeepLockpicks", false),
             (extras.unlock, "InstantUnlock", false),
             (extras.trucks, "UnloadTrucks", false),
+            (extras.tireless, "TirelessEmployees", false),
+            (extras.repair_machine, "InstantRepairMachine", false),
             (self.show.keep_full, "KeepShowroomFull", false),
             (trade.sell_on_site, "SellOnSite", false),
             (trade.sell_online, "SellOnline", false),

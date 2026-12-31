@@ -2,10 +2,12 @@
 
 use std::cell::Cell;
 use std::collections::BTreeSet;
+use std::ops::Range;
 
 use super::dialog::Suggested;
 use super::format::number;
 use super::model_menu::MODEL_KEYS;
+use super::sections::Section;
 use super::state::State;
 use super::{NOT_RESPONDING, TITLE, Ui};
 use crate::app::run_on_main;
@@ -15,7 +17,7 @@ use crate::game::contracts::{
     Deal, DealChange, MINUTE, Offers, TimedOffer, change_deal, deal_tick,
 };
 use crate::game::deliveries::{CHANGED, Order, Selection, fulfill, select_cars};
-use crate::game::extras::set_money;
+use crate::game::extras::{GAME_LIMIT, set_money};
 use crate::game::safes::SafeReport;
 use crate::game::trucks::TruckReport;
 use crate::game::types::{Lock, World};
@@ -38,15 +40,76 @@ pub const DEAL_NAMES: [&str; Deal::COUNT] = [
     "Pawn shop requests",
 ];
 
-/// The number fields with their keys in the settings
-pub const TIMES: [(&str, &str); 6] = [
-    ("Reputation:", "ReputationTimes"),
-    ("Fame (DLC):", "FameTimes"),
-    ("Walking speed:", "WalkSpeedTimes"),
-    ("Jump height:", "JumpHeightTimes"),
-    ("Customers:", "CustomerTimes"),
-    ("Tow Transporter:", "TransporterTimes"),
+/// A number field. Its lowest number is that of the game.
+pub struct NumberField {
+    pub label: &'static str,
+    /// In the settings
+    pub key: &'static str,
+    pub least: i32,
+    pub most: i32,
+    /// What minus and plus change
+    pub step: i32,
+}
+
+impl NumberField {
+    const fn times(label: &'static str, key: &'static str) -> Self {
+        Self {
+            label,
+            key,
+            least: 1,
+            most: 99,
+            step: 1,
+        }
+    }
+
+    pub fn is_multiplier(&self) -> bool {
+        self.least == 1
+    }
+
+    /// The number in the field, the lowest one if it is empty.
+    pub fn read(&self, field: Window) -> i32 {
+        let number = field.text().parse().unwrap_or(self.least);
+        number.clamp(self.least, self.most)
+    }
+}
+
+/// The number fields. Those of a section stand together, see `times_of`.
+pub const TIMES: [NumberField; 8] = [
+    NumberField::times("Reputation:", "ReputationTimes"),
+    NumberField::times("Fame (DLC):", "FameTimes"),
+    NumberField::times("Walking speed:", "WalkSpeedTimes"),
+    NumberField::times("Jump height:", "JumpHeightTimes"),
+    NumberField::times("Number of customers:", "CustomerTimes"),
+    NumberField::times("Tow Transporter speed:", "TransporterTimes"),
+    NumberField::times("Employee work speed:", "EmployeeTimes"),
+    NumberField {
+        label: "Max. vehicles on map:",
+        key: "VehicleLimit",
+        least: GAME_LIMIT,
+        most: 999,
+        step: 10,
+    },
 ];
+
+/// The lowest number of each field, which changes nothing.
+pub const NO_TIMES: [i32; TIMES.len()] = {
+    let mut numbers = [1; TIMES.len()];
+    let mut index = 0;
+    while index < numbers.len() {
+        numbers[index] = TIMES[index].least;
+        index += 1;
+    }
+    numbers
+};
+
+/// The number fields of a section, as a part of `TIMES`.
+pub fn times_of(section: Section) -> Range<usize> {
+    match section {
+        Section::Extras => 0..4,
+        Section::Business => 4..8,
+        _ => 0..0,
+    }
+}
 
 /// The index of the fame in `TIMES`
 pub const FAME: usize = 1;
@@ -67,7 +130,7 @@ pub struct Trading {
 impl Trading {
     pub fn load(settings: &Settings) -> Self {
         Self {
-            times: Cell::new([1; TIMES.len()]),
+            times: Cell::new(NO_TIMES),
             balance: Cell::new(None),
             offers: Cell::default(),
             minimum: Cell::new(settings.int("SellMinimum", 90).clamp(1, 300)),
@@ -75,11 +138,6 @@ impl Trading {
             told_full: Cell::new(false),
         }
     }
-}
-
-/// The number in a field, 1 if it is empty.
-pub fn times(field: Window) -> i32 {
-    field.text().parse().unwrap_or(1).clamp(1, 99)
 }
 
 fn offer_text(offer: &TimedOffer) -> String {

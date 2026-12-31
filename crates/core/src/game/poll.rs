@@ -117,7 +117,7 @@ pub fn poll(request: &PollRequest) -> Option<PollReport> {
         tracker::step();
         report.snapshot = read_live();
     }
-    let needs_tracker = request.track || request.safes.keep;
+    let needs_tracker = request.track || request.safes.keep || request.extras.needs_tracker();
     if needs_tracker && !request.live {
         tracker::step(); // finds the parking spaces again after the player was away
     }
