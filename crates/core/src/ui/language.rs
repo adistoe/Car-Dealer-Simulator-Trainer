@@ -7,10 +7,13 @@ use windows_sys::Win32::Graphics::Gdi::{RDW_FRAME, RDW_UPDATENOW};
 
 use super::{TITLE, Ui};
 use crate::app::{VERSION, run_on_main_within};
+use crate::game::spawn::MODELS;
+use crate::game::trophies::TrophyKind;
 use crate::game::tuning::PartKind;
 use crate::game::tuning_orders::OrderMode;
 use crate::game::vehicles::{COLOR_CHOICES, COLORS, FIRST_SPECIAL_COLOR};
 use crate::game::world::game_language;
+use crate::jobs::start::model_name;
 use crate::lang::{self, LANGUAGES, t, tf};
 use crate::win::Combo;
 
@@ -121,6 +124,11 @@ impl Ui {
             .collect();
         self.translate_list(controls.tuning.color, &tuning_colors, "TuningColor", 0);
         self.translate_list(controls.tuning.orders, &TUNING_ORDERS, "TuningOrders", 0);
+        let models: Vec<String> = (0..MODELS.len()).map(model_name).collect();
+        self.refill(controls.trophy.model, &models, "TrophyModel", 0);
+        self.translate_list(controls.trophy.color, &colors, "TrophyColor", 0);
+        let trophies = TrophyKind::ALL.map(TrophyKind::text);
+        self.translate_list(controls.trophy.kind, &trophies, "TrophyKind", 0);
         let ranges = ["1.5", "2", "3", "5", "10"].map(|range| tf("Range × {0}", &[&range]));
         let mut talk = vec![t("As in game").to_owned()];
         talk.extend(ranges);

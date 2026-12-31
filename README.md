@@ -34,6 +34,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Put up for sale | Posts ads with the best price for the level of interest you choose |
 | Sell now | Sells vehicles at once for the price in their ad, without waiting for a customer |
 | Remove vehicles | Deletes vehicles you no longer want from the save |
+| Junkyard | Sells wrecks at once, or turns them into trophies on your shelf |
 | Sale queue | Vehicles without a free sales space wait and go up for sale on their own as soon as there is one |
 | Showroom | Fills free spaces of the showroom with your vehicles for sale, the ones you prefer first |
 | Change ads | Changes the price and options of ads, or takes vehicles off sale |
@@ -63,6 +64,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Reputation and fame | Multiplies the reputation you gain, and with the UP 2 YOU DLC also the fame |
 | Customers | Multiplies how many customers come, on site and online |
 | Tow Transporter | Shortens the trips of the employee who picks up vehicles, down to about a second per vehicle |
+| Trophies | Adds a trophy of any model, color and type to your shelf |
 
 | Trainer | |
 |---|---|
@@ -141,7 +143,7 @@ home, and new ones come only during the opening hours. It does not work while yo
   actions in between and leaves the ticks alone. The buttons below the table ignore it.
 - **Right-click** the highlighted vehicles to run a single action on them: teleport, change the color,
   install parts, add or remove tuning (with the DLC), one of the repairs or its [opposite](#undo-care-and-repair), set the mileage, take photos, put them up for sale with the price and options from
-  the window, [sell them at once](#sell-now-and-remove) or remove them. The menu shows only what is possible
+  the window, [sell them at once](#sell-now-junkyard-and-remove) or remove them. The menu shows only what is possible
   right now. Vehicles that cannot be edited are left out. Ticks and highlights stay, so you can choose
   the next action right away.
 - **Tick current/last:** ticks and highlights the vehicle you are sitting in or sat in last and scrolls to
@@ -312,17 +314,21 @@ showroom, like the dialog at the turntables. As in the game, only vehicles with 
   vehicles locked by you. Vehicles that a customer is only on his way to are taken last.
 - It waits while you stand on the free space. The showroom has to be loaded, so you have to be near it.
 
-### Sell now and remove
+### Sell now, junkyard and remove
 
-Both are in the right-click menu of the vehicle table, ask first and cannot be undone.
+They are in the right-click menu of the vehicle table, ask first and cannot be undone.
 
 - **Sell now …** sells a vehicle for the full price in its ad, without a customer and without the fee of the
   website. A vehicle without an ad goes through everything under [Put up for sale](#put-up-for-sale) first:
   photos, a free sales space and an ad with the price and options chosen there. Without a free space, it
   waits at the front of the sale queue. If the ad offers a warranty, the game holds back a part of the money as usual.
+- **Junkyard → Sell to the junkyard …** removes a vehicle and pays its value. The price of the game's own junkyard
+  may differ, because the game does not reveal how it is calculated.
+- **Junkyard → … trophy** scraps a vehicle for free and puts a trophy of it on your shelf, like the car crusher. The
+  shelf needs a free place.
 - **Remove for good …** deletes a vehicle from the save, with its photos and everything in its trunk. You get
   no money for it. It also works in the underground garage. Vehicles for sale have to be taken off sale
-  first. The tow vehicles and vehicles needed for a quest cannot be removed.
+  first. The tow vehicles and vehicles needed for a quest cannot be removed. The same goes for the junkyard.
 
 ### Spawn a vehicle
 
@@ -449,6 +455,8 @@ changed in the save (vehicles, balance, contracts) stays.
   (shop upgrades, robots, packs, trophies) and items of a DLC you do not own.
 - The colors, the infinite fuel and the upgrade for the tow trucks are under **Other**. Take them from the inventory
   into your hand and use them on the tow truck, as if you had bought them.
+- **New trophy:** choose a model, a color and a type. The trophy stands on your shelf and counts for the collection.
+  The shelf comes with an upgrade in the game and needs a free place. Steam achievements are not unlocked.
 - The game sets fuses back to 100 % when it loads a save, and employees who sell parts also sell the ones
   you add.
 

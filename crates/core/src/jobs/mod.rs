@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use crate::game::deliveries::Order;
 use crate::game::sale_ads::SaleOptions;
+use crate::game::trophies::TrophyKind;
 use crate::game::tuning::{Plan, Tuning, TuningColor};
 use crate::game::types::{Options, Outcome, Place};
 use crate::game::wear::Wear;
@@ -70,6 +71,8 @@ pub enum Task {
     ResetTuning,
     /// Removes the vehicles for good
     Remove,
+    /// Sends the vehicles to the junkyard: `None` for money, otherwise for a trophy
+    Junk(Option<TrophyKind>),
     Sale(SaleTask),
     Spawn {
         model: usize,
@@ -120,6 +123,7 @@ impl Job {
                 | Task::Tune(..)
                 | Task::ResetTuning
                 | Task::Remove
+                | Task::Junk(_)
         )
     }
 

@@ -63,6 +63,7 @@ impl Ui {
             || self.on_vehicle_command(id, event)
             || self.on_tuning_command(id, event)
             || self.on_trade_command(id, event)
+            || self.on_world_command(id, event)
             || self.on_other_command(id, event)
     }
 
@@ -197,6 +198,20 @@ impl Ui {
             }
             id::MONEY if event == EN_KILLFOCUS => self.store_text(trade.money, "Amount"),
             id::SET_MONEY => self.change_balance(),
+            _ => return false,
+        }
+        true
+    }
+
+    /// Adding trophies.
+    fn on_world_command(&self, id: u16, event: u32) -> bool {
+        let trophy = &self.controls.trophy;
+        let is_selected = event == CBN_SELCHANGE;
+        match id {
+            id::ADD_TROPHY => self.add_chosen_trophy(),
+            id::TROPHY_MODEL if is_selected => self.store_choice(trophy.model, "TrophyModel"),
+            id::TROPHY_COLOR if is_selected => self.store_choice(trophy.color, "TrophyColor"),
+            id::TROPHY_KIND if is_selected => self.store_choice(trophy.kind, "TrophyKind"),
             _ => return false,
         }
         true

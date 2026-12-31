@@ -89,6 +89,7 @@ impl Ui {
             controls.tuning.reset,
             controls.trade.set_money,
             controls.items.add,
+            controls.trophy.add,
             controls.list.worn,
             controls.list.tick_current,
             controls.list.tick_all,

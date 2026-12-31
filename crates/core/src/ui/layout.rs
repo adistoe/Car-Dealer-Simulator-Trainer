@@ -849,6 +849,25 @@ impl<'a> Arrangement<'a> {
         y + (lines - 1) * self.s(LINE) + self.s(ROW)
     }
 
+    /// The lists for a new trophy. Returns the bottom.
+    fn new_trophy(&self, mut y: i32) -> i32 {
+        let trophy = &self.ui.controls.trophy;
+        let start = self.left + self.s(94);
+        let mut x = start;
+        self.text(trophy.label, self.left, y, self.s(90));
+        for (combo, width) in [(trophy.model, 230), (trophy.color, 170), (trophy.kind, 170)] {
+            self.combo(combo, x, y, self.s(width), 420);
+            x += self.s(width + 6);
+        }
+        if x + self.s(150) > self.right() {
+            (x, y) = (start, y + self.s(LINE));
+        }
+        self.button(trophy.add, x, y, self.s(150));
+        y += self.s(LINE);
+        self.put(trophy.hint, self.left, y, self.width, self.s(TEXT));
+        y + self.s(TEXT)
+    }
+
     /// The fields for a new item. Returns the bottom.
     fn new_item(&self, mut y: i32) -> i32 {
         let items = &self.ui.controls.items;
@@ -886,7 +905,8 @@ impl<'a> Arrangement<'a> {
         if self.moves.is_some() {
             self.ui.size_item_columns(rows);
         }
-        self.new_item(y + height + self.s(6))
+        let y = self.new_item(y + height + self.s(6)) + self.s(LINE - ROW);
+        self.new_trophy(y)
     }
 }
 

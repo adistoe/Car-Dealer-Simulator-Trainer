@@ -43,9 +43,10 @@ pub enum Manager {
     Delivery,
     /// The customers who want their vehicle tuned
     TuningCustomers,
+    TrophyShelf,
 }
 
-const CLASSES: [(&str, Kind); 24] = [
+const CLASSES: [(&str, Kind); 25] = [
     ("BP_ParkingSlot_Automation_C", Kind::Slot),
     ("BP_PhotoZone_C", Kind::PhotoZone),
     ("BP_EconomySystem_C", Kind::Manager(Manager::Economy)),
@@ -80,6 +81,7 @@ const CLASSES: [(&str, Kind); 24] = [
         "BP_HotDealDrivingClientManager_C",
         Kind::Manager(Manager::TuningCustomers),
     ),
+    ("BP_TrophyShelf_C", Kind::Manager(Manager::TrophyShelf)),
     ("BP_BarnLock_Interactive_Base_C", Kind::BarnDoor),
     ("BP_ParkingSlot_Base_C", Kind::Place),
     ("BP_InteractableZone_C", Kind::Place),

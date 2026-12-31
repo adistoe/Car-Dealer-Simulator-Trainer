@@ -5,11 +5,13 @@ use std::time::{Duration, Instant};
 use super::{Job, LOADING, NOT_RESPONDING, PAINT_DELAY, Task, problem};
 use crate::app::run_on_main;
 use crate::game::area_loading::{AreaState, prepare_area};
+use crate::game::junkyard::scrap;
 use crate::game::paint::repaint;
 use crate::game::photo::{PhotoState, begin_photos, step_photos};
 use crate::game::remove::remove_vehicle;
 use crate::game::repair::{Repair, check_score, improve};
 use crate::game::teleport::{PAINT_NOT_READY, teleport};
+use crate::game::trophies::TrophyKind;
 use crate::game::tuning::{Plan, Tuning, TuningColor, reset_tuning, tune};
 use crate::game::types::{Options, Outcome, Place};
 use crate::game::wear::{Wear, wear_down};
@@ -41,6 +43,7 @@ impl Ui {
             Task::Tune(tuning, color) => self.tune_step(*tuning, *color),
             Task::ResetTuning => self.reset_tuning_step(),
             Task::Remove => self.remove_step(),
+            Task::Junk(trophy) => self.junk_step(*trophy),
             Task::Repair { options, photos } => self.repair_step(&job, options.as_ref(), *photos),
             Task::Fulfill { deal, order } => self.fulfill_step(*deal, order, &job.ids),
         }
@@ -281,6 +284,33 @@ impl Ui {
             None => {
                 self.forget(&id);
                 t("removed").to_owned()
+            }
+        };
+        self.vehicle_done(&id, text, 300);
+    }
+
+    fn junk_step(&self, trophy: Option<TrophyKind>) {
+        let Some((id, _)) = self.next_vehicle() else {
+            return;
+        };
+        let Some(result) = run_on_main(|| scrap(&id, trophy)) else {
+            self.give_up();
+            return;
+        };
+        let price = result.as_ref().map_or(0.0, |(_, price)| *price);
+        let result = result.map(|(outcome, _)| outcome);
+        self.count(&result);
+        self.run.update(|run| run.value_change += price);
+        let text = match problem(&result) {
+            Some(problem) => t("not scrapped: ").to_owned() + &problem,
+            None => {
+                self.forget(&id);
+                t(if trophy.is_some() {
+                    "made into a trophy"
+                } else {
+                    "sold to the junkyard"
+                })
+                .to_owned()
             }
         };
         self.vehicle_done(&id, text, 300);

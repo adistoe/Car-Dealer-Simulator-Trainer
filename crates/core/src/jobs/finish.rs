@@ -185,6 +185,19 @@ impl Ui {
                 );
                 self.report(&(text + &self.first_problem(&job, "not removed: ")));
             }
+            Task::Junk(trophy) => {
+                let text = match trophy {
+                    None => tf(
+                        "{0}: {1} vehicles sold to the junkyard for {2} $, {3} not.",
+                        &[&head, &changed, &number(run.value_change), &failed],
+                    ),
+                    Some(_) => tf(
+                        "{0}: {1} vehicles made into trophies, {2} not.",
+                        &[&head, &changed, &failed],
+                    ),
+                };
+                self.report(&(text + &self.first_problem(&job, "not scrapped: ")));
+            }
             Task::Sale(sale) => {
                 let (text, prefix) = match sale.mode {
                     SaleMode::New | SaleMode::Sell => (

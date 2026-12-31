@@ -114,6 +114,8 @@ impl Ui {
             }
             Task::ResetTuning => t("Remove tuning").to_owned(),
             Task::Remove => t("Remove for good").to_owned(),
+            Task::Junk(None) => t("Sell to the junkyard").to_owned(),
+            Task::Junk(Some(kind)) => format!("{}: {}", t("Junkyard"), t(kind.text())),
             Task::Repair {
                 options: Some(_), ..
             } => t("Care and repair").to_owned(),
@@ -302,6 +304,7 @@ impl Ui {
             Task::Tune(tuning, color) => log!("Tune: {number} vehicles, {tuning:?}, {color:?}"),
             Task::ResetTuning => log!("Remove tuning: {number} vehicles"),
             Task::Remove => log!("Remove: {number} vehicles"),
+            Task::Junk(trophy) => log!("Junkyard: {number} vehicles, trophy {trophy:?}"),
             Task::Wear(wear) => log!("Wear: {number} vehicles, {wear:?}"),
             Task::Repair { options, photos } => {
                 log!("Start: {number} vehicles, photos {photos}, {options:?}");
@@ -323,7 +326,10 @@ impl Ui {
         let ads = mode.is_some_and(|mode| mode != SaleMode::New);
         let others = mode.is_none_or(SaleMode::posts);
         let leaves_service = mode.is_some_and(SaleMode::posts)
-            || matches!(task, Task::Remove | Task::Tune(..) | Task::ResetTuning);
+            || matches!(
+                task,
+                Task::Remove | Task::Junk(_) | Task::Tune(..) | Task::ResetTuning
+            );
         let snapshot = self.table.snapshot.get();
         let is_direct = ids.len() == 1;
         let fits = |car: &Car| {

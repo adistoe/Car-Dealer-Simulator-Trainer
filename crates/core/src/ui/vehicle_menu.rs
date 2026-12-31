@@ -17,6 +17,7 @@ use super::dialog::Suggested;
 use super::format::number;
 use super::window::WM_SHAPE_MENUS;
 use super::{Ui, theme};
+use crate::game::trophies::TrophyKind;
 use crate::game::tuning::{Tuning, TuningColor};
 use crate::game::types::{Car, Lock, Options, PartsMode, Place};
 use crate::game::vehicles::{COLOR_CHOICES, COLORS};
@@ -55,6 +56,8 @@ pub enum Choice {
     Sale(SaleMode),
     /// Asks first
     Remove,
+    /// Asks first. For money or for a trophy
+    Junk(Option<TrophyKind>),
     /// Locks or unlocks
     Lock(Option<Lock>),
     UnlockAll,
@@ -263,6 +266,7 @@ impl Ui {
             Choice::Sale(SaleMode::Sell) => self.ask_sell(&cars),
             Choice::Sale(mode) => self.sale_task(mode).map(Task::Sale),
             Choice::Remove => self.ask_remove(&cars),
+            Choice::Junk(trophy) => self.ask_junk(&cars, trophy),
             Choice::Lock(_) | Choice::UnlockAll | Choice::Unqueue => {
                 self.change_lock(&car, &cars, choice);
                 return;
@@ -328,6 +332,28 @@ impl Ui {
         );
         self.ask(t("Remove for good"), &question, Suggested::No)
             .then_some(Task::Remove)
+    }
+
+    /// Asks before vehicles are scrapped.
+    fn ask_junk(&self, cars: &[Car], trophy: Option<TrophyKind>) -> Option<Task> {
+        let is_direct = cars.len() == 1;
+        let meant = cars.iter().filter(|car| self.can_trade(car, is_direct));
+        let meant: Vec<Car> = meant.cloned().collect();
+        let question = match trophy {
+            None => {
+                let value: f64 = meant.iter().map(|car| car.value).sum();
+                tf(
+                    "Sell {0} to the junkyard for about {1} $, together with everything in the trunk? This cannot be undone.",
+                    &[&names(&meant), &number(value)],
+                )
+            }
+            Some(kind) => tf(
+                "Scrap {0}, together with everything in the trunk, and put a trophy of each vehicle on the shelf ({1})? You get no money for it, and this cannot be undone.",
+                &[&names(&meant), &t(kind.text())],
+            ),
+        };
+        self.ask(t("Junkyard"), &question, Suggested::No)
+            .then_some(Task::Junk(trophy))
     }
 
     /// Asks before the tuning parts are removed.
@@ -433,12 +459,18 @@ impl Ui {
         let sales = sales.into_iter().filter_map(|(text, mode, is_usable)| {
             Entry::offer(t(text), Choice::Sale(mode), is_usable)
         });
-        let remove = Entry::offer(t("Remove for good …"), Choice::Remove, can_trade);
+        let junk = std::iter::once(("Sell to the junkyard …", None))
+            .chain(TrophyKind::ALL.map(|kind| (kind.text(), Some(kind))))
+            .filter_map(|(text, trophy)| Entry::offer(t(text), Choice::Junk(trophy), can_trade));
+        let remove = [
+            Entry::menu(t("Junkyard"), junk),
+            Entry::offer(t("Remove for good …"), Choice::Remove, can_trade),
+        ];
         [
             looks.into_iter().flatten().collect(),
             repairs.chain(care.into_iter().flatten()).collect(),
             sales.collect(),
-            remove.into_iter().collect(),
+            remove.into_iter().flatten().collect(),
         ]
     }
 

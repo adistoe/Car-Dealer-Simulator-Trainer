@@ -82,6 +82,7 @@ fn now_text(run: &Run, job: &Job) -> &'static str {
         Task::Tune(..) => "being tuned",
         Task::ResetTuning => "tuning is being removed",
         Task::Remove => "being removed",
+        Task::Junk(_) => "being scrapped",
         Task::Repair { .. } => "being repaired",
         Task::Fulfill { .. } => "being handed over",
     }

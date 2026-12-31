@@ -253,6 +253,7 @@ impl Ui {
                     | Task::Tune(..)
                     | Task::ResetTuning
                     | Task::Remove
+                    | Task::Junk(_)
                     | Task::Fulfill { .. }
             )
         };

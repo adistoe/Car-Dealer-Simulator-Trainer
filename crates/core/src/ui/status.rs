@@ -4,7 +4,9 @@ use std::collections::VecDeque;
 
 use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 
-use super::Ui;
+use super::{NOT_RESPONDING, Ui};
+use crate::lang::t;
+use crate::ue::Result;
 
 const MOST_EVENTS: usize = 100;
 
@@ -34,6 +36,15 @@ impl Ui {
         log.set_cell(0, 0, &format!("{:02}:{:02}", time.wHour, time.wMinute));
         log.set_cell(0, 1, text);
         log.resize(self.events.with(VecDeque::len));
+    }
+
+    /// Reports what a button has done, or why that did not work.
+    pub fn show_answer(&self, answer: Option<Result<()>>, done: &str) {
+        match answer {
+            None => self.status(t(NOT_RESPONDING)),
+            Some(Ok(())) => self.report(done),
+            Some(Err(error)) => self.status(t(error.as_str())),
+        }
     }
 
     pub fn clear_events(&self) {

@@ -25,7 +25,7 @@ macro_rules! plain {
     };
 }
 
-plain!(u8, u16, u32, u64, i32, i64, f32, f64);
+plain!(u8, u16, u32, u64, i32, i64, f32, f64, [u64; 2]);
 plain!(
     Option<Mem>,
     FArray,

@@ -99,6 +99,10 @@ pub mod id {
     pub const TUNING_ORDERS: u16 = 150;
     pub const STATUS: u16 = 151;
     pub const TUNING_COLOR: u16 = 152;
+    pub const ADD_TROPHY: u16 = 157;
+    pub const TROPHY_MODEL: u16 = 158;
+    pub const TROPHY_COLOR: u16 = 159;
+    pub const TROPHY_KIND: u16 = 160;
     pub const ITEM_CLEAR: u16 = 161;
 
     // The first of several controls of the same kind
@@ -314,6 +318,19 @@ pub struct ExtraControls {
     pub times: [TimesControls; TIMES.len()],
 }
 
+/// A new trophy, below the items.
+pub struct TrophyControls {
+    pub label: Window,
+    /// One of `MODELS`
+    pub model: Combo,
+    /// One of `COLORS`
+    pub color: Combo,
+    /// In the order of `TrophyKind::ALL`
+    pub kind: Combo,
+    pub add: Window,
+    pub hint: Window,
+}
+
 pub struct ItemControls {
     /// Inventory and storage
     pub stores: [Window; 2],
@@ -369,6 +386,7 @@ pub struct Controls {
     pub spawn: SpawnControls,
     pub tuning: TuningControls,
     pub extras: ExtraControls,
+    pub trophy: TrophyControls,
     pub items: ItemControls,
     pub activity: ActivityControls,
     pub bar: StatusBar,
@@ -865,6 +883,21 @@ impl Builder<'_> {
         }
     }
 
+    fn trophy_controls(&mut self) -> TrophyControls {
+        self.section = Some(Section::Items);
+        TrophyControls {
+            label: self.hint("New trophy:", SS_LEFT),
+            model: self.combo(id::TROPHY_MODEL),
+            color: self.combo(id::TROPHY_COLOR),
+            kind: self.combo(id::TROPHY_KIND),
+            add: self.button("Add trophy", id::ADD_TROPHY),
+            hint: self.hint(
+                "Trophies stand on your shelf and count for the collection. To make one of a vehicle, right-click on it.",
+                SS_ENDELLIPSIS,
+            ),
+        }
+    }
+
     fn item_controls(&mut self) -> ItemControls {
         self.section = Some(Section::Items);
         let stores = [
@@ -1001,6 +1034,7 @@ impl Controls {
         let tuning = b.tuning_controls();
         let extras = b.extra_controls();
         let items = b.item_controls();
+        let trophy = b.trophy_controls();
         let activity = b.activity_controls();
         let bar = b.status_bar(bar);
         let controls = Self {
@@ -1019,6 +1053,7 @@ impl Controls {
             spawn,
             tuning,
             extras,
+            trophy,
             items,
             activity,
             bar,

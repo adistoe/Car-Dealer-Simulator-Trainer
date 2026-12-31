@@ -1404,6 +1404,59 @@ pub const TEXTS: &[(&str, &str)] = &[
         "The diagnostics file cannot be written.",
         "Die Diagnose-Datei lässt sich nicht schreiben.",
     ),
+    // time, places, races and trophies
+    ("New trophy:", "Neue Trophäe:"),
+    ("Add trophy", "Trophäe hinzufügen"),
+    (
+        "Trophies stand on your shelf and count for the collection. To make one of a vehicle, right-click on it.",
+        "Trophäen stehen in deinem Regal und zählen für die Sammlung. Um aus einem Fahrzeug eine zu machen, klicke mit rechts darauf.",
+    ),
+    ("Common trophy", "Gewöhnliche Trophäe"),
+    ("Silver trophy", "Silberne Trophäe"),
+    ("Gold trophy", "Goldene Trophäe"),
+    ("Diamond trophy", "Diamantene Trophäe"),
+    ("Rust trophy", "Rostige Trophäe"),
+    ("{0} added: {1} ({2}).", "{0} hinzugefügt: {1} ({2})."),
+    (
+        "The trophy shelf is not loaded right now. Go closer to it.",
+        "Das Trophäenregal ist gerade nicht geladen. Geh näher heran.",
+    ),
+    ("The trophy shelf is full", "Das Trophäenregal ist voll"),
+    (
+        "You have no trophy shelf yet. It comes with an upgrade in the game.",
+        "Du hast noch kein Trophäenregal. Es kommt mit einem Upgrade im Spiel.",
+    ),
+    (
+        "The game did not add the trophy",
+        "Das Spiel hat die Trophäe nicht hinzugefügt",
+    ),
+    (
+        "The trophy is on the shelf, but the game did not count it",
+        "Die Trophäe steht im Regal, aber das Spiel hat sie nicht gezählt",
+    ),
+    ("Junkyard", "Schrottplatz"),
+    ("Sell to the junkyard", "An den Schrottplatz verkaufen"),
+    ("Sell to the junkyard …", "An den Schrottplatz verkaufen …"),
+    (
+        "Sell {0} to the junkyard for about {1} $, together with everything in the trunk? This cannot be undone.",
+        "{0} mit allem im Kofferraum für etwa {1} $ an den Schrottplatz verkaufen? Das lässt sich nicht rückgängig machen.",
+    ),
+    (
+        "Scrap {0}, together with everything in the trunk, and put a trophy of each vehicle on the shelf ({1})? You get no money for it, and this cannot be undone.",
+        "{0} mit allem im Kofferraum verschrotten und von jedem Fahrzeug eine Trophäe ins Regal stellen ({1})? Du bekommst kein Geld dafür, und das lässt sich nicht rückgängig machen.",
+    ),
+    ("not scrapped: ", "nicht verschrottet: "),
+    ("made into a trophy", "zur Trophäe gemacht"),
+    ("sold to the junkyard", "an den Schrottplatz verkauft"),
+    ("being scrapped", "wird verschrottet"),
+    (
+        "{0}: {1} vehicles sold to the junkyard for {2} $, {3} not.",
+        "{0}: {1} Fahrzeuge für {2} $ an den Schrottplatz verkauft, {3} nicht.",
+    ),
+    (
+        "{0}: {1} vehicles made into trophies, {2} not.",
+        "{0}: {1} Fahrzeuge zu Trophäen gemacht, {2} nicht.",
+    ),
     // tuning
     ("Tuning (UP 2 YOU DLC)", "Tuning (UP 2 YOU DLC)"),
     ("Tuning", "Tuning"),
