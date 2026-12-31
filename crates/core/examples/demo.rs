@@ -35,7 +35,7 @@ use windows_sys::core::w;
 const VEHICLES: i32 = 100;
 /// The timer that reads the vehicles again
 const READ_AGAIN: usize = 2;
-const TICKED: [&str; 2] = ["Vesper Gale", "Orion Regal"];
+const TICKED: [&str; 2] = ["Zen Motors Rapid", "Aurora Outrider"];
 
 fn vehicles() -> Vec<Car> {
     let car = |id: &str, name: &str, kind, color, state: &str, condition: f64| Car {
@@ -57,19 +57,19 @@ fn vehicles() -> Vec<Car> {
     let mut cars = vec![
         Car {
             distance: Some(32.0),
-            ..car("A10000", "Kestrel Nova", "Sedan", "Black", "Ohio", 0.40)
+            ..car("A10000", "NGD Pulse", "Hatchback", "Black", "Ohio", 0.40)
         },
         Car {
             distance: Some(85.0),
             place: Some(Place::SIDE),
             spot: "1".to_owned(),
-            ..car("A80000", "Vesper Gale", "Sedan", "Green", "NY", 0.62)
+            ..car("A80000", "Zen Motors Rapid", "Sedan", "Green", "NY", 0.62)
         },
         Car {
             garage: true,
             fresh: true,
             place: Some(Place::GARAGE),
-            ..car("G10000", "Orion Regal", "Bus", "Gray", "", 0.55)
+            ..car("G10000", "Aurora Outrider", "SUV", "Gray", "", 0.55)
         },
         Car {
             distance: Some(67.0),
@@ -87,28 +87,21 @@ fn vehicles() -> Vec<Car> {
             place: Some(Place::SHOWROOM),
             spot: "2".to_owned(),
             photos: Some(6),
-            ..car("A20000", "Kestrel Regent", "SUV", "Silver", "NY", 1.0)
+            ..car("A20000", "Zen Motors Journey", "SUV", "Silver", "NY", 1.0)
         },
         Car {
             distance: Some(42.0),
             lock: Lock::InUse,
-            ..car("A30000", "Orion Pulse", "Coupe", "Red", "Minnesota", 0.48)
+            ..car("A30000", "Ardena Ignis", "Coupe", "Red", "Minnesota", 0.48)
         },
         Car {
             distance: Some(50.0),
             lock: Lock::Customer,
-            ..car(
-                "A40000",
-                "Orion Summit",
-                "Muscle Car",
-                "Navy blue",
-                "",
-                0.35,
-            )
+            ..car("A40000", "NGD Nova", "Hatchback", "Navy blue", "", 0.35)
         },
         Car {
             lock: Lock::NotOnMap,
-            ..car("A60000", "Alder Wagon", "Wagon", "White", "NY", 0.44)
+            ..car("A60000", "Cargo Wise P4", "Van", "White", "NY", 0.44)
         },
     ];
     for (car, n) in cars.iter_mut().zip(0..) {
