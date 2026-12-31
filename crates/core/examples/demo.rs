@@ -125,6 +125,12 @@ fn vehicles() -> Vec<Car> {
 }
 
 fn take_snapshot() -> Snapshot {
+    if env::var_os("NO_SAVE").is_some() {
+        return Snapshot {
+            error: Some("No save is loaded".into()),
+            ..Snapshot::default()
+        };
+    }
     let dlc = env::var_os("NO_DLC").is_none();
     let hand_back = dlc.then(|| Area::new(Place::HAND_BACK, 4, 4));
     let areas = [
@@ -163,7 +169,7 @@ fn prepare(folder: &Path, language: &str) -> std::io::Result<LoaderApi> {
     fs::create_dir_all(&settings)?;
     let tuning = i32::from(env::var_os("SHOW_TUNING").is_some());
     let text = format!(
-        "[Settings]\r\nLanguage={language}\r\nOpen0=1\r\nOpen1=0\r\nOpen2=0\r\nOpen3=1\r\nOpen4=1\r\nOpen5=0\r\nOpen6=0\r\nOpen8={tuning}\r\n[LockedVehicles]\r\nA10000=1\r\n"
+        "[Settings]\r\nLanguage={language}\r\nOpen0=1\r\nOpen1=0\r\nOpen2=0\r\nOpen3=1\r\nOpen4=1\r\nOpen5=0\r\nOpen6=0\r\nOpen8={tuning}\r\nOpen9=1\r\nOpen10=1\r\nOpen11=1\r\n[LockedVehicles]\r\nA10000=1\r\n"
     );
     fs::write(settings.join("CDSTrainer.ini"), text)?;
     let mut api = LoaderApi::new();
@@ -280,7 +286,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let api = Box::leak(Box::new(prepare(&folder, language)?));
     let setup = Setup {
         take_snapshot,
-        check_save: || Ok(()),
+        check_save: || match env::var_os("NO_SAVE") {
+            Some(_) => Err("No save is loaded".into()),
+            None => Ok(()),
+        },
         is_shop_open: || Some(env::var_os("SHOP_CLOSED").is_none()),
         off_screen: true,
     };

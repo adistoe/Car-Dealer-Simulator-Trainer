@@ -76,6 +76,7 @@ impl Ui {
         }
         let controls = &self.controls;
         let (edit, sale) = (&controls.edit, &controls.sale);
+        // Everything that acts on the save. Settings stay usable, except those for the DLC.
         let buttons = [
             edit.repair_now,
             edit.teleport_now,
