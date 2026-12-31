@@ -210,14 +210,23 @@ impl Prop {
         self.read::<u64>(prop_offset::FLAGS) & 0x80 != 0
     }
 
-    /// Where the type-specific data starts, for example the inner type of an array.
+    /// Where the type-specific data starts, for example the structure of a structure field.
     pub fn type_data(self) -> Mem {
         (*self).offset(engine::type_data())
     }
 
-    /// The type of the elements of an array.
+    /// The type of the elements of an array. Its position differs between engine builds, and bytes
+    /// before it may have any content.
     pub fn inner(self) -> Option<Prop> {
-        self.type_data().read::<Option<Mem>>(0).map(Prop)
+        [0, 8].into_iter().find_map(|offset| {
+            let inner = self.type_data().read::<Option<Mem>>(offset)?;
+            let address = inner.as_ptr() as usize;
+            let is_plausible = address >= 0x10000
+                && address.is_multiple_of(8)
+                && inner.is_readable(0x80)
+                && Prop(inner).name().id == self.name().id;
+            is_plausible.then_some(Prop(inner))
+        })
     }
 
     /// The structure of a structure field.
@@ -364,7 +373,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bool_fields() {
+    fn bool_and_array_fields() {
         let mut memory = [0_u64; 16];
         let mut object = [0_u8; 16];
         let prop = Prop(Mem::of(&mut memory));
@@ -384,5 +393,15 @@ mod tests {
         assert!(false.store(prop, base));
         assert_eq!(base.read::<u8>(5), 0xF0);
         assert!(!engine::calibrate(prop));
+
+        // An array with leftovers in the unused bytes before the type of its elements
+        let mut element = [0_u64; 16];
+        let element = Mem::of(&mut element);
+        let mut memory = [0_u64; 20];
+        let array = Prop(Mem::of(&mut memory));
+        array.write(0x78, 0xFFFF_FF00_FFFF_FF00_u64);
+        assert_eq!(array.inner(), None);
+        array.write(0x80, Some(element));
+        assert_eq!(array.inner(), Some(Prop(element)));
     }
 }

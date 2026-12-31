@@ -14,18 +14,10 @@ pub struct Rows {
     pub structure: Obj,
 }
 
-/// The structure in an array and its size. The position of `FArrayProperty::Inner` differs between
-/// engine builds.
+/// The structure in an array and its size.
 pub fn array_structure(array: Prop) -> Option<(Option<Obj>, usize)> {
-    [0, 8].into_iter().find_map(|offset| {
-        let inner = array.type_data().read::<Option<Mem>>(offset)?;
-        let address = inner.as_ptr() as usize;
-        let is_plausible = address >= 0x10000
-            && address.is_multiple_of(8)
-            && inner.is_readable(0x80)
-            && Prop(inner).name().id == array.name().id;
-        is_plausible.then(|| (Prop(inner).structure(), Prop(inner).size()))
-    })
+    let inner = array.inner()?;
+    Some((inner.structure(), inner.size()))
 }
 
 impl Rows {
