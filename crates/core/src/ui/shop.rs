@@ -4,6 +4,7 @@ use windows_sys::Win32::Foundation::{COLORREF, RECT};
 use windows_sys::Win32::Graphics::Gdi::{DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER};
 
 use super::drawing::Look;
+use super::events::EventKind;
 use super::{NOT_RESPONDING, Ui, theme};
 use crate::app::run_on_main;
 use crate::game::shop::set_open;
@@ -39,11 +40,14 @@ impl Ui {
             None => self.status(t(NOT_RESPONDING)),
             Some(Ok(())) => {
                 self.set_shop_open(Some(open));
-                self.report(t(if open {
-                    "The shop is open now."
-                } else {
-                    "The shop is closed now."
-                }));
+                self.report(
+                    EventKind::Other,
+                    t(if open {
+                        "The shop is open now."
+                    } else {
+                        "The shop is closed now."
+                    }),
+                );
             }
             Some(Err(error)) => {
                 log!("shop: {error}");

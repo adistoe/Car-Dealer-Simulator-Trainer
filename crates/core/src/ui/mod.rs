@@ -8,6 +8,7 @@ mod connection;
 pub(crate) mod controls;
 pub(crate) mod dialog;
 mod drawing;
+pub mod events;
 mod fields;
 pub(crate) mod format;
 mod items;
@@ -54,6 +55,7 @@ use activity::Activity;
 use connection::Connection;
 use controls::Controls;
 use dialog::Dialog;
+use events::Event;
 use items::ItemTable;
 use layout::Layout;
 use model_menu::ModelMenu;
@@ -152,7 +154,7 @@ pub struct Ui {
     pub items: ItemTable,
     pub trading: Trading,
     pub activity: Activity,
-    pub events: State<VecDeque<String>>,
+    pub events: State<VecDeque<Event>>,
 
     pub run: State<Run>,
     /// Jobs that start one after another once the running one is finished

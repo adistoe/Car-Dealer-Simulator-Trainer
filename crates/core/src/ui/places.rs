@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_MBUTTON;
 
 use super::Ui;
+use super::events::EventKind;
 use super::format::compare;
 use super::state::State;
 use crate::app::{game_window, run_on_main, run_on_main_within};
@@ -178,7 +179,7 @@ impl Ui {
             Goal::Office => "You are in the office.",
             Goal::Map(_) => "You are at the chosen point of the map.",
         };
-        self.show_answer(answer, t(done));
+        self.show_answer(EventKind::Teleport, answer, t(done));
     }
 
     fn fill_places(&self, list: &PlaceList, combo: Combo, key: &str, only_parking: bool) {

@@ -11,6 +11,7 @@ use crate::game::spawn::{finish_spawn, spawn};
 use crate::game::types::Place;
 use crate::lang::{t, tf};
 use crate::ui::Ui;
+use crate::ui::events::EventKind;
 
 const NOT_RESPONDING: &str = "The game is not responding";
 
@@ -18,7 +19,7 @@ impl Ui {
     fn spawn_done(&self, text: &str) {
         self.run.update(|run| run.spawned = None);
         self.finish("Finished");
-        self.report(text);
+        self.report(EventKind::Other, text);
     }
 
     /// Loads the area, creates the vehicle and finishes it, one after another.

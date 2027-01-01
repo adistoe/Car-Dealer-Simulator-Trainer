@@ -1,6 +1,7 @@
 //! The section for the clock of the game.
 
 use super::Ui;
+use super::events::EventKind;
 use crate::app::run_on_main;
 use crate::game::day::{FROZEN, Jump, jump};
 use crate::lang::t;
@@ -21,6 +22,6 @@ impl Ui {
             Jump::Forward => "The clock was put forward by one hour.",
             Jump::Opening => "Skipped to the opening time.",
         };
-        self.show_answer(run_on_main(move || jump(to)), t(done));
+        self.show_answer(EventKind::Other, run_on_main(move || jump(to)), t(done));
     }
 }

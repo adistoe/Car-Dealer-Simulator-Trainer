@@ -528,7 +528,8 @@ option off. What was already changed in the save (vehicles, balance, contracts) 
 
 The list on the left shows the running job, the vehicles that come next, the sale queue, and the automatic
 functions that are waiting for something. The list on the right shows the latest results; right-click it to
-clear it.
+clear it. Above it you can search the results and show only one kind, such as sales or teleports. **×** shows
+all of them again.
 
 Serving customers and taking safes wait while the tablet, the PC or another menu of the game is open. The
 list then shows what they wait for, for example "paused by the tablet".

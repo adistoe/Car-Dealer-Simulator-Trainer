@@ -140,6 +140,7 @@ impl Ui {
         talk.push(t("Every price is accepted").to_owned());
         self.refill(controls.trade.talk, &talk, "Negotiation", 0);
         self.fill_filters();
+        self.fill_event_filters();
         self.fill_show_models();
         self.fill_models(controls.spawn.model.selected_data());
     }
@@ -158,7 +159,11 @@ impl Ui {
         self.show_headers();
         controls.list.table.redraw_all(RDW_FRAME | RDW_UPDATENOW);
         self.translate_lists();
-        for search in [controls.list.search, controls.items.search] {
+        for search in [
+            controls.list.search,
+            controls.items.search,
+            controls.activity.search,
+        ] {
             search.set_hint(t("Search …"));
         }
         self.show_item_headers();

@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetCapture;
 
 use super::connection::Link;
+use super::events::EventKind;
 use super::format::number;
 use super::sections::Page;
 use super::state::{State, has_passed, is_due};
@@ -279,11 +280,11 @@ impl Ui {
         self.show_trucks(&report.trucks);
         self.show_safes(&report.safes);
         if let Some(name) = &report.shown {
-            self.report(&tf("Moved into the showroom: {0}.", &[name]));
+            self.report(EventKind::Ad, &tf("Moved into the showroom: {0}.", &[name]));
             self.refresh(true);
         }
         if let Some(race) = &report.race {
-            self.show_answer(Some(race.clone()), t("The race is won."));
+            self.show_answer(EventKind::Other, Some(race.clone()), t("The race is won."));
         }
         if request.items.is_some() {
             self.items.read_at.set(Some(Instant::now()));
@@ -297,10 +298,13 @@ impl Ui {
             }
         }
         if report.talk.accepted > 0 {
-            self.report(&tf(
-                "Negotiation: {0} is accepted.",
-                &[&number(report.talk.price)],
-            ));
+            self.report(
+                EventKind::Customer,
+                &tf(
+                    "Negotiation: {0} is accepted.",
+                    &[&number(report.talk.price)],
+                ),
+            );
         }
         if let Some(snapshot) = &report.snapshot {
             self.poll.updated_at.set(Some(Instant::now()));
@@ -364,7 +368,10 @@ impl Ui {
         if matches!(&result, Some(Ok(Repair::Finished(done))) if done.changed && done.error.is_none())
         {
             let name = self.name_by_id(&id);
-            self.report(&(t("Finished after leaving the garage: ").to_owned() + &name));
+            self.report(
+                EventKind::Repair,
+                &(t("Finished after leaving the garage: ").to_owned() + &name),
+            );
         }
         self.main.start_timer(timer::AFTER, 7000);
     }

@@ -109,7 +109,11 @@ impl Ui {
             id::STATUS if event == STN_CLICKED => self.open_page(Page::Activity),
             ENTER => self.on_enter(),
             ESCAPE => {
-                for search in [self.controls.list.search, self.controls.items.search] {
+                for search in [
+                    self.controls.list.search,
+                    self.controls.items.search,
+                    self.controls.activity.search,
+                ] {
                     if search.has_focus() {
                         search.set_text("");
                     }
@@ -232,6 +236,9 @@ impl Ui {
     fn on_other_command(&self, id: u16, event: u32) -> bool {
         match id {
             id::OPTION if event == BN_CLICKED => self.save_settings(),
+            id::EVENT_FILTER if event == CBN_SELCHANGE => self.fill_events(),
+            id::EVENT_SEARCH if event == EN_CHANGE => self.fill_events(),
+            id::EVENT_CLEAR => self.show_all_events(),
             id::ITEM_SEARCH if event == EN_CHANGE => self.search_items(),
             id::ITEM_CLEAR => {
                 let search = self.controls.items.search;
@@ -316,11 +323,15 @@ impl Ui {
         }
     }
 
-    /// Goes to the search of the items if only they are visible, otherwise to that of the vehicles.
+    /// Goes to the search of the items or the events if only they are visible, otherwise to that of
+    /// the vehicles.
     pub fn find(&self) {
         let is_visible = |page| self.layout.is_visible(page);
-        let search = if is_visible(Page::Inventory) && !is_visible(Page::Vehicles) {
+        let only = |page| is_visible(page) && !is_visible(Page::Vehicles);
+        let search = if only(Page::Inventory) {
             self.controls.items.search
+        } else if only(Page::Activity) {
+            self.controls.activity.search
         } else {
             self.open_page(Page::Vehicles);
             self.controls.list.search

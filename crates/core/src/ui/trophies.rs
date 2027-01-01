@@ -1,6 +1,7 @@
 //! Adds trophies without a vehicle.
 
 use super::Ui;
+use super::events::EventKind;
 use crate::app::run_on_main;
 use crate::game::spawn::MODELS;
 use crate::game::trophies::{Added, Trophy, TrophyKind, add_missing_trophies, add_trophy};
@@ -32,7 +33,11 @@ impl Ui {
             "{0} added: {1} ({2}).",
             &[&t(kind.text()), &model_name(model), &t(COLORS[color].name)],
         );
-        self.show_answer(run_on_main(move || add_trophy(trophy)), &done);
+        self.show_answer(
+            EventKind::Other,
+            run_on_main(move || add_trophy(trophy)),
+            &done,
+        );
     }
 
     fn add_missing(&self, color: usize, kind: TrophyKind) {
@@ -65,6 +70,6 @@ impl Ui {
                 _ => Ok(()),
             })
         });
-        self.show_answer(answer, &done);
+        self.show_answer(EventKind::Other, answer, &done);
     }
 }

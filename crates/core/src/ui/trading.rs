@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 
 use super::dialog::Suggested;
+use super::events::EventKind;
 use super::format::number;
 use super::model_menu::MODEL_KEYS;
 use super::sections::Section;
@@ -353,7 +354,7 @@ impl Ui {
         };
         let missing = selection.missing.len();
         if missing > 0 && !self.controls.force.is_checked() {
-            self.report(&missing_text(name, &selection));
+            self.report(EventKind::Contract, &missing_text(name, &selection));
             return;
         }
         let question = if missing > 0 {
@@ -416,10 +417,13 @@ impl Ui {
                 self.fill(&ticked);
                 ids.iter().for_each(|id| self.drop_from_jobs(id));
                 self.refresh(true);
-                self.report(&tf(
-                    "{0} fulfilled: {1} vehicles for {2} $.",
-                    &[&name, &ids.len(), &number(paid)],
-                ));
+                self.report(
+                    EventKind::Contract,
+                    &tf(
+                        "{0} fulfilled: {1} vehicles for {2} $.",
+                        &[&name, &ids.len(), &number(paid)],
+                    ),
+                );
             }
         }
     }
@@ -427,7 +431,10 @@ impl Ui {
     fn refuse_contract(&self, deal: Deal, error: &Error) {
         log!("contract {deal:?}: {error}");
         let name = t(DEAL_NAMES[deal as usize]);
-        self.report(&format!("{name}: {}", t(error.as_str())));
+        self.report(
+            EventKind::Contract,
+            &format!("{name}: {}", t(error.as_str())),
+        );
     }
 
     /// The lowest price for selling. An empty field keeps the last one.
@@ -451,32 +458,48 @@ impl Ui {
             (true, false) => "Sold on site: {0} for {1} $ ({2} % of the value).",
             (false, _) => "Customer turned down: {1} $ for {0} ({2} % of the value).",
         };
-        self.report(&tf(text, &[&sale.name, &number(sale.price), &percent]));
+        let kind = if sale.sold {
+            EventKind::Sale
+        } else {
+            EventKind::Customer
+        };
+        self.report(
+            kind,
+            &tf(text, &[&sale.name, &number(sale.price), &percent]),
+        );
     }
 
     pub fn show_car_offer(&self, offer: &CarOffer) {
         let CarOffer { name, own, .. } = offer;
         let price = number(offer.price);
-        self.report(&match (offer.kind, offer.answer) {
-            (OfferKind::Sale, Answer::Accepted) => {
-                tf("Bought from a customer: {0} for {1} $.", &[name, &price])
-            }
-            (OfferKind::Sale, Answer::TurnedDown) => tf(
-                "Customer turned down: wanted to sell {0} for {1} $.",
-                &[name, &price],
-            ),
-            (OfferKind::Exchange, Answer::Accepted) => tf(
-                "Exchanged with a customer: {0} for {1} and {2} $.",
-                &[own, name, &price],
-            ),
-            (OfferKind::Exchange, Answer::TurnedDown) => {
-                tf("Customer turned down: wanted to exchange {0}.", &[name])
-            }
-            (_, Answer::Left(reason)) => tf(
-                "A customer with {0} is left to you: {1}.",
-                &[name, &t(reason)],
-            ),
-        });
+        let kind = if matches!(offer.answer, Answer::Accepted) {
+            EventKind::Purchase
+        } else {
+            EventKind::Customer
+        };
+        self.report(
+            kind,
+            &match (offer.kind, offer.answer) {
+                (OfferKind::Sale, Answer::Accepted) => {
+                    tf("Bought from a customer: {0} for {1} $.", &[name, &price])
+                }
+                (OfferKind::Sale, Answer::TurnedDown) => tf(
+                    "Customer turned down: wanted to sell {0} for {1} $.",
+                    &[name, &price],
+                ),
+                (OfferKind::Exchange, Answer::Accepted) => tf(
+                    "Exchanged with a customer: {0} for {1} and {2} $.",
+                    &[own, name, &price],
+                ),
+                (OfferKind::Exchange, Answer::TurnedDown) => {
+                    tf("Customer turned down: wanted to exchange {0}.", &[name])
+                }
+                (_, Answer::Left(reason)) => tf(
+                    "A customer with {0} is left to you: {1}.",
+                    &[name, &t(reason)],
+                ),
+            },
+        );
     }
 
     pub fn show_trucks(&self, trucks: &TruckReport) {
@@ -485,20 +508,29 @@ impl Ui {
                 "The storage is full. The rest stays on the delivery truck.",
             ));
         } else if trucks.stored > 0 {
-            self.report(&tf("Delivery stored: {0} items.", &[&trucks.stored]));
+            self.report(
+                EventKind::Other,
+                &tf("Delivery stored: {0} items.", &[&trucks.stored]),
+            );
         }
         if trucks.sold > 0 {
-            self.report(&tf("{0} damaged parts loaded for sale.", &[&trucks.sold]));
+            self.report(
+                EventKind::Other,
+                &tf("{0} damaged parts loaded for sale.", &[&trucks.sold]),
+            );
         }
     }
 
     pub fn show_safes(&self, safes: &SafeReport) {
         if safes.taken > 0 {
-            self.report(&tf("Safe taken into the inventory: {0}.", &[&safes.from]));
+            self.report(
+                EventKind::Other,
+                &tf("Safe taken into the inventory: {0}.", &[&safes.from]),
+            );
             self.refresh(true);
         }
         if safes.full && !self.trading.told_full.get() {
-            self.report(&tf(
+            self.report(EventKind::Other, &tf(
                 "Not enough space for the safe from {0}: 8 slots of the inventory stay free, because the game needs them to open a safe.",
                 &[&safes.from],
             ));

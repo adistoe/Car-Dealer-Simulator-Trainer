@@ -1,6 +1,7 @@
 //! Tuning, for the "UP 2 YOU" DLC.
 
 use super::Ui;
+use super::events::EventKind;
 use super::format::number;
 use super::sections::{Section, TABS};
 use super::trading::{FAME, TIMES};
@@ -117,18 +118,21 @@ impl Ui {
 
     pub fn show_order(&self, order: &OrderReport) {
         let name = &order.name;
-        self.report(&match &order.event {
-            OrderEvent::Accepted => tf("Tuning order accepted: {0}.", &[name]),
-            OrderEvent::TurnedDown => tf("Tuning customer turned down: {0}.", &[name]),
-            OrderEvent::Tuned => tf("Tuned for a customer: {0}.", &[name]),
-            OrderEvent::HandedBack(price) => tf(
-                "Handed back to the customer: {0} for {1} $.",
-                &[name, &number(*price)],
-            ),
-            OrderEvent::Left(reason) => tf(
-                "The tuning order for {0} is left to you: {1}.",
-                &[name, &t(reason)],
-            ),
-        });
+        self.report(
+            EventKind::Tuning,
+            &match &order.event {
+                OrderEvent::Accepted => tf("Tuning order accepted: {0}.", &[name]),
+                OrderEvent::TurnedDown => tf("Tuning customer turned down: {0}.", &[name]),
+                OrderEvent::Tuned => tf("Tuned for a customer: {0}.", &[name]),
+                OrderEvent::HandedBack(price) => tf(
+                    "Handed back to the customer: {0} for {1} $.",
+                    &[name, &number(*price)],
+                ),
+                OrderEvent::Left(reason) => tf(
+                    "The tuning order for {0} is left to you: {1}.",
+                    &[name, &t(reason)],
+                ),
+            },
+        );
     }
 }

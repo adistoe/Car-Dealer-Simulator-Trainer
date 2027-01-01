@@ -839,7 +839,7 @@ impl<'a> Arrangement<'a> {
     fn activity(&self, area: Area, y: i32) -> i32 {
         let activity = &self.ui.controls.activity;
         let is_wide = area.width >= self.s(TWO_COLUMNS);
-        let gap = self.s(GAP);
+        let (gap, line) = (self.s(GAP), self.s(BUTTON + 8));
         let extra = if self.ui.layout.is_visible(Page::Vehicles) {
             0
         } else {
@@ -849,19 +849,33 @@ impl<'a> Arrangement<'a> {
             let (table, height) = (area.width * 60 / 100, self.s(180) + extra);
             let rows = self.table(activity.table, area.x, y, table, height);
             let x = area.x + table + gap;
-            let log = self.table(activity.log, x, y, area.right() - x, height);
+            let width = area.right() - x;
+            self.event_filter(x, y, width);
+            let log = self.table(activity.log, x, y + line, width, height - line);
             (rows, log, y + height)
         } else {
             let height = self.s(130) + extra / 2;
             let rows = self.table(activity.table, area.x, y, area.width, height);
             let top = y + height + gap;
-            let log = self.table(activity.log, area.x, top, area.width, height);
-            (rows, log, top + height)
+            self.event_filter(area.x, top, area.width);
+            let log = self.table(activity.log, area.x, top + line, area.width, height);
+            (rows, log, top + line + height)
         };
         if self.moves.is_some() {
             self.ui.size_activity_columns(rows, log);
         }
         bottom
+    }
+
+    /// The search and the filter above the events.
+    fn event_filter(&self, x: i32, y: i32, width: i32) {
+        let activity = &self.ui.controls.activity;
+        let (filter, gap) = (self.s(150), self.s(8));
+        let right = x + width - filter;
+        self.put(activity.filter.0, right, y, filter, self.s(330));
+        let clear = right - gap - self.s(BUTTON);
+        self.button(activity.clear, clear, y, self.s(BUTTON));
+        self.field(activity.search, x, y, clear - self.s(4) - x);
     }
 
     fn items(&self, area: Area, y: i32) -> i32 {

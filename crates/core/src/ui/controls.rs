@@ -111,6 +111,9 @@ pub mod id {
     pub const ITEM_CLEAR: u16 = 161;
     pub const TO_OFFICE: u16 = 162;
     pub const SELL_FRONT: u16 = 163;
+    pub const EVENT_SEARCH: u16 = 164;
+    pub const EVENT_CLEAR: u16 = 165;
+    pub const EVENT_FILTER: u16 = 166;
 
     // The first of several controls of the same kind
     /// Less, more and new for each offer
@@ -404,6 +407,10 @@ pub struct ItemControls {
 
 pub struct ActivityControls {
     pub table: List,
+    /// Search, its clear button and filter for the log
+    pub search: Window,
+    pub clear: Window,
+    pub filter: Combo,
     pub log: List,
     /// Both in the header of the table
     pub pause: Window,
@@ -1134,6 +1141,11 @@ impl Builder<'_> {
         self.section = Some(Section::Activity);
         let tips = LVS_EX_INFOTIP | LVS_EX_LABELTIP;
         let table = self.table(LVS_SHOWSELALWAYS | LVS_NOSORTHEADER, tips, id::ACTIVITY);
+        let search = self.edit("", ES_AUTOHSCROLL, id::EVENT_SEARCH, 60);
+        let clear = self.plain_button("×", id::EVENT_CLEAR);
+        self.on_background(clear);
+        let filter = self.combo(id::EVENT_FILTER);
+        self.on_background(filter.0);
         let log = self.table(LVS_SINGLESEL | LVS_NOSORTHEADER, tips, id::LOG);
         for (list, columns) in [(table, 3), (log, 2)] {
             for index in 0..columns {
@@ -1143,6 +1155,9 @@ impl Builder<'_> {
         let [pause, pause_all] = self.pause_buttons(table);
         ActivityControls {
             table,
+            search,
+            clear,
+            filter,
             log,
             pause,
             pause_all,

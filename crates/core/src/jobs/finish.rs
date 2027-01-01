@@ -9,6 +9,7 @@ use crate::game::area_loading::release_area_later;
 use crate::game::repair::{Repair, Repaired};
 use crate::game::vehicles::COLORS;
 use crate::lang::{t, tf};
+use crate::ui::events::EventKind;
 use crate::ui::format::{number, signed};
 use crate::ui::{Ui, timer};
 
@@ -156,16 +157,28 @@ impl Ui {
             Task::Sale(sale) if sale.automatic => {
                 let is_paused = self.queue.with(|queue| queue.paused);
                 let mut report = run.report.clone();
+                let is_sold = sale.mode == SaleMode::Sell
+                    && changed > 0
+                    && run.selling.is_none()
+                    && !is_paused;
+                let kind = if is_sold {
+                    EventKind::Sale
+                } else {
+                    EventKind::Ad
+                };
                 if let Some(selling) = run.selling.as_ref().filter(|_| !is_paused) {
                     let name = self.name_by_id(&selling.id);
                     report = tf("{0} stays in the sale queue: ", &[&name]) + head;
                     self.queue.update(|queue| queue.postpone(&selling.id, head));
                 }
-                self.report(if is_paused {
-                    t("The sale queue is paused.")
-                } else {
-                    &report
-                });
+                self.report(
+                    kind,
+                    if is_paused {
+                        t("The sale queue is paused.")
+                    } else {
+                        &report
+                    },
+                );
             }
             Task::Sale(sale) if sale.mode == SaleMode::Sell => {
                 let mut text = tf(
@@ -176,16 +189,26 @@ impl Ui {
                     text += " ";
                     text += &tf("Waiting for a free space: {0}.", &[&run.queued]);
                 }
-                self.report(&(text + &self.first_problem(&job, "not sold: ")));
+                self.report(
+                    EventKind::Sale,
+                    &(text + &self.first_problem(&job, "not sold: ")),
+                );
             }
             Task::Remove => {
                 let text = tf(
                     "{0}: {1} vehicles removed, {2} not.",
                     &[&head, &changed, &failed],
                 );
-                self.report(&(text + &self.first_problem(&job, "not removed: ")));
+                self.report(
+                    EventKind::Other,
+                    &(text + &self.first_problem(&job, "not removed: ")),
+                );
             }
             Task::Junk(trophy) => {
+                let kind = match trophy {
+                    None => EventKind::Sale,
+                    Some(_) => EventKind::Other,
+                };
                 let text = match trophy {
                     None => tf(
                         "{0}: {1} vehicles sold to the junkyard for {2} $, {3} not.",
@@ -196,7 +219,7 @@ impl Ui {
                         &[&head, &changed, &failed],
                     ),
                 };
-                self.report(&(text + &self.first_problem(&job, "not scrapped: ")));
+                self.report(kind, &(text + &self.first_problem(&job, "not scrapped: ")));
             }
             Task::Sale(sale) => {
                 let (text, prefix) = match sale.mode {
@@ -212,7 +235,7 @@ impl Ui {
                     text += " ";
                     text += &tf("Waiting for a free space: {0}.", &[&run.queued]);
                 }
-                self.report(&(text + &self.first_problem(&job, prefix)));
+                self.report(EventKind::Ad, &(text + &self.first_problem(&job, prefix)));
             }
             Task::Paint(color) => {
                 let text = match color {
@@ -225,7 +248,10 @@ impl Ui {
                         &[&head, &changed, &failed],
                     ),
                 };
-                self.report(&(text + &self.first_problem(&job, "not painted: ")));
+                self.report(
+                    EventKind::Paint,
+                    &(text + &self.first_problem(&job, "not painted: ")),
+                );
             }
             Task::Wear(wear) => {
                 read_again = 7000;
@@ -233,14 +259,20 @@ impl Ui {
                     "{0}: {1}. {2} vehicles changed, {3} already like this, {4} not possible.",
                     &[&head, &t(wear.text()), &changed, &skipped, &failed],
                 );
-                self.report(&(text + &self.first_problem(&job, "not changed: ")));
+                self.report(
+                    EventKind::Other,
+                    &(text + &self.first_problem(&job, "not changed: ")),
+                );
             }
             Task::Tune(..) => {
                 let text = tf(
                     "{0}: {1} vehicles tuned, {2} already like this, {3} not possible.",
                     &[&head, &changed, &skipped, &failed],
                 );
-                self.report(&(text + &self.first_problem(&job, "not tuned: ")));
+                self.report(
+                    EventKind::Tuning,
+                    &(text + &self.first_problem(&job, "not tuned: ")),
+                );
             }
             Task::ResetTuning => {
                 read_again = 7000;
@@ -248,14 +280,20 @@ impl Ui {
                     "{0}: tuning removed from {1} vehicles, {2} had none, {3} not possible.",
                     &[&head, &changed, &skipped, &failed],
                 );
-                self.report(&(text + &self.first_problem(&job, "not changed: ")));
+                self.report(
+                    EventKind::Tuning,
+                    &(text + &self.first_problem(&job, "not changed: ")),
+                );
             }
             Task::Teleport(_) => {
                 let text = tf(
                     "{0}: {1} vehicles teleported, {2} not moved.",
                     &[&head, &changed, &(failed + skipped)],
                 );
-                self.report(&(text + &self.first_problem(&job, "not moved: ")));
+                self.report(
+                    EventKind::Teleport,
+                    &(text + &self.first_problem(&job, "not moved: ")),
+                );
             }
             Task::Repair { options, photos } => {
                 let mut shots = String::new();
@@ -270,7 +308,7 @@ impl Ui {
                     }
                 }
                 if options.is_none() {
-                    self.report(&format!("{head}.{shots}"));
+                    self.report(EventKind::Repair, &format!("{head}.{shots}"));
                 } else {
                     read_again = 7000;
                     let text = tf(
@@ -287,7 +325,7 @@ impl Ui {
                         shots =
                             format!(" {}", t("The game updates the paint after a few seconds."));
                     }
-                    self.report(&(text + &shots));
+                    self.report(EventKind::Repair, &(text + &shots));
                 }
             }
         }
