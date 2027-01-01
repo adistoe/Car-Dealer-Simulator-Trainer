@@ -1436,6 +1436,19 @@ pub const TEXTS: &[(&str, &str)] = &[
         "Trophies stand on your shelf and count for the collection. To make one of a vehicle, right-click on it.",
         "Trophäen stehen in deinem Regal und zählen für die Sammlung. Um aus einem Fahrzeug eine zu machen, klicke mit rechts darauf.",
     ),
+    ("All missing", "Alle fehlenden"),
+    (
+        "No trophy is missing in your collection ({0}).",
+        "In deiner Sammlung fehlt keine Trophäe ({0}).",
+    ),
+    (
+        "Missing trophies added: {1} ({0}).",
+        "Fehlende Trophäen hinzugefügt: {1} ({0}).",
+    ),
+    (
+        "Only {1} of {2} missing trophies added ({0}): {3}",
+        "Nur {1} von {2} fehlenden Trophäen hinzugefügt ({0}): {3}",
+    ),
     ("Common trophy", "Gewöhnliche Trophäe"),
     ("Silver trophy", "Silberne Trophäe"),
     ("Gold trophy", "Goldene Trophäe"),

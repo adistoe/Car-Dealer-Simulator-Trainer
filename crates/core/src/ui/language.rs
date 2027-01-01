@@ -125,8 +125,12 @@ impl Ui {
             .collect();
         self.translate_list(controls.tuning.color, &tuning_colors, "TuningColor", 0);
         self.translate_list(controls.tuning.orders, &TUNING_ORDERS, "TuningOrders", 0);
-        let models: Vec<String> = (0..MODELS.len()).map(model_name).collect();
-        self.refill(controls.trophy.model, &models, "TrophyModel", 0);
+        let models: Vec<String> = std::iter::once(t("All missing").to_owned())
+            .chain((0..MODELS.len()).map(model_name))
+            .collect();
+        // Up to version 3.0.0 the list had no "All missing".
+        let model = self.settings.index("TrophyModel", 0, MODELS.len()) + 1;
+        self.refill(controls.trophy.model, &models, "TrophyChoice", model);
         self.translate_list(controls.trophy.color, &colors, "TrophyColor", 0);
         let trophies = TrophyKind::ALL.map(TrophyKind::text);
         self.translate_list(controls.trophy.kind, &trophies, "TrophyKind", 0);

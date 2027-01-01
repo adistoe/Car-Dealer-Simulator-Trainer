@@ -76,7 +76,7 @@ vehicles, money and contracts become part of your save, so make a backup of it f
 | Teleports for you | Puts you in the office, in front of the barn find or where you middle-click on the map |
 | Time | Makes the day longer or stops the clock, and jumps to another hour or to the opening time |
 | Items | Changes the condition of items in the inventory and the storage, adds and deletes them |
-| Trophies | Adds a trophy of any model, color and type to your shelf |
+| Trophies | Adds a trophy of any model, color and type to your shelf, or all missing ones at once |
 
 | Trainer | |
 |---|---|
@@ -518,6 +518,8 @@ option off. What was already changed in the save (vehicles, balance, contracts) 
 - The colors, the infinite fuel and the upgrade for the tow trucks are under **Other**. Take them from the inventory
   into your hand and use them on the tow truck, as if you had bought them.
 - **New trophy:** choose a model, a color and a type. The trophy stands on your shelf and counts for the collection.
+  **All missing** at the top of the models adds one of each model that your collection does not have in the chosen
+  type, until the shelf is full.
   The shelf comes with an upgrade in the game and needs a free place. Steam achievements are not unlocked.
 - The game sets fuses back to 100 % when it loads a save, and employees who sell parts also sell the ones
   you add.

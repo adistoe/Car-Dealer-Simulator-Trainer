@@ -2,7 +2,7 @@
 
 use super::extras::economy;
 use super::remove::remove_vehicle;
-use super::trophies::{Trophy, TrophyKind, add_to_shelf, free_shelf};
+use super::trophies::{Collection, Trophy, TrophyKind, add_to_shelf, free_shelf};
 use super::types::{Outcome, World};
 use super::vehicles::{find_target, vehicle_value};
 use crate::log;
@@ -18,7 +18,7 @@ pub fn scrap(id: &str, trophy: Option<TrophyKind>) -> Result<(Outcome, f64)> {
         let trophy = Trophy::of_vehicle(info.obj, kind).ok_or("Vehicle not readable")?;
         let outcome = remove_vehicle(id)?;
         if outcome == Outcome::Done {
-            add_to_shelf(&world, shelf, trophy)?;
+            add_to_shelf(&Collection::new(&world), shelf, trophy)?;
         }
         return Ok((outcome, 0.0));
     }

@@ -220,7 +220,7 @@ impl Ui {
             id::TO_BARN => self.teleport_player(Goal::Barn),
             id::TO_OFFICE => self.teleport_player(Goal::Office),
             id::ADD_TROPHY => self.add_chosen_trophy(),
-            id::TROPHY_MODEL if is_selected => self.store_choice(trophy.model, "TrophyModel"),
+            id::TROPHY_MODEL if is_selected => self.store_choice(trophy.model, "TrophyChoice"),
             id::TROPHY_COLOR if is_selected => self.store_choice(trophy.color, "TrophyColor"),
             id::TROPHY_KIND if is_selected => self.store_choice(trophy.kind, "TrophyKind"),
             _ => return false,

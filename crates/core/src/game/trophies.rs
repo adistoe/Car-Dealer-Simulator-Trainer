@@ -2,14 +2,14 @@
 
 use std::collections::BTreeSet;
 
-use super::spawn::Model;
+use super::spawn::{MODELS, Model};
 use super::tracker::{self, Manager};
 use super::trucks::Instance;
 use super::types::World;
 use super::vehicles::{color_of, items_in, model_of, preset};
 use super::world::find_class;
 use crate::log;
-use crate::ue::{Call, FName, Mem, Obj, Result, objects};
+use crate::ue::{Call, Error, FName, Mem, Obj, Result, objects};
 
 /// In the order of `E_TrophyType`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -129,10 +129,10 @@ fn structure(name: &str) -> Option<Obj> {
 }
 
 /// Puts a trophy on the shelf and counts it.
-pub fn add_to_shelf(world: &World, container: Obj, trophy: Trophy) -> Result<()> {
+pub fn add_to_shelf(collection: &Collection, container: Obj, trophy: Trophy) -> Result<()> {
     const NOT_ADDED: &str = "The game did not add the trophy";
     let class = find_class("BP_ProductData_Trophy_C").ok_or(NOT_ADDED)?;
-    let layout = structure("S_Trophy_CustomData").ok_or(NOT_ADDED)?;
+    let layout = collection.layout.ok_or(NOT_ADDED)?;
     // Large enough for all members
     let mut buffer = [0_u64; 8];
     let data = Mem::of(&mut buffer);
@@ -175,7 +175,7 @@ pub fn add_to_shelf(world: &World, container: Obj, trophy: Trophy) -> Result<()>
         let _ = Call::new(container, "RemoveItem").arg("Item", item).run();
         return Err(error);
     }
-    if let Err(error) = count(world, trophy) {
+    if let Err(error) = collection.count(trophy) {
         log!("  trophy not counted: {error}");
         return Err("The trophy is on the shelf, but the game did not count it".into());
     }
@@ -183,48 +183,113 @@ pub fn add_to_shelf(world: &World, container: Obj, trophy: Trophy) -> Result<()>
     Ok(())
 }
 
-/// Adds it to the statistics, which the collection of the game uses.
-fn count(world: &World, trophy: Trophy) -> Result<()> {
-    let library = objects(0)
-        .filter_map(|(_, object)| object)
-        .find(|object| object.name().is("Default__BLF_Utils_C"));
-    let index: FName = Call::new(library, "CreateStatisticIndex")
-        .arg("Brand", trophy.brand)
-        .arg("Model", trophy.model)
-        .text("Prefix", &format!("Trophy{}", trophy.kind as u8))
-        .arg("__WorldContext", world.game_mode)
-        .run()?
-        .out("StatIndex")?;
-    let statistics = world.game_mode.get_obj("BPC_PlayerStatistics");
-    let read = || -> Result<i32> {
-        Call::new(statistics, "GetStatisticIntegerValue")
+/// The statistics, which the collection of the game uses, and the layout of a trophy. Finding them
+/// is slow, so several trophies share them.
+pub struct Collection {
+    game_mode: Obj,
+    layout: Option<Obj>,
+    library: Option<Obj>,
+    statistics: Option<Obj>,
+}
+
+impl Collection {
+    pub fn new(world: &World) -> Self {
+        Self {
+            game_mode: world.game_mode,
+            layout: structure("S_Trophy_CustomData"),
+            library: objects(0)
+                .filter_map(|(_, object)| object)
+                .find(|object| object.name().is("Default__BLF_Utils_C")),
+            statistics: world.game_mode.get_obj("BPC_PlayerStatistics"),
+        }
+    }
+
+    fn of_loaded_save() -> Result<Self> {
+        let world = World::find()?;
+        if !world.is_loaded() {
+            return Err(super::world::NO_SAVE_LOADED.into());
+        }
+        Ok(Self::new(&world))
+    }
+
+    fn index(&self, trophy: Trophy) -> Result<FName> {
+        Call::new(self.library, "CreateStatisticIndex")
+            .arg("Brand", trophy.brand)
+            .arg("Model", trophy.model)
+            .text("Prefix", &format!("Trophy{}", trophy.kind as u8))
+            .arg("__WorldContext", self.game_mode)
+            .run()?
+            .out("StatIndex")
+    }
+
+    fn read(&self, index: FName) -> Result<i32> {
+        Call::new(self.statistics, "GetStatisticIntegerValue")
             .arg("Index", index)
             .run()?
             .out("IntegerValue")
-    };
-    let now = read()?;
-    Call::new(statistics, "SetStatisticIntegerValue")
-        .arg("Index", index)
-        .arg("IntegerValue", now + 1)
-        .run()?;
-    if read()? != now + 1 {
-        return Err("value unchanged".into());
     }
-    Ok(())
+
+    fn count(&self, trophy: Trophy) -> Result<()> {
+        let index = self.index(trophy)?;
+        let now = self.read(index)?;
+        Call::new(self.statistics, "SetStatisticIntegerValue")
+            .arg("Index", index)
+            .arg("IntegerValue", now + 1)
+            .run()?;
+        if self.read(index)? != now + 1 {
+            return Err("value unchanged".into());
+        }
+        Ok(())
+    }
+
+    fn is_missing(&self, trophy: Trophy) -> Result<bool> {
+        Ok(self.read(self.index(trophy)?)? <= 0)
+    }
 }
 
 pub fn add_trophy(trophy: Trophy) -> Result<()> {
-    let world = World::find()?;
-    if !world.is_loaded() {
-        return Err(super::world::NO_SAVE_LOADED.into());
+    add_to_shelf(&Collection::of_loaded_save()?, free_shelf()?, trophy)
+}
+
+/// What came of adding all missing trophies.
+pub struct Added {
+    pub missing: usize,
+    pub added: usize,
+    /// Why it stopped early
+    pub error: Option<Error>,
+}
+
+/// Adds a trophy of each model that the collection does not have in this kind.
+pub fn add_missing_trophies(color: usize, kind: TrophyKind) -> Result<Added> {
+    let collection = Collection::of_loaded_save()?;
+    let mut missing = Vec::new();
+    for model in &MODELS {
+        let trophy = Trophy::of_model(model, color, kind).ok_or("Choose a model and a color")?;
+        if collection.is_missing(trophy)? {
+            missing.push(trophy);
+        }
     }
-    add_to_shelf(&world, free_shelf()?, trophy)
+    log!("Missing trophies ({kind:?}): {}", missing.len());
+    let mut result = Added {
+        missing: missing.len(),
+        added: 0,
+        error: None,
+    };
+    for trophy in missing {
+        let added = free_shelf().and_then(|shelf| add_to_shelf(&collection, shelf, trophy));
+        if let Err(error) = added {
+            log!("  stopped: {error}");
+            result.error = Some(error);
+            break;
+        }
+        result.added += 1;
+    }
+    Ok(result)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::spawn::MODELS;
 
     #[test]
     fn every_model_has_a_brand() {

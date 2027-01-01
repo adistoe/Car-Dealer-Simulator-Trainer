@@ -373,7 +373,7 @@ pub struct TrophyControls {
     pub model_label: Window,
     pub color_label: Window,
     pub kind_label: Window,
-    /// One of `MODELS`
+    /// "All missing", then `MODELS`
     pub model: Combo,
     /// One of `COLORS`
     pub color: Combo,
