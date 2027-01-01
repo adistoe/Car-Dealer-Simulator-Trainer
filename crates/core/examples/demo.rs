@@ -20,7 +20,7 @@ use windows_sys::Win32::Graphics::Gdi::{
     DeleteDC, DeleteObject, GdiFlush, RDW_ALLCHILDREN, RDW_ERASE, RDW_FRAME, RDW_INVALIDATE,
     RDW_UPDATENOW, RedrawWindow, SelectObject,
 };
-use windows_sys::Win32::Storage::Xps::PrintWindow;
+use windows_sys::Win32::Storage::Xps::{PW_CLIENTONLY, PrintWindow};
 use windows_sys::Win32::UI::Controls::{
     LVIS_STATEIMAGEMASK, LVITEMW, LVM_GETITEMCOUNT, LVM_GETITEMTEXTW, LVM_SETITEMSTATE,
 };
@@ -224,11 +224,10 @@ fn tick(table: HWND) {
     }
 }
 
-/// Saves the content of a window as a picture.
+/// Saves the content of a window as a picture. The window draws it directly, because its content on
+/// the screen can be out of date.
 fn save(window: HWND, file: &Path) -> Result<(), Box<dyn Error>> {
     const HEADERS: u32 = 54;
-    /// Only the content, also if it is drawn by the graphics card
-    const CONTENT: u32 = 3;
     let mut rect = RECT::default();
     let mut bits = null_mut();
     // SAFETY: All structures are complete, and the picture has four bytes per pixel.
@@ -252,7 +251,7 @@ fn save(window: HWND, file: &Path) -> Result<(), Box<dyn Error>> {
             return Err("there is no memory for the picture".into());
         }
         let old = SelectObject(canvas, bitmap);
-        let is_drawn = PrintWindow(window, canvas, CONTENT) != 0;
+        let is_drawn = PrintWindow(window, canvas, PW_CLIENTONLY) != 0;
         GdiFlush();
         let size = 4 * rect.right as usize * rect.bottom as usize;
         let pixels = slice::from_raw_parts(bits.cast::<u8>(), size).to_vec();
