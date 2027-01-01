@@ -362,6 +362,8 @@ They are in the right-click menu of the vehicle table, ask first and cannot be u
 
 Choose brand, model, color and destination (your position or a parking area) and click **Spawn now**.
 The body type (coupe, van, pickup, …) is shown next to each model.
+With the brand **Random**, any vehicle can appear; with a brand and the model **Random**, any model of
+that brand. It is drawn anew with every click.
 With the color **Random**, every vehicle gets a random color, but never a special one.
 The vehicle belongs to you right away: condition 100 %, full tank, 0 km, free of charge. After about
 four seconds, when the game has set up the paint, the trainer finishes it.

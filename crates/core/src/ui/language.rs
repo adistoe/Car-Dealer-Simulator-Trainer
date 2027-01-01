@@ -142,7 +142,7 @@ impl Ui {
         self.fill_filters();
         self.fill_event_filters();
         self.fill_show_models();
-        self.fill_models(controls.spawn.model.selected_data());
+        self.fill_brands();
     }
 
     pub fn apply_language(&self) {

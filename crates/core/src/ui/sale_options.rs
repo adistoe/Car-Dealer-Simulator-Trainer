@@ -7,10 +7,13 @@ use super::format::number;
 use super::layout::Scope;
 use crate::game::auto_sell::Haggling;
 use crate::game::sale_ads::PriceRange;
-use crate::game::spawn::MODELS;
+use crate::game::spawn::{MODELS, brands, models_of};
 use crate::game::types::Lock;
 use crate::game::vehicles::body_type;
 use crate::lang::{t, tf};
+
+/// The first entry of the brands and models, also in the settings
+pub const RANDOM: &str = "Random";
 
 impl Ui {
     pub fn haggling(&self) -> Haggling {
@@ -117,40 +120,57 @@ impl Ui {
         ));
     }
 
-    /// Shows the brands and chooses the last model.
+    /// Shows the brands and chooses the last brand and model.
     pub fn fill_brands(&self) {
         let last = self.settings.text("SpawnModel");
-        let model = MODELS
-            .iter()
-            .position(|model| model.name == last)
-            .unwrap_or(0);
-        let mut brands: Vec<&str> = MODELS.iter().map(|model| model.brand).collect();
-        brands.dedup();
-        let selected = brands
-            .iter()
-            .position(|brand| *brand == MODELS[model].brand)
-            .unwrap_or(0);
-        self.controls.spawn.brand.fill(brands, selected);
-        self.fill_models(Some(model));
+        let model = if last == RANDOM {
+            None
+        } else {
+            Some(MODELS.iter().position(|m| m.name == last).unwrap_or(0))
+        };
+        // Up to version 3.0.0 only the model was saved.
+        let last_brand = self.settings.text("SpawnBrand");
+        let brand = model.map_or(last_brand.as_str(), |model| MODELS[model].brand);
+        let brands = brands();
+        let selected = brands.iter().position(|b| *b == brand);
+        let entries = std::iter::once(t(RANDOM)).chain(brands);
+        self.controls
+            .spawn
+            .brand
+            .fill(entries, selected.map_or(0, |index| index + 1));
+        self.fill_models(model);
     }
 
-    /// Shows the models of the chosen brand with their body types.
+    /// The chosen brand, `None` is a random one.
+    pub fn spawn_brand(&self) -> Option<&'static str> {
+        let index = self.controls.spawn.brand.selected()?.checked_sub(1)?;
+        brands().get(index).copied()
+    }
+
+    /// The chosen model, `None` is a random one.
+    pub fn spawn_model(&self) -> Option<usize> {
+        let model = self.controls.spawn.model.selected_data();
+        model.filter(|&model| model < MODELS.len())
+    }
+
+    /// Shows the models of the chosen brand with their body types. Without a selected one, the
+    /// model is random.
     pub fn fill_models(&self, selected: Option<usize>) {
-        let spawn = &self.controls.spawn;
-        let brand = spawn.brand.selected_text().unwrap_or_default();
-        spawn.model.clear();
-        let models = MODELS
-            .iter()
-            .enumerate()
-            .filter(|(_, model)| model.brand == brand);
+        let list = self.controls.spawn.model;
+        list.clear();
+        list.add(t(RANDOM), MODELS.len());
         let mut row = 0;
-        for (at, (index, model)) in models.enumerate() {
-            let text = format!("{} · {}", model.name, t(body_type(model.kind)));
-            spawn.model.add(&text, index);
-            if Some(index) == selected {
-                row = at;
+        // With a random brand, the model is always random too.
+        if let Some(brand) = self.spawn_brand() {
+            for (at, index) in models_of(Some(brand)).into_iter().enumerate() {
+                let model = &MODELS[index];
+                let text = format!("{} · {}", model.name, t(body_type(model.kind)));
+                list.add(&text, index);
+                if Some(index) == selected {
+                    row = at + 1;
+                }
             }
         }
-        spawn.model.select(row);
+        list.select(row);
     }
 }

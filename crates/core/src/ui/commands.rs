@@ -14,6 +14,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use super::controls::id;
 use super::dialog::Suggested;
 use super::layout::Scope;
+use super::sale_options::RANDOM;
 use super::sections::{Page, TABS, tab_key};
 use super::trading::{NO_TIMES, TIMES};
 use super::{NOT_RESPONDING, Ui};
@@ -521,9 +522,12 @@ impl Ui {
         if is_new_brand {
             self.fill_models(None);
         }
-        if let Some(model) = self.controls.spawn.model.selected_data() {
-            self.settings.set("SpawnModel", MODELS[model].name);
-        }
+        let model = self
+            .spawn_model()
+            .map_or(RANDOM, |model| MODELS[model].name);
+        self.settings
+            .set("SpawnBrand", self.spawn_brand().unwrap_or(RANDOM));
+        self.settings.set("SpawnModel", model);
     }
 
     fn on_times_typed(&self, index: usize, event: u32) {

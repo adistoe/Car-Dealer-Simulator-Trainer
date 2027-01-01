@@ -8,7 +8,7 @@ use windows_sys::Win32::UI::Controls::{PBM_SETPOS, PBM_SETRANGE32};
 
 use super::{Job, PAINT_DELAY, Run, SaleMode, SaleTask, Task};
 use crate::game::sale_ads::{PriceRange, SaleOptions};
-use crate::game::spawn::MODELS;
+use crate::game::spawn::{MODELS, random_model};
 use crate::game::types::{Car, Lock, Options, PartsMode, Place};
 use crate::game::vehicles::COLORS;
 use crate::lang::{t, tf};
@@ -615,21 +615,22 @@ impl Ui {
 
     pub fn start_spawn(&self) {
         let spawn = &self.controls.spawn;
-        if let Some(model) = spawn.model.selected_data() {
-            let place = self.places.spawn.selected(spawn.place);
-            let color = spawn
-                .color
-                .selected()
-                .and_then(|index| index.checked_sub(1));
-            self.line_up(
-                Vec::new(),
-                Task::Spawn {
-                    model,
-                    color,
-                    place,
-                },
-            );
-        }
+        let model = self
+            .spawn_model()
+            .unwrap_or_else(|| random_model(self.spawn_brand()));
+        let place = self.places.spawn.selected(spawn.place);
+        let color = spawn
+            .color
+            .selected()
+            .and_then(|index| index.checked_sub(1));
+        self.line_up(
+            Vec::new(),
+            Task::Spawn {
+                model,
+                color,
+                place,
+            },
+        );
     }
 }
 

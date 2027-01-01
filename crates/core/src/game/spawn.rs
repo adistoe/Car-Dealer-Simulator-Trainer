@@ -1,6 +1,6 @@
 //! Creates new vehicles.
 
-use super::paint::random_color;
+use super::paint::{random_color, random_index};
 use super::parking::{Spot, find_near_player, find_space};
 use super::repair::{Repair, improve, mark_wet, polish, restore_body};
 use super::types::{Lock, Options, Place, World};
@@ -88,6 +88,26 @@ pub const MODELS: [Model; 43] = [
     model("Zen Motors", "Journey", 10, 2, true, 2006),
     model("Zen Motors", "Rapid", 35, 1, false, 2010),
 ];
+
+/// All brands in the order of `MODELS`.
+pub fn brands() -> Vec<&'static str> {
+    let mut brands: Vec<&str> = MODELS.iter().map(|model| model.brand).collect();
+    brands.dedup();
+    brands
+}
+
+/// The positions in `MODELS` of all models of a brand, without a brand of all models.
+pub fn models_of(brand: Option<&str>) -> Vec<usize> {
+    (0..MODELS.len())
+        .filter(|&model| brand.is_none_or(|brand| MODELS[model].brand == brand))
+        .collect()
+}
+
+/// A random model of a brand, without a brand one of all models.
+pub fn random_model(brand: Option<&str>) -> usize {
+    let models = models_of(brand);
+    models[random_index(models.len())]
+}
 
 const NOT_CREATED: &str = "The game did not create the vehicle";
 
@@ -226,4 +246,29 @@ pub fn finish_spawn(id: &str) -> Result<Repair> {
             ..Options::default()
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn random_models_are_of_the_brand() {
+        for brand in brands() {
+            let models = models_of(Some(brand));
+            assert!(!models.is_empty());
+            for _ in 0..50 {
+                let model = random_model(Some(brand));
+                assert!(models.contains(&model));
+                assert_eq!(MODELS[model].brand, brand);
+            }
+        }
+    }
+
+    #[test]
+    fn without_a_brand_all_models_are_possible() {
+        assert_eq!(models_of(None).len(), MODELS.len());
+        let first = random_model(None);
+        assert!((0..1000).any(|_| MODELS[random_model(None)].brand != MODELS[first].brand));
+    }
 }
